@@ -348,7 +348,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   if (window.api.onLocalScriptsChanged) {
+    let refreshTimer;
     window.api.onLocalScriptsChanged(() => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refreshLibrary, 70);
+    });
+    function refreshLibrary() {
       librarySnapshot = null;
       if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
       window.api.listLocalScripts()
@@ -356,7 +361,7 @@ window.addEventListener("DOMContentLoaded", async () => {
           if (local?.success) updateNavCount("local", local.data.length);
         })
         .catch(() => {});
-    });
+    }
   }
 
   renderNav();
@@ -385,7 +390,8 @@ function wireGlobalKeys() {
     if (e.key === "Escape") {
       const backdrops = document.querySelectorAll(".modal-backdrop");
       if (backdrops.length) {
-        backdrops[backdrops.length - 1].remove();
+        const top = backdrops[backdrops.length - 1];
+        if (!top.hasAttribute("aria-busy")) top.remove();
         e.preventDefault();
         return;
       }
@@ -402,7 +408,7 @@ function wireGlobalKeys() {
   });
 }
 
-// Window-wide drag & drop: a .js file dragged anywhere over the window raises a
+// Window-wide drag & drop: a script file dragged anywhere over the window raises a
 // full-window overlay; dropping opens a dialog to save-only or save & install.
 function wireDropZone() {
   const overlay = document.getElementById("drag-overlay");
@@ -440,30 +446,37 @@ function wireDropZone() {
     e.stopPropagation();
     hideOverlay();
     if (!e.dataTransfer) return;
-    const files = Array.from(e.dataTransfer.files || []).filter((f) =>
-      f.name.toLowerCase().endsWith(".js"),
-    );
-    if (files.length === 0) {
-      if (Array.from(e.dataTransfer.types || []).includes("Files"))
-        alert("Only .js files are accepted.");
-      return;
-    }
+    const files = Array.from(e.dataTransfer.files || []);
+    if (!files.length) return;
     const items = [];
-    for (const f of files) {
+    let collection = "";
+    for (const file of files) {
       try {
-        items.push({
-          name: f.name.toLowerCase().replace(/[^a-z0-9_.-]/g, "-"),
-          code: await f.text(),
-        });
-      } catch {}
+        if (/\.js$/i.test(file.name)) {
+          items.push({
+            name: file.name.toLowerCase().replace(/[^a-z0-9_.-]/g, "-"),
+            code: await file.text(),
+          });
+        } else if (/\.afscripts?$/i.test(file.name) && file.size <= 16 * 1024 * 1024) {
+          const result = await window.api.decodeAffinity(
+            new Uint8Array(await file.arrayBuffer()), /\.afscripts$/i.test(file.name),
+          );
+          if (!result.success) throw new Error(t("upload.invalid"));
+          items.push(...result.data.scripts.map(script => ({ ...script, native: true })));
+          if (files.length === 1) collection = result.data.category;
+        } else {
+          throw new Error(t("upload.invalid"));
+        }
+      } catch (error) {
+        alert(file.name + " — " + error.message);
+        return;
+      }
     }
-    if (items.length) openDropChoiceModal(items);
+    if (items.length) openDropChoiceModal(items, collection);
   });
 }
 
-// Dialog shown after dropping .js files: save to My Scripts only, or also
-// install into Affinity via the bridge. Both write to disk first.
-function openDropChoiceModal(items) {
+function openDropChoiceModal(items, collection = "") {
   const bd = document.createElement("div");
   bd.className = "modal-backdrop";
   const count = items.length;
@@ -473,13 +486,15 @@ function openDropChoiceModal(items) {
       ? t("drop.readyOne", { name: items[0].name })
       : t("drop.readyMany", { count });
   bd.innerHTML = `
-    <div class="modal">
+    <div class="modal import-dialog">
       <div class="modal-head">
-        <h3>${escapeHtml(heading)}</h3>
+        <h3>${escapeHtml(collection || heading)}</h3>
         <button class="icon-btn" id="m-close"></button>
       </div>
       <div class="modal-body">
         <p>${escapeHtml(summary)} ${escapeHtml(t("drop.choice"))}</p>
+        ${items.some(it => it.native) ? `<p>${escapeHtml(t("upload.convert"))}</p>` : ""}
+        <div class="import-items" hidden></div>
       </div>
       <div class="modal-foot">
         <button class="gh-btn" id="m-save-only">${escapeHtml(t("drop.saveOnly"))}</button>
@@ -492,34 +507,65 @@ function openDropChoiceModal(items) {
   const close = () => bd.remove();
   bd.querySelector("#m-close").onclick = close;
   bd.addEventListener("click", (e) => {
-    if (e.target === bd) close();
+    if (e.target === bd && !bd.hasAttribute("aria-busy")) close();
   });
 
+  const list = bd.querySelector(".import-items");
+  const save = bd.querySelector("#m-save-only");
+  const push = bd.querySelector("#m-save-install");
+  const selected = new Set(items);
+  if (count > 1) {
+    list.hidden = false;
+    const addRow = (text, description = "") => {
+      const row = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = true;
+      row.title = description;
+      row.append(box, document.createTextNode(text));
+      list.append(row);
+      return box;
+    };
+    const all = addRow(t("upload.all"));
+    const boxes = items.map(item => addRow(item.name, item.description));
+    function sync() {
+      selected.clear();
+      boxes.forEach((box, i) => { if (box.checked) selected.add(items[i]); });
+      all.indeterminate = selected.size > 0 && selected.size < count;
+      all.checked = selected.size === count;
+      save.disabled = push.disabled = !selected.size;
+    }
+    all.onchange = () => {
+      boxes.forEach(box => { box.checked = all.checked; });
+      sync();
+    };
+    boxes.forEach(box => { box.onchange = sync; });
+  }
+
   async function process(install, btn) {
-    btn.innerHTML = `<span class="loading">${escapeHtml(t(install ? "action.installing" : "action.saving"))}</span>`;
-    bd.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    bd.setAttribute("aria-busy", "true");
+    bd.querySelectorAll("button,input").forEach(control => { control.disabled = true; });
     let saved = 0;
-    let pushFailed = false;
-    for (const it of items) {
+    let index = 0;
+    const errors = [];
+    for (const it of selected) {
+      btn.textContent = t(install ? "action.installing" : "action.saving") + " " + (++index) + "/" + selected.size;
       try {
-        const r = await window.api.saveLocalScript(it.name, it.code);
-        if (r && r.success) {
-          saved++;
-          if (install) {
-            const p = await window.api.pushToMcp(it.name);
-            if (!p || !p.success) pushFailed = true;
-          }
+        const result = it.native
+          ? await window.api.saveScript(it.name, it.description, it.code, install, true)
+          : await window.api.saveLocalScript(it.name, it.code, true);
+        if (!result.success) throw new Error(result.exists ? t("upload.exists") : result.error || t("common.error"));
+        saved++;
+        if (install) {
+          const pushed = it.native ? result.pushed : (await window.api.pushToMcp(it.name)).success;
+          if (!pushed) errors.push(it.name + " — " + t("upload.offline"));
         }
-      } catch {
-        pushFailed = true;
+      } catch (error) {
+        errors.push(it.name + " — " + error.message);
       }
     }
     close();
-    if (install && pushFailed) {
-      alert(
-        "Saved locally, but at least one script couldn't be installed into Affinity. Make sure the Affinity bridge (MCP) is running.",
-      );
-    }
+    if (errors.length) alert(errors.join("\n"));
     if (saved && ["local","favorites","updates"].includes(state.nav)) renderScreen();
   }
 
@@ -3232,42 +3278,59 @@ function openUploadModal() {
   bd.querySelector("#m-close").onclick = close;
   bd.querySelector("#m-cancel").onclick = close;
   bd.addEventListener("click", (e) => {
-    if (e.target === bd) close();
+    if (e.target === bd && !bd.hasAttribute("aria-busy")) close();
   });
 
   let code = "";
-  bd.querySelector("#m-pick").onclick = async () => {
-    const r = await window.api.selectFile();
-    if (r && r.success) {
-      bd.querySelector("#m-title").value = r.data.name || "";
-      bd.querySelector("#m-desc").value = r.data.description || "";
-      code = r.data.code || "";
+  let native = false;
+  const pick = bd.querySelector("#m-pick");
+  pick.onclick = async () => {
+    bd.querySelectorAll("button").forEach(button => button.disabled = true);
+    try {
+      const result = await window.api.selectFile();
+      if (!bd.isConnected) return;
+      if (result.invalidArchive) return alert(t("upload.invalid"));
+      if (!result.success) return;
+      const { scripts, category } = result.data;
+      if (scripts && (category || scripts.length > 1)) {
+        close();
+        openDropChoiceModal(scripts.map(item => ({ ...item, native: true })), category);
+        return;
+      }
+      native = !!scripts;
+      const item = scripts ? scripts[0] : result.data;
+      bd.querySelector("#m-title").value = item.name;
+      bd.querySelector("#m-desc").value = item.description;
+      bd.querySelector(".modal-body p").textContent = t(native ? "upload.convert" : "drop.choice");
+      code = item.code;
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      bd.querySelectorAll("button").forEach(button => button.disabled = false);
     }
   };
   const save = async (install) => {
     const title = bd.querySelector("#m-title").value.trim();
     const desc = bd.querySelector("#m-desc").value.trim();
     if (!title || !code) {
-      alert("Title and a .js file are required.");
+      alert(t("upload.required"));
       return;
     }
     const btn = bd.querySelector(install ? "#m-save" : "#m-save-only");
     const label = btn.textContent;
+    bd.setAttribute("aria-busy", "true");
     bd.querySelectorAll("button").forEach(button => button.disabled = true);
     btn.innerHTML = `<span class="loading">${escapeHtml(t("action.saving"))}</span>`;
-    const r = await window.api.saveScript(title, desc, code, install).catch(error => ({error:error.message}));
+    const r = await window.api.saveScript(title, desc, code, install, native).catch(error => ({error:error.message}));
     if (!r || !r.success) {
-      alert((r && r.error) || "Save failed");
+      alert(r?.exists ? t("upload.exists") : r?.error || t("common.error"));
+      bd.removeAttribute("aria-busy");
       btn.textContent = label;
       bd.querySelectorAll("button").forEach(button => button.disabled = false);
       return;
     }
     close();
-    if (install && !r.pushed) {
-      alert(
-        "Saved locally, but couldn't install into Affinity. Make sure the Affinity bridge (MCP) is running, then install it from My Scripts.",
-      );
-    }
+    if (install && !r.pushed) alert(t("upload.offline"));
     if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
   };
   bd.querySelector("#m-save").onclick = () => save(true);

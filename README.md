@@ -23,7 +23,7 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 * **In-App Documentation & SDK Search:** Fetch the Affinity SDK documentation from the MCP server and read it in a clean Markdown reader, and search SDK hints without leaving the app. The API changes panel saves versioned JSLib snapshots and compares method signatures after an Affinity update; an optional scan highlights scripts that may call changed methods.
 * **Updates panel & badges:** When community repos ship newer versions of scripts you have locally, they're grouped in an **Updates available** panel (with per-script and *Update all* actions) and flagged with a badge.
 * **Auto-Update Checker:** The app checks GitHub Releases on launch and shows an update button in the sidebar when a new version is available.
-* **Drag & Drop:** Drag one or more `.js` files anywhere onto the window. A full-window overlay appears, and after dropping you choose **Just save to My Scripts** or **Save & install**.
+* **Drag & Drop:** Drag one or more `.js`, `.afscript` or `.afscripts` files anywhere onto the window. A full-window overlay appears, and after dropping you choose **Just save to My Scripts** or **Save & install**.
 * **Metadata Header Parsing:** Import a `.js` file and the app reads its header comment to pre-fill the script's name and description.
 * **Export to Disk:** Save any script from your local library to an arbitrary location via the native save dialog.
 
@@ -32,7 +32,9 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 
 ## How to Use
 
-**Adding a script from disk:** Click **Add Script** in the sidebar, or drag one or more `.js` files anywhere onto the window. On drop, choose **Just save to My Scripts** or **Save & install**.
+**Adding scripts from disk:** Use **Add Script** in the top bar or drop files onto the window. Supported inputs include JavaScript (`.js`), single Affinity scripts (`.afscript`) and collections (`.afscripts`). For collections, select the scripts to import. **Save** creates editable local `.js` copies. **Save & install** also sends each successfully saved script to Affinity via MCP. Existing local files are skipped. Inspect scripts from unfamiliar sources before installing.
+
+**Affinity import scope:** The importer reads Affinity 3 Zstandard archives containing ordinary JavaScript scripts. It preserves the source and adds a title and description header. Collection folders, native permissions, trust settings and UUIDs are not transferred. Modules and other archive formats are unsupported. Limits per archive are 16 MiB compressed, 32 MiB decompressed and 1,000 scripts. Original files are left untouched.
 
 **Finding or changing the scripts folder:** Click **Open folder** in My Scripts, or go to **App Settings** to change the main folder and add watched folders. The main folder receives new and downloaded scripts. A watched folder is listed separately and is not used as the destination for new scripts.
 

@@ -1275,3 +1275,32 @@ body[data-page="community"] #btn-open-upload {
     transition: transform 90ms ease-out;
   }
 }
+
+.import-dialog .import-items {
+  max-height: min(42vh, 360px);
+  overflow-y: auto;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+}
+.import-items label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 12px;
+  font: 500 13px/1.35 var(--f-sans);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.import-items label:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--hair);
+  font-weight: 600;
+}
+.import-items label:not(:first-child):hover { background: var(--bg-hover); }
+.import-items input { accent-color: var(--accent); flex: none; }

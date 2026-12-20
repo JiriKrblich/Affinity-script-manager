@@ -8,6 +8,7 @@ const {
 const { CallToolResultSchema } = require("@modelcontextprotocol/sdk/types.js");
 const { MODULES, compareSnapshots, affectedCalls } = require("./api-monitor");
 const { APP_LANGUAGES, initialAppLanguage } = require("./language");
+const { parseAffinity, MAX_ARCHIVE } = require("./affinity-import");
 const { markScriptAvailability } = require("./community-availability");
 const { topicNames, markdownForSnapshot, searchSnapshot } = require("./sdk-docs");
 
@@ -434,7 +435,7 @@ function parseScriptMetadata(code, fallbackName = "") {
 }
 
 function metadataValue(value) {
-  return String(value || "").replace(/\s*\n+\s*/g, " ").trim();
+  return String(value || "").replace(/[\r\n\u2028\u2029]+/g, " ").replaceAll("*/", "* /").trim();
 }
 
 function upsertMetadataHeader(code, metadata) {
@@ -466,7 +467,7 @@ function upsertMetadataHeader(code, metadata) {
       header += `\n * ${key}: ${value}`;
     }
   }
-  return source.replace(headerMatch[0], `/**${header}*/`);
+  return source.replace(headerMatch[0], () => `/**${header}*/`);
 }
 
 let mcpConnected = false;
@@ -787,6 +788,27 @@ async function hasDuplicateScriptTitle(currentPath, title) {
   return false;
 }
 
+// A new import must not trigger a push from the file watcher, even when
+// the same title is already in Affinity or the write takes several seconds.
+async function createScriptFile(full, code) {
+  const handle = await fs.open(full, "wx");
+  suppressWatchUntil.set(full, Infinity);
+  try {
+    await handle.writeFile(code, "utf8");
+  } catch (error) {
+    await handle.close();
+    await fs.unlink(full).catch(() => {});
+    throw error;
+  } finally {
+    const until = Date.now() + 3000;
+    suppressWatchUntil.set(full, until);
+    setTimeout(() => {
+      if (suppressWatchUntil.get(full) === until) suppressWatchUntil.delete(full);
+    }, 3100).unref();
+  }
+  await handle.close();
+}
+
 // --- Watch mode: re-push edited scripts to the bridge and notify the renderer ---
 async function startWatcher(directory, signal) {
   const pending = new Map(); // filename -> timer (debounce)
@@ -1077,10 +1099,12 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("save-local-script", async (e, filename, code, createOnly = false) => {
     try {
-      await fs.writeFile(path.join(localScriptsDir, assertLocalScriptFilename(filename)), code, { encoding: "utf8", flag: createOnly ? "wx" : "w" });
+      const full = path.join(localScriptsDir, assertLocalScriptFilename(filename));
+      if (createOnly) await createScriptFile(full, code);
+      else await fs.writeFile(full, code, "utf8");
       return { success: true };
     } catch (err) {
-      return { success: false, error: err.message };
+      return { success: false, exists: err.code === "EEXIST", error: err.message };
     }
   });
 
@@ -1111,27 +1135,31 @@ app.whenReady().then(async () => {
     }
   });
 
+  async function decodeArchive(bytes, collection) {
+    try {
+      return { success: true, data: await parseAffinity(bytes, collection) };
+    } catch {
+      return { success: false, invalidArchive: true };
+    }
+  }
+
+  ipcMain.handle("decode-affinity", (_, bytes, collection) => decodeArchive(bytes, collection));
   ipcMain.handle("select-file", async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       properties: ["openFile"],
-      filters: [{ name: "JavaScript", extensions: ["js"] }],
+      filters: [{ name: "Affinity / JavaScript", extensions: ["js", "afscript", "afscripts"] }],
     });
-
-    if (canceled || filePaths.length === 0) return { success: false };
-
-    const code = await fs.readFile(filePaths[0], "utf8");
-
-    // Výchozí hodnoty (pokud skript nemá hlavičku)
-    const metadata = parseScriptMetadata(code, path.parse(filePaths[0]).name);
-
-    return {
-      success: true,
-      data: {
-        name: metadata.name,
-        description: metadata.description,
-        code,
-      },
-    };
+    if (canceled || !filePaths.length) return { success: false };
+    const file = filePaths[0];
+    const ext = path.extname(file).toLowerCase();
+    if (ext === ".afscript" || ext === ".afscripts") {
+      if ((await fs.stat(file)).size > MAX_ARCHIVE) return { success: false, invalidArchive: true };
+      return decodeArchive(await fs.readFile(file), ext === ".afscripts");
+    }
+    if (ext !== ".js") return { success: false, invalidArchive: true };
+    const code = await fs.readFile(file, "utf8");
+    const { name, description } = parseScriptMetadata(code, path.parse(file).name);
+    return { success: true, data: { name, description, code } };
   });
 
   ipcMain.handle("export-to-disk", async (event, filename) => {
@@ -1229,19 +1257,16 @@ app.whenReady().then(async () => {
   // "Add Script" — saves to disk and auto-installs into Affinity via the bridge.
   // The local save is authoritative; pushing to the bridge is best-effort so an
   // offline bridge still saves the file (reported via `pushed`/`pushError`).
-  ipcMain.handle("save-script", async (event, title, description, code, install = true) => {
+  ipcMain.handle("save-script", async (event, title, description, code, install = true, native = false) => {
     try {
       const safeFilename =
         title.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
-      const codeWithMetadata = upsertMetadataHeader(code, {
-        name: title,
-        description,
-      });
-      await fs.writeFile(
-        path.join(localScriptsDir, safeFilename),
-        codeWithMetadata,
-        { encoding: "utf8", flag: "wx" },
-      );
+      // Preserve the original script verbatim, including leading license comments.
+      const fields = { name: title, description };
+      const codeWithMetadata = native
+        ? upsertMetadataHeader("", fields) + code
+        : upsertMetadataHeader(code, fields);
+      await createScriptFile(path.join(localScriptsDir, safeFilename), codeWithMetadata);
       if (!install) return { success: true, pushed: false };
 
       let pushed = false;
@@ -1258,7 +1283,7 @@ app.whenReady().then(async () => {
       }
       return { success: true, pushed, pushError };
     } catch (error) {
-      return { success: false, error: error.message };
+      return { success: false, exists: error.code === "EEXIST", error: error.message };
     }
   });
 
