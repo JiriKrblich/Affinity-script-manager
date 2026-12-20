@@ -64,3 +64,21 @@ test("updates preserve the previous file and abort if the backup cannot be saved
   assert.equal(await fs.readFile(target,"utf8"),"two");
   assert.equal((await fs.readdir(dir)).length,2);
 });
+test("availability uses a single catalog request and never probes release assets",async()=>{
+  const {calls,api}=fixture();
+  const entry = {...metadata,_source:"official"};
+  assert(await api.available(url,entry));
+  assert.equal(await api.available(url,{...entry,id:"unknown"}),false);
+  assert.equal(calls.length,1);
+});
+test("outages use pinned files only and never invent counts or override removals",async()=>{
+  const [id,pin] = Object.entries(require("../community-checksums.json"))[0];
+  const entry = {id,version:pin.version,_source:"official"};
+  const path = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/"+pin.path;
+  const api = createDistribution("official",async()=>new Response("changed"),async()=>new Response(null,{status:503}));
+  assert(await api.available(path,entry));
+  assert.equal(await api.available(path+"x",entry),false);
+  assert.deepEqual(await api.statistics(),[]);
+  await assert.rejects(api.read(path,{...entry,source:"official"}),/checksum/);
+  assert.equal(await fixture().api.available(path,entry),false);
+});

@@ -2781,10 +2781,11 @@ async function renderCommunity(root) {
   if (res?.success && scripts.length) {
     verifyCatalog(res).then(verified => {
       if (!screen.isConnected || !verified?.success) return;
-      const byUrl = new Map(verified.data.map(entry => [entry.download_url, entry]));
+      const identity = entry => JSON.stringify([entry._source,entry.id,entry.download_url]);
+      const byUrl = new Map(verified.data.map(entry => [identity(entry), entry]));
       let changed = false;
       for (const script of scripts) {
-        const match = byUrl.get(script.download_url);
+        const match = byUrl.get(identity(script));
         if (match?._unavailableReason === "missing" && !script._unavailableReason) {
           script._unavailableReason = "missing";
           changed = true;

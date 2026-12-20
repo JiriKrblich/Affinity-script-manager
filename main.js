@@ -1456,7 +1456,8 @@ app.whenReady().then(async () => {
       const entry = catalog;
       const result = await entry.pending;
       if (!verifyFiles) return { ...result, expires: entry.expires };
-      entry.checking ??= markScriptAvailability(result.data, communityScriptExists)
+      entry.checking ??= markScriptAvailability(result.data, (url, entry) =>
+        distribution.available(url, entry, communityScriptExists))
         .finally(() => { entry.checking = null; });
       return { ...result, data: await entry.checking };
     } catch (error) {

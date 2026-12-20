@@ -28,7 +28,7 @@ async function markScriptAvailability(scripts, check, concurrency = 16) {
       const entry = entries[next++];
       if (entry._unavailableReason) continue;
       try {
-        if (await check(entry.download_url) === false) entry._unavailableReason = "missing";
+        if (await check(entry.download_url, entry) === false) entry._unavailableReason = "missing";
       } catch {
         // Network failures are transient; the download action remains available.
       }
