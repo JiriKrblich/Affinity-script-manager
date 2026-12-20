@@ -15,7 +15,8 @@ const { topicNames, markdownForSnapshot, searchSnapshot } = require("./sdk-docs"
 const SERVER_URLS = ["http://[::1]:6767/sse", "http://127.0.0.1:6767/sse"];
 const DEFAULT_REPO =
   "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
-const distribution = require("./community-distribution").createDistribution(DEFAULT_REPO, fetchFresh);
+const { createDistribution, writeCommunityScript } = require("./community-distribution");
+const distribution = createDistribution(DEFAULT_REPO, fetchFresh);
 const COMMUNITY_ISSUES_URL =
   "https://github.com/JiriKrblich/Affinity-Community-Scripts/issues/new";
 
@@ -236,21 +237,6 @@ async function apiMonitorStatus() {
 // reopened. Bust the edge cache with a unique query param + no-cache headers so we
 // always pull the latest. Callers keep the clean URL for anything else (asset
 // resolution, _source), passing it here only at the fetch call site.
-async function writeCommunityScript(target, code) {
-  const temp = target + "." + require("node:crypto").randomUUID() + ".tmp";
-  await fs.writeFile(temp, code, { flag: "wx" });
-  try {
-    try {
-      await fs.copyFile(target, target + ".bak");
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    await fs.rename(temp, target);
-  } finally {
-    await fs.rm(temp, { force: true });
-  }
-}
-
 async function fetchFresh(url, options = {}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const sep = url.includes("?") ? "&" : "?";

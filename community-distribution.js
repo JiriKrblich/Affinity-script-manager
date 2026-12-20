@@ -1,4 +1,5 @@
-const { createHash } = require("node:crypto");
+const fs = require("node:fs/promises");
+const { createHash, randomUUID } = require("node:crypto");
 const repo = "JiriKrblich/Affinity-Community-Scripts";
 const raw = "https://raw.githubusercontent.com/" + repo;
 const indexUrl = raw + "/distribution/distribution.json";
@@ -67,4 +68,25 @@ function createDistribution(source, fetchRaw, request = fetch) {
   return {refresh, statistics, read};
 }
 
-module.exports = { createDistribution, parseIndex };
+// Use same-directory renames so neither a partial download nor a failed backup
+// can replace the original script. Never follow an existing backup symlink.
+async function writeCommunityScript(target, code) {
+  const temp = target + "." + randomUUID() + ".tmp";
+  const backup = temp + ".bak";
+  try {
+    await fs.writeFile(temp, code, { flag: "wx" });
+    const existing = await fs.lstat(target).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (existing) {
+      if (!existing.isFile()) throw Error("Expected a regular script file");
+      await fs.copyFile(target, backup, fs.constants.COPYFILE_EXCL);
+      await fs.rename(backup, target + ".bak");
+    }
+    await fs.rename(temp, target);
+  } finally {
+    await Promise.all([temp, backup].map(file => fs.rm(file, {force:true})));
+  }
+}
+
+module.exports = { createDistribution, parseIndex, writeCommunityScript };

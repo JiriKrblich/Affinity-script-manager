@@ -48,3 +48,19 @@ test("custom catalogs retain direct downloads",async()=>{
   await api.read(url,{...metadata,source:"custom"});
   assert.deepEqual(calls,[url]);
 });
+test("updates preserve the previous file and abort if the backup cannot be saved",async t=>{
+  const fs = require("node:fs/promises");
+  const path = require("node:path");
+  const {writeCommunityScript} = require("../community-distribution");
+  const dir = await fs.mkdtemp(path.join(require("node:os").tmpdir(),"asm-update-"));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const target = path.join(dir,"sample.js");
+  await writeCommunityScript(target,"one");
+  await writeCommunityScript(target,"two");
+  assert.equal(await fs.readFile(target+".bak","utf8"),"one");
+  await fs.unlink(target+".bak");
+  await fs.mkdir(target+".bak");
+  await assert.rejects(writeCommunityScript(target,"three"));
+  assert.equal(await fs.readFile(target,"utf8"),"two");
+  assert.equal((await fs.readdir(dir)).length,2);
+});
