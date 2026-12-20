@@ -5,7 +5,6 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "preview": "electron preview/main.js",
     "build": "electron-builder",
     "build:win": "electron-builder --win --x64 --arm64",
     "build:win:x64": "electron-builder --win --x64",
@@ -31,10 +30,6 @@
   "build": {
     "appId": "com.example.affinityscriptmanager",
     "productName": "Script Manager for Affinity",
-    "files": [
-      "**/*",
-      "!preview/**"
-    ],
     "mac": {
       "target": "dmg",
       "icon": "assets/icon.png",
