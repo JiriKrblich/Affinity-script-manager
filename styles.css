@@ -2475,3 +2475,16 @@ body.platform-darwin .community-sticky {
 .ace_scroller {
     background: var(--bg-app) !important;
 }
+
+.community-downloads {
+    float: right;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: 8px;
+    font-variant-numeric: tabular-nums;
+}
+.download-summary {
+    flex-basis: 100%;
+    font-variant-numeric: tabular-nums;
+}

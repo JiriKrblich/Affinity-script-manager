@@ -68,6 +68,8 @@ async function register() {
     "list-community-scripts": catalog.map((it, i) => ({
       ...it,
       _source: "test",
+      id: it.key,
+      download_url: "https://scripts.invalid/" + it.key + ".js",
       description: it.desc,
       category: it.cat,
       _featured: featured.has(it.key),
@@ -93,6 +95,12 @@ async function register() {
     "get-api-monitor": {},
     "sync-api-monitor": {},
   };
+  ipcMain.handle("community-statistics", () =>
+    fixtures["list-community-scripts"].map((item,i) => ({
+      id:item.id, source:item._source, url:item.download_url, version:item.version,
+      downloads:1000+i, week:catalog.length-i, month:catalog.length,
+    })),
+  );
   for (const [k, data] of Object.entries(fixtures))
     ipcMain.handle(k, async () => {
       if (
@@ -274,6 +282,19 @@ async function capture(preview) {
       snap.toJPEG(92),
     );
     if (!preview && page === "community") {
+      const counts = await js(`(()=>{
+        const sort = document.querySelector("#c-sort");
+        const select = value => {
+          sort.value = value;
+          sort.dispatchEvent(new Event('change',{bubbles:true}));
+          return Number(document.querySelector(".c-card .community-downloads").textContent.replace(/[^0-9]/g,""));
+        };
+        const first = select("downloads");
+        const trending = select("week");
+        select("name");
+        return [first,trending];
+      })()`);
+      assert.ok(counts[0] > counts[1] && counts[1] === 1000);
       for (const width of [1320, 960]) {
         win.setSize(width, width === 960 ? 640 : 860);
         await wait(180);

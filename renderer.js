@@ -1915,6 +1915,8 @@ async function renderCommunity(root) {
             <option value="update">${escapeHtml(t("community.updatesAvailable"))}</option>
           </select>
       <select id="c-sort" aria-label="${escapeHtml(t("ui.sort"))}">
+            <option value="downloads">${escapeHtml(t("community.mostDownloaded"))}</option>
+            <option value="week">${escapeHtml(t("community.trending"))}</option>
             <option value="recent">${escapeHtml(t("community.recentlyAdded"))}</option>
             <option value="name">A — Z</option>
             <option value="category">${escapeHtml(t("community.category"))}</option>
@@ -2372,6 +2374,7 @@ async function renderCommunity(root) {
             </div>
             <h2>${escapeHtml(script.name || "(untitled)")}</h2>
             <div class="community-detail-author">
+              <span class="download-summary" hidden></span>
               <span>${escapeHtml(t("community.by", { author: script.author || "community" }))}</span>
               ${
                 contributors
@@ -2417,6 +2420,13 @@ async function renderCommunity(root) {
     document.body.appendChild(bd);
 
     const close = () => bd.remove();
+    statsReady.then(() => {
+      const item = stats.get(script);
+      if (!item || !bd.isConnected) return;
+      const label = bd.querySelector(".download-summary");
+      label.textContent = summary(item);
+      label.hidden = false;
+    });
     bd.querySelector("#m-close").appendChild(Ico("close", { size: 12 }));
     bd.querySelector("#m-close").onclick = close;
     bd.addEventListener("click", (e) => {
@@ -2555,6 +2565,26 @@ async function renderCommunity(root) {
     installBtn.onclick = () => handleCommunityInstallClick(script, installBtn);
   }
 
+  const stats = new WeakMap();
+  const number = new Intl.NumberFormat(document.documentElement.lang || "en");
+  const byDownloads = () => ["downloads", "week"].includes(state.communitySort);
+  function summary(item) {
+    return t("community.downloadSummary", {
+      total: number.format(item.downloads),
+      week: number.format(item.week),
+      month: number.format(item.month),
+    });
+  }
+  function showCount(card, script) {
+    const item = stats.get(script);
+    if (!item || !card) return;
+    const count = document.createElement("span");
+    count.className = "community-downloads";
+    count.title = summary(item);
+    count.setAttribute("aria-label", count.title);
+    count.append(Ico("download", {size: 13}), number.format(item.downloads));
+    card.querySelector(".author").prepend(count);
+  }
   const cards = new WeakMap();
   let nextBatch;
   function paint() {
@@ -2580,7 +2610,10 @@ async function renderCommunity(root) {
         (v || "").toLowerCase().includes(q),
       );
     });
-    if (state.communitySort === "recent") {
+    if (byDownloads()) {
+      const value = s => stats.get(s)?.[state.communitySort] ?? -1;
+      filtered.sort((a,b) => value(b) - value(a) || (a.name || "").localeCompare(b.name || ""));
+    } else if (state.communitySort === "recent") {
       filtered.sort((a, b) => {
         const orderDiff =
           (b._communityOrder ?? -1) - (a._communityOrder ?? -1);
@@ -2677,6 +2710,7 @@ async function renderCommunity(root) {
         </div>
       `);
       card.innerHTML = cardHtml.join("");
+      showCount(card, s);
 
       const previewImg = card.querySelector(".c-card-preview img");
       if (previewImg) {
@@ -2728,6 +2762,20 @@ async function renderCommunity(root) {
 
   renderCategories();
   paint();
+
+  const statsReady = (async () => {
+    const entries = await window.api.communityStatistics?.();
+    if (!screen.isConnected || !entries?.length) return;
+    const index = new Map(entries.map(item => [item.id, item]));
+    for (const script of scripts) {
+      const item = index.get(script.id);
+      if (!item || item.source !== script._source || item.url !== script.download_url ||
+          item.version !== script.version) continue;
+      stats.set(script, item);
+      showCount(cards.get(script)?.card, script);
+    }
+    if (byDownloads()) paint();
+  })().catch(error => console.warn("Statistics unavailable", error));
 
   // Registry validation is synchronous. Network availability probes run after first paint.
   if (res?.success && scripts.length) {
