@@ -411,7 +411,6 @@ const Workspace = (() => {
     online,
     nameCell,
     actions,
-    fav,
     update,
     community,
   }) {
@@ -464,7 +463,7 @@ const Workspace = (() => {
           [community.category, community.author].filter(Boolean).join(" · ") ||
           description.textContent;
     }
-    row.replaceChildren(art, nameCell, meta, fav, quick);
+    row.replaceChildren(art, nameCell, meta, quick);
     function inspect() {
       clearInspector();
       closed.delete(state.nav);
@@ -511,7 +510,7 @@ const Workspace = (() => {
             t("community.update") + " · v" + update.version,
             "download",
             updateAction,
-            "gh-btn compact",
+            "accent-btn compact script-update",
           ),
         );
       const details = element("dl", "file-details");

@@ -247,6 +247,18 @@ async function capture(preview) {
  const main=document.querySelector("main")
  return {header:rect("header"),sidebar:rect(".sidebar,body #workspace nav"),search:rect("#search,#page-search"),content:rect("main"),details:rect("#inspector, #workspace aside"),first:rect(".library-row,article,.product,.c-card,.resource-card,.resourceCard,.updates-row,.file-choice"),overflow:main.scrollWidth-main.clientWidth,buttons:[...document.querySelectorAll("dialog[open] .dialog-actions button,.modal-foot button")].map(b=>Math.round(b.getBoundingClientRect().y)),colors:[getComputedStyle(main).backgroundColor==="rgba(0, 0, 0, 0)"?getComputedStyle(document.body).backgroundColor:getComputedStyle(main).backgroundColor,getComputedStyle(document.querySelector(".sidebar,nav")).backgroundColor]}
  })()`);
+    if (!preview) {
+      const wrongRatio = await js(`[...document.querySelectorAll(
+        ".script-art, .c-card-preview, .cc-media, .resource-preview, .community-detail-preview, .run-preview img"
+      )].filter(el => el.offsetWidth && Math.abs(el.offsetHeight - el.offsetWidth * 9 / 16) > 1)
+        .map(el => [el.className, el.offsetWidth, el.offsetHeight])`);
+      assert.deepEqual(wrongRatio, [], page + " thumbnail ratio");
+      const squareControls = await js(`[...document.querySelectorAll(
+        ".accent-btn, .gh-btn, .icon-btn, .install-btn, .detail-link, .row-fav, .cat-tab, .settings-categories button, .nav-item, .tag, select"
+      )].filter(el => el.offsetWidth && parseFloat(getComputedStyle(el).borderTopLeftRadius) < el.offsetHeight / 2)
+        .map(el => el.className || el.id)`);
+      assert.deepEqual(squareControls, [], page + " control shape");
+    }
     metrics[page] = m;
     assert.equal(m.overflow, 0, page + " overflow");
     if (page === "dialog")

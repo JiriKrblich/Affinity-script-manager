@@ -368,6 +368,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     const btn = document.getElementById("btn-brand-update");
     if (!btn) return;
     btn.textContent = `\u2191 Update to v${version}`;
+    btn.title = btn.textContent;
     btn.hidden = false;
     btn.onclick = onClick;
   };
@@ -1658,7 +1659,7 @@ async function renderLocal(root) {
     }
     const nameHead = document.createElement("div");
     nameHead.className = "row-name-head";
-    nameHead.append(nameLine);
+    nameHead.append(fav, nameLine);
     nameCell.appendChild(nameHead);
     if (it.description) {
       const desc = document.createElement("div");
@@ -1715,7 +1716,7 @@ async function renderLocal(root) {
       ),
     );
 
-      Workspace.libraryRow({row, it, active, online:bridgeOnline, nameCell, actions, fav, update, community:communityMap.get(scriptStem(it.file))});
+      Workspace.libraryRow({row, it, active, online:bridgeOnline, nameCell, actions, update, community:communityMap.get(scriptStem(it.file))});
       table.appendChild(row);
     }
     container.appendChild(table);

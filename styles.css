@@ -5,6 +5,7 @@
    ============================================================ */
 
 :root {
+    --preview-ratio: 16 / 9;
     /* backgrounds */
     --bg-app: #1e1f23;
     --bg-chrome: #18191d;
@@ -731,7 +732,8 @@ body.platform-darwin .sidebar.collapsed .brand-lockup {
 .run-preview img {
     display: block;
     width: 100%;
-    height: auto;
+    aspect-ratio: var(--preview-ratio);
+    object-fit: contain;
 }
 .run-console-label {
     font: 600 11px/1 var(--f-sans);
@@ -1266,7 +1268,8 @@ body.platform-darwin .community-sticky {
 }
 .sk-preview {
     margin: -20px -20px 16px;
-    aspect-ratio: 16 / 9;
+    flex: none;
+    aspect-ratio: var(--preview-ratio);
     border-radius: 0;
 }
 .sk-title {
@@ -1385,6 +1388,8 @@ body.platform-darwin .community-sticky {
 .cc-media {
     position: relative;
     flex: 0 0 48%;
+    align-self: center;
+    aspect-ratio: var(--preview-ratio);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -1545,7 +1550,7 @@ body.platform-darwin .community-sticky {
     }
     .cc-media {
         flex: none;
-        aspect-ratio: 16 / 9;
+        width: 100%;
     }
 }
 .c-card {
@@ -1565,8 +1570,10 @@ body.platform-darwin .community-sticky {
 /* Full-bleed 16:9 thumbnail at the top of the card. Negative margins pull it out
    to the card edges; the card's overflow:hidden clips it to the rounded corners. */
 .c-card .c-card-preview {
+    position: relative;
     margin: -20px -20px 16px;
-    aspect-ratio: 16 / 9;
+    flex: none;
+    aspect-ratio: var(--preview-ratio);
     background:
         linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
         linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
@@ -1579,13 +1586,14 @@ body.platform-darwin .community-sticky {
         8px -8px,
         -8px 0;
     background-size: 16px 16px;
-    border-bottom: 1px solid var(--border);
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 .c-card .c-card-preview img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -1750,7 +1758,7 @@ body.platform-darwin .community-sticky {
 }
 .community-detail-preview {
     width: 100%;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: var(--preview-ratio);
     flex-shrink: 0;
     background:
         linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
@@ -1764,7 +1772,6 @@ body.platform-darwin .community-sticky {
         8px -8px,
         -8px 0;
     background-size: 16px 16px;
-    border-bottom: 1px solid var(--border);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -1956,7 +1963,9 @@ body.platform-darwin .community-sticky {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 138px;
+    width: 100%;
+    flex: none;
+    aspect-ratio: var(--preview-ratio);
     overflow: hidden;
     isolation: isolate;
 }
@@ -1970,7 +1979,7 @@ body.platform-darwin .community-sticky {
     mask-image: linear-gradient(90deg, transparent, black);
 }
 .resource-preview-image::before { display: none; }
-.resource-preview-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
+.resource-preview-photo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .resource-preview-mcp .resource-preview-photo { object-fit: contain; padding: 18px; }
 .resource-preview-mark {
     position: absolute;
