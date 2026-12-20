@@ -94,7 +94,20 @@ async function register() {
     "sync-api-monitor": {},
   };
   for (const [k, data] of Object.entries(fixtures))
-    ipcMain.handle(k, () => ({ success: true, data }));
+    ipcMain.handle(k, async () => {
+      if (
+        process.argv.includes("--slow") &&
+        [
+          "list-local-scripts",
+          "list-community-scripts",
+          "list-mcp-scripts",
+          "get-affinity-health",
+          "fetch-docs",
+        ].includes(k)
+      )
+        await wait(k === "list-mcp-scripts" ? 950 : 450);
+      return { success: true, data };
+    });
   session.defaultSession.protocol.handle("https", (req) => {
     const url = new URL(req.url);
     const image = catalog[Number(url.pathname.slice(1))]?.image;
@@ -130,6 +143,86 @@ async function capture(preview) {
     n++
   )
     await wait(50);
+  if (process.argv.includes("--slow")) {
+    for (const [page, selector] of [
+      ["local", ".library-row"],
+      ["community", ".c-card:not(.c-skeleton)"],
+      ["develop", ".ace_editor"],
+      ["affinity-status", "#affinity-status-refresh:not(:disabled)"],
+      ["docs", ".docs-grid"],
+    ]) {
+      if (page !== "local")
+        await js(`document.querySelector('[data-nav="${page}"]').click()`);
+      await wait(210);
+      const ghost = ".ghost-list,.c-skeleton";
+      assert.ok(await js(`!!document.querySelector('${ghost}')`), page);
+      fs.writeFileSync(
+        path.join(out, page + "-skeleton.jpg"),
+        (await win.capturePage()).resize({ width: 1320 }).toJPEG(90),
+      );
+      for (
+        let n = 0;
+        n < 200 && !(await js(`!!document.querySelector('${selector}')`));
+        n++
+      )
+        await wait(50);
+      assert.ok(
+        await js(
+          `!!document.querySelector('${selector}') && !document.querySelector('${ghost}')`,
+        ),
+        page,
+      );
+      console.log(page, "skeleton replaced");
+      if (page === "local") {
+        await wait(1100);
+        assert.ok(
+          await js('!document.querySelector(".filter-group select").disabled'),
+        );
+        await wait(1050);
+      }
+    }
+    assert.deepEqual(errors, []);
+    win.destroy();
+    return;
+  }
+  if (process.argv.includes("--bench")) {
+    // Measure the first usable DOM rows and synchronous input handling, not image downloads.
+    async function measure() {
+      const waitFor = async (selector) => {
+        const start = performance.now();
+        while (!document.querySelector(selector)) {
+          if (performance.now() - start > 10000) throw Error(selector);
+          await new Promise((resolve) => setTimeout(resolve, 4));
+        }
+      };
+      await waitFor(".library-row");
+      const startup = performance.now(),
+        nav = [],
+        search = [];
+      for (let i = 0; i < 5; i++) {
+        const start = performance.now();
+        document.querySelector('[data-nav="community"]').click();
+        await waitFor(".c-card:not(.c-skeleton)");
+        nav.push(performance.now() - start);
+        const input = document.querySelector("#page-search input");
+        for (const value of ["g", "gr", "g", ""]) {
+          input.value = value;
+          const t = performance.now();
+          input.dispatchEvent(new Event("input"));
+          search.push(performance.now() - t);
+        }
+        document.querySelector('[data-nav="local"]').click();
+        await waitFor(".library-row");
+      }
+      const median = (samples) =>
+        samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+      return { startup, nav: median(nav), search: median(search) };
+    }
+    console.log(await js(`(${measure.toString()})()`));
+    assert.deepEqual(errors, []);
+    win.destroy();
+    return;
+  }
   const metrics = {};
   for (const page of [...Object.keys(pages), "small", "dialog"]) {
     if (page === "small") win.setSize(960, 640);
@@ -218,7 +311,8 @@ app
   .whenReady()
   .then(async () => {
     await register();
-    await capture(true);
+    if (!process.argv.includes("--bench") && !process.argv.includes("--slow"))
+      await capture(true);
     await capture(false);
     app.exit(0);
   })

@@ -1017,18 +1017,13 @@ app.whenReady().then(async () => {
     } catch (error) { return { success: false, error: error.message }; }
   });
 
+  const scanScripts = require("./script-index").createScriptIndex(parseScriptMetadata);
   ipcMain.handle("list-watched-scripts", async () => {
     const data = [];
     const errors = [];
     for (const folder of watchedScriptsDirs) {
       try {
-        for (const file of await scriptFiles(folder)) {
-          const full = path.join(folder, file);
-          const stat = await fs.stat(full);
-          const code = await fs.readFile(full, "utf8");
-          data.push({ folder, file, ...parseScriptMetadata(code, path.parse(file).name),
-            size: stat.size, modified: stat.mtimeMs });
-        }
+        data.push(...await scanScripts(folder, await scriptFiles(folder), true));
       } catch (error) { errors.push({ folder, error: error.message }); }
     }
     return { success: true, data, errors };
@@ -1052,28 +1047,7 @@ app.whenReady().then(async () => {
       const files = (await fs.readdir(localScriptsDir)).filter((f) =>
         f.endsWith(".js"),
       );
-      const out = [];
-      for (const file of files) {
-        const full = path.join(localScriptsDir, file);
-        const stat = await fs.stat(full);
-        let metadata = {
-          name: path.parse(file).name,
-          description: "",
-          version: "",
-        };
-        try {
-          const head = (await fs.readFile(full, "utf8")).slice(0, 4096);
-          metadata = parseScriptMetadata(head, metadata.name);
-        } catch {}
-        out.push({
-          file,
-          name: metadata.name,
-          description: metadata.description,
-          version: metadata.version,
-          size: stat.size,
-          modified: stat.mtimeMs,
-        });
-      }
+      const out = await scanScripts(localScriptsDir, files);
       return { success: true, data: out };
     } catch (e) {
       return { success: false, error: e.message };
@@ -1433,85 +1407,114 @@ app.whenReady().then(async () => {
     }
   });
 
+  // Share in-flight requests across screens. Reopening the app or changing the
+  // repository list always starts a fresh registry request.
+  let catalog;
   ipcMain.handle("list-community-scripts", async (event, verifyFiles = false) => {
     try {
       const config = await getConfig();
-      let allScripts = [];
-      let communityOrder = 0;
-      // Per-repo failures, distinguished by cause so the UI can explain *why*:
-      //   unreachable  — network/DNS/connection error (fetch threw)
-      //   unavailable  — reached the server but got a non-OK HTTP status (e.g. 404)
-      //   invalid-json — downloaded but the body is not valid JSON (bad syntax)
-      const repoErrors = [];
-
-      for (const url of config.repositories) {
-        const isDefault = url === DEFAULT_REPO;
-
-        let response;
-        try {
-          response = await fetchFresh(url);
-        } catch (err) {
-          repoErrors.push({
-            url,
-            isDefault,
-            reason: "unreachable",
-            detail: err && err.message ? err.message : String(err),
-          });
-          continue;
-        }
-
-        if (!response.ok) {
-          repoErrors.push({
-            url,
-            isDefault,
-            reason: "unavailable",
-            detail: `HTTP ${response.status}${response.statusText ? " " + response.statusText : ""}`,
-          });
-          continue;
-        }
-
-        let registry;
-        try {
-          registry = await response.json();
-        } catch (err) {
-          repoErrors.push({
-            url,
-            isDefault,
-            reason: "invalid-json",
-            detail: err && err.message ? err.message : String(err),
-          });
-          continue;
-        }
-
-        // Featured is an optional sibling file; fetch it in parallel-safe,
-        // non-fatal fashion so a repo without featured.json still works.
-        const featuredIds = await fetchFeaturedIds(url);
-        const scriptsWithSource = (registry.scripts || []).map((script) => ({
-          ...script,
-          _source: url,
-          _featured: featuredIds.has(script.id),
-          _imageUrl: resolveCommunityAssetUrl(
-            url,
-            script.image ||
-              script.image_url ||
-              script.preview_image ||
-              script.screenshot,
-          ),
-          _communityOrder: communityOrder++,
-        }));
-        allScripts = allScripts.concat(scriptsWithSource);
+      const key = JSON.stringify(config.repositories);
+      if (!catalog || catalog.key !== key || Date.now() >= catalog.expires) {
+        const entry = { key, expires: Infinity };
+        catalog = entry;
+        entry.pending = loadCatalog(config).then(result => {
+          entry.expires = Date.now() + (result.errors.length ? 0 : 45000);
+          return result;
+        }).catch(error => {
+          entry.expires = 0;
+          throw error;
+        });
       }
-      return {
-        success: true,
-        data: verifyFiles
-          ? await markScriptAvailability(allScripts, communityScriptExists)
-          : allScripts,
-        errors: repoErrors,
-      };
+      const entry = catalog;
+      const result = await entry.pending;
+      if (!verifyFiles) return { ...result, expires: entry.expires };
+      entry.checking ??= markScriptAvailability(result.data, communityScriptExists)
+        .finally(() => { entry.checking = null; });
+      return { ...result, data: await entry.checking };
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
+
+  async function loadCatalog(config) {
+    let allScripts = [];
+    let communityOrder = 0;
+    // Per-repo failures, distinguished by cause so the UI can explain *why*:
+    //   unreachable  — network/DNS/connection error (fetch threw)
+    //   unavailable  — reached the server but got a non-OK HTTP status (e.g. 404)
+    //   invalid-json — downloaded but the body is not valid JSON (bad syntax)
+    const repoErrors = [];
+
+    const requests = config.repositories.map(async url => {
+      const featured = fetchFeaturedIds(url);
+      try {
+        const response = await fetchFresh(url);
+        return { response, featured };
+      } catch (error) {
+        return { error };
+      }
+    });
+    for (const [index, url] of config.repositories.entries()) {
+      const isDefault = url === DEFAULT_REPO;
+
+      const { response, featured, error: err } = await requests[index];
+      if (err) {
+        repoErrors.push({
+          url,
+          isDefault,
+          reason: "unreachable",
+          detail: err && err.message ? err.message : String(err),
+        });
+        continue;
+      }
+
+      if (!response.ok) {
+        repoErrors.push({
+          url,
+          isDefault,
+          reason: "unavailable",
+          detail: `HTTP ${response.status}${response.statusText ? " " + response.statusText : ""}`,
+        });
+        continue;
+      }
+
+      let registry;
+      try {
+        registry = await response.json();
+      } catch (err) {
+        repoErrors.push({
+          url,
+          isDefault,
+          reason: "invalid-json",
+          detail: err && err.message ? err.message : String(err),
+        });
+        continue;
+      }
+
+      // Featured is an optional sibling file; fetch it in parallel-safe,
+      // non-fatal fashion so a repo without featured.json still works.
+      const featuredIds = await featured;
+      const scriptsWithSource = (registry.scripts || []).map((script) => ({
+        ...script,
+        _source: url,
+        _featured: featuredIds.has(script.id),
+        _imageUrl: resolveCommunityAssetUrl(
+          url,
+          script.image ||
+            script.image_url ||
+            script.preview_image ||
+            script.screenshot,
+        ),
+        _communityOrder: communityOrder++,
+      }));
+      allScripts = allScripts.concat(scriptsWithSource);
+    }
+    return {
+      success: true,
+      data: await markScriptAvailability(allScripts, null),
+      errors: repoErrors,
+    };
+  }
 
   ipcMain.handle("list-script-history", async (event, script) => {
     try {
@@ -1673,8 +1676,9 @@ app.whenReady().then(async () => {
           throw new Error(`Invalid ${code} language dictionary.`);
         return messages;
       };
-      const english = await readMessages("en");
-      const translated = language === "en" ? {} : await readMessages(language);
+      const [english, translated] = await Promise.all([
+        readMessages("en"), language === "en" ? {} : readMessages(language),
+      ]);
       return { success: true, data: { ...english, ...translated } };
     } catch (error) {
       return { success: false, error: error.message };

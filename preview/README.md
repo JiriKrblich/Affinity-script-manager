@@ -20,3 +20,11 @@ Z kořene projektu spusť `npm run preview`. Přepínače `--community`, `--link
 Z kořene projektu spusť `node --test` a `./node_modules/.bin/electron preview/smoke.cjs`. Druhá kontrola otevře vlastní okno, projde navigaci a vyzkouší hledání, oblíbené, detail, koncept a nastavení. Nevyžaduje běžící Affinity.
 
 Při převodu do ostré verze napoj pohledy na existující rozhraní produkčního preloadu. Zachovej produkční identitu souborů, kontroly oprávnění, ochranu konceptů a lokalizaci. Ukázkové akce a diagnostiku z náhledu nepřenášej přes produkční obsluhu.
+
+### Production rendering checks
+
+Run from the repository root with the sibling Affinity-Community-Scripts catalog available.
+Both checks use isolated Electron fixtures and leave the user's script folders untouched.
+
+- `node_modules/.bin/electron preview/compare.cjs --slow` delays fixture responses and checks loading placeholders, resolved content and bridge controls.
+- `node_modules/.bin/electron preview/compare.cjs --bench` reports milliseconds from renderer navigation to local rows, median community navigation to first cards over five switches, and median synchronous search handler duration. This excludes real network delays and final image decoding.

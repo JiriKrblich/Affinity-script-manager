@@ -34,3 +34,11 @@ test("a file becomes available on the next check and network errors do not disab
   assert.equal((await markScriptAvailability(pending, async () => true))[0]._unavailableReason, null);
   assert.equal((await markScriptAvailability(pending, async () => { throw new Error("offline"); }))[0]._unavailableReason, null);
 });
+
+test("validates malformed entries before the network checks", async () => {
+  const result = await markScriptAvailability([
+    script("ok", "ready.js"), script("invalid", "file.txt"),
+    script("same", "a.js"), script("same", "b.js"),
+  ], null);
+  assert.deepEqual(result.map(s => s._unavailableReason), [null, "invalid", "duplicate", "duplicate"]);
+});

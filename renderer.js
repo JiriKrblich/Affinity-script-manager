@@ -182,8 +182,15 @@ function navigate(id) {
   }
   if (state.nav === id && id !== "editor" && !document.querySelector(".doc-reader") && !state.settingsFocus) return;
   if (state.nav !== id && ["local","favorites","updates"].includes(id)) state.localQuery = "";
+  if (id !== "community") librarySnapshot = null;
   state.nav = id;
-  renderNav();
+  const current = id === "editor" ? "develop" : id;
+  for (const item of document.querySelectorAll("#nav [data-nav]")) {
+    const active = item.dataset.nav === current;
+    item.classList.toggle("active", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
   renderScreen();
 }
 
@@ -287,6 +294,24 @@ async function wireBrand() {
   }
 }
 
+// Keep the editor and Markdown parser off the startup path.
+const libraries = new Map();
+function loadLibrary(src) {
+  if (!libraries.has(src)) {
+    libraries.set(src, new Promise(resolve => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = () => resolve(true);
+      script.onerror = () => {
+        libraries.delete(src);
+        resolve(false);
+      };
+      document.head.append(script);
+    }));
+  }
+  return libraries.get(src);
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
   if (navigator.platform && navigator.platform.toLowerCase().includes("mac")) {
     document.body.classList.add("platform-darwin");
@@ -301,6 +326,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   Workspace.initialize();
   window.api.onReposChanged?.(() => {
+    catalogRequest = null;
     if (["community","local","updates","favorites"].includes(state.nav)) renderScreen();
   });
   wireBrand();
@@ -323,6 +349,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   if (window.api.onLocalScriptsChanged) {
     window.api.onLocalScriptsChanged(() => {
+      librarySnapshot = null;
       if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
       window.api.listLocalScripts()
         .then(local => {
@@ -1156,6 +1183,36 @@ function openFolderChangeModal(plan, onDone) {
 
 // ---------- My Scripts screen ----------
 
+// Keep a single structured clone of the current catalog in this window.
+let catalogRequest;
+// A single-use handoff between the library and Community. File events expire it.
+let librarySnapshot;
+function currentCatalog() {
+  if (!catalogRequest || Date.now() >= catalogRequest.expires) {
+    const entry = { expires: Infinity };
+    catalogRequest = entry;
+    entry.promise = window.api.listCommunityScripts().catch(() => ({success:false})).then(result => {
+      entry.expires = result?.success && !result.errors?.length
+        ? result.expires ?? Date.now() + 45000 : 0;
+      entry.result = result;
+      return result;
+    });
+  }
+  return catalogRequest.promise;
+}
+
+const availabilityChecks = new WeakMap();
+function verifyCatalog(result) {
+  if (!availabilityChecks.has(result)) {
+    const check = window.api.listCommunityScripts(true).catch(error => {
+      availabilityChecks.delete(result);
+      throw error;
+    });
+    availabilityChecks.set(result, check);
+  }
+  return availabilityChecks.get(result);
+}
+
 async function renderLocal(root) {
   const section = state.nav;
   const favorites = section === "favorites";
@@ -1187,14 +1244,19 @@ async function renderLocal(root) {
   localSearch.oninput = () => { state.localQuery = localSearch.value; };
   // Fetch local + bridge + community in parallel — bridge drives Active/Paused state,
   // community drives Update-available indication.
-  const catalogReady = window.api.listCommunityScripts().catch(() => ({success:false}));
-  const [localRes, bridgeRes, favRes, watchedRes] = await Promise.all([
+  const catalogReady = currentCatalog();
+  let bridgeRes;
+  const bridgeReady = window.api.listMcpScripts().catch(() => ({ success: false }))
+    .then(result => { bridgeRes = result; });
+  const [localRes, favRes, watchedRes] = await Promise.all([
     window.api.listLocalScripts(),
-    window.api.listMcpScripts().catch(() => ({ success: false })),
     window.api.getFavorites().catch(() => ({ success: false })),
     window.api.listWatchedScripts().catch(() => ({ success: false, data: [], errors: [] })),
   ]);
   if (!screen.isConnected) return;
+  if (localRes.success && watchedRes?.success && favRes?.success) {
+    librarySnapshot = { localRes, watchedRes, expires: Date.now() + 2000 };
+  }
   if (!localRes.success) {
     screen.querySelector("#local-errors").innerHTML =
       `<p class="settings-error">Main scripts folder unavailable: ${escapeHtml(localRes.error || "Unknown error")}. Change it in App Settings.</p>`;
@@ -1678,8 +1740,17 @@ async function renderLocal(root) {
     updateNavCount("updates", commRes?.success && !commRes.errors?.length ? pendingUpdates.length : null);
     if (updates && commRes?.errors?.length) renderCommunityErrors(screen.querySelector("#local-errors"),commRes);
   }
+  // Paint once when dependencies are already warm. Slow connections never block file browsing.
+  if (catalogRequest?.result) applyCatalog(catalogRequest.result);
   renderLocalTabs();
   paintLocalTab();
+  if (bridgeOnline === undefined) bridgeReady.then(() => {
+    if (!screen.isConnected) return;
+    applyBridge();
+    controls.setOnline(bridgeOnline);
+    renderLocalTabs();
+    paintLocalTab();
+  });
   if (!commRes) {
     const result = await catalogReady;
     if (!screen.isConnected) return;
@@ -1841,16 +1912,25 @@ async function renderCommunity(root) {
   screen.querySelector("#btn-community-submit").onclick = () =>
     openShareModal({});
 
-  screen.querySelector("#c-grid").insertAdjacentHTML(
-    "beforeend", Array.from({ length: 8 }).map(communitySkeletonCard).join(""),
-  );
-  const res = await window.api.listCommunityScripts(true);
-  if (!screen.isConnected) return;
-  const favoritesRes = await window.api.getFavorites();
-  const [localRes, watchedRes] = await Promise.all([
-    window.api.listLocalScripts().catch(() => ({ success: false })),
-    window.api.listWatchedScripts().catch(() => ({ success: false })),
-  ]);
+  const snapshot = librarySnapshot;
+  librarySnapshot = null;
+  const catalog = currentCatalog();
+  let res, favoritesRes, localRes, watchedRes;
+  if (snapshot?.expires > Date.now() && catalogRequest.result) {
+    ({ localRes, watchedRes } = snapshot);
+    res = catalogRequest.result;
+    favoritesRes = { success: true, data: [...state.favorites] };
+  } else {
+    screen.querySelector("#c-grid").insertAdjacentHTML(
+      "beforeend", Array.from({ length: 8 }).map(communitySkeletonCard).join(""),
+    );
+    [res, favoritesRes, localRes, watchedRes] = await Promise.all([
+      catalog,
+      window.api.getFavorites(),
+      window.api.listLocalScripts().catch(() => ({ success: false })),
+      window.api.listWatchedScripts().catch(() => ({ success: false })),
+    ]);
+  }
   if (!screen.isConnected) return;
   const scripts = res && res.success ? res.data || [] : [];
   renderCommunityErrors(screen.querySelector("#c-errors"), res);
@@ -2426,7 +2506,10 @@ async function renderCommunity(root) {
     installBtn.onclick = () => handleCommunityInstallClick(script, installBtn);
   }
 
+  const cards = new WeakMap();
+  let nextBatch;
   function paint() {
+    cancelAnimationFrame(nextBatch);
     paintFeaturedRail();
     const q = state.communityQuery.toLowerCase();
     let filtered = scripts.filter((s) => {
@@ -2486,7 +2569,27 @@ async function renderCommunity(root) {
       return;
     }
 
-    filtered.forEach((s) => grid.appendChild(buildCommunityCard(s)));
+    // Render the visible rows immediately. Superseded searches abandon their queue.
+    let index = 0;
+    function appendBatch() {
+      if (!grid.isConnected) return;
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(filtered.length, index + (index ? 32 : 16));
+      while (index < end) {
+        const script = filtered[index++];
+        const key = [communityInstallState(script), script._unavailableReason,
+          state.favorites.has(communityFavoriteKey(script))].join(":");
+        let entry = cards.get(script);
+        if (entry?.key !== key) {
+          entry = { key, card: buildCommunityCard(script) };
+          cards.set(script, entry);
+        }
+        fragment.append(entry.card);
+      }
+      grid.append(fragment);
+      if (index < filtered.length) nextBatch = requestAnimationFrame(appendBatch);
+    }
+    appendBatch();
   }
 
   function buildCommunityCard(s) {
@@ -2576,6 +2679,24 @@ async function renderCommunity(root) {
 
   renderCategories();
   paint();
+
+  // Registry validation is synchronous. Network availability probes run after first paint.
+  if (res?.success && scripts.length) {
+    verifyCatalog(res).then(verified => {
+      if (!screen.isConnected || !verified?.success) return;
+      const byUrl = new Map(verified.data.map(entry => [entry.download_url, entry]));
+      let changed = false;
+      for (const script of scripts) {
+        const match = byUrl.get(script.download_url);
+        if (match?._unavailableReason === "missing" && !script._unavailableReason) {
+          script._unavailableReason = "missing";
+          changed = true;
+        }
+      }
+      if (changed) paint();
+    }).catch(error => console.warn("Availability check failed", error));
+  }
+
 
 }
 
@@ -3058,6 +3179,7 @@ async function openDocReader(doc) {
   reader.appendChild(content);
 
   main.appendChild(reader);
+  const parser = loadLibrary("node_modules/marked/marked.min.js");
   if (doc.content == null) {
     let result;
     try {
@@ -3073,6 +3195,7 @@ async function openDocReader(doc) {
     }
     doc.content = result.data;
   }
+  await parser;
   if (!reader.isConnected) return;
   content.innerHTML = window.marked && doc.content
     ? window.marked.parse(doc.content)
@@ -3481,6 +3604,15 @@ async function renderEditor(root) {
 }
 
 // ---------- Code Editor (Development) screen ----------
+async function loadEditorLibrary() {
+  const base = "node_modules/ace-builds/src-min-noconflict/";
+  if (!await loadLibrary(base + "ace.js")) return;
+  // Resolve both modules before creating an editor that may be closed immediately.
+  await Promise.all(["mode-javascript.js", "theme-tomorrow_night.js"].map(file =>
+    loadLibrary(base + file)
+  ));
+}
+
 async function renderDevelop(root) {
   const panel = document.createElement("div");
   panel.className = "editor-workspace";
@@ -3497,7 +3629,10 @@ async function renderDevelop(root) {
   create.onclick = openNewScriptInEditor;
   const pane = panel.querySelector(".editor-pane");
   const input = Workspace.search(t("local.searchPlaceholder"), state.editorQuery);
-  const local = await window.api.listLocalScripts();
+  const [local] = await Promise.all([
+    window.api.listLocalScripts(),
+    loadEditorLibrary(),
+  ]);
   if (!panel.isConnected) return;
   panel.querySelector("#dev-local").replaceChildren();
   pane.replaceChildren();

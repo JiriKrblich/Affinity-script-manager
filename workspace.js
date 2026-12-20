@@ -355,6 +355,13 @@ const Workspace = (() => {
     const group = pageTools(key, filter, sortControl);
     return {
       group,
+      setOnline(value) {
+        filter.disabled = !value;
+        filter.value = value ? current.filter : "all";
+        filter.parentElement.dispatchEvent(
+          new Event("change", { bubbles: true }),
+        );
+      },
       matches: (active) =>
         filter.value === "all" || active === (filter.value === "installed"),
       sort(list) {
@@ -422,9 +429,12 @@ const Workspace = (() => {
       if (row.isConnected) renderScreen();
     };
     const commands = [...actions.children];
-    const status = !online
-      ? t("affinityStatus.disconnected")
-      : t(active ? "ui.installed" : "local.tabLocal");
+    const status =
+      online === undefined
+        ? t("common.loading")
+        : !online
+          ? t("affinityStatus.disconnected")
+          : t(active ? "ui.installed" : "local.tabLocal");
     const run = async () => {
       const result = await window.api
         .readLocalScript(it.file)

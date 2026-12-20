@@ -21,6 +21,7 @@ async function markScriptAvailability(scripts, check, concurrency = 16) {
     ...script,
     _unavailableReason: registryEntryProblem(script, idCounts),
   }));
+  if (!check) return entries;
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, async () => {
     while (next < entries.length) {
