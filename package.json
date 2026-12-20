@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "preview": "electron preview/main.js",
     "build": "electron-builder",
     "build:win": "electron-builder --win --x64 --arm64",
     "build:win:x64": "electron-builder --win --x64",
@@ -19,7 +20,9 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
-    "acorn": "^8.19.0"
+    "ace-builds": "1.36.4",
+    "acorn": "^8.19.0",
+    "marked": "15.0.12"
   },
   "devDependencies": {
     "electron": "latest",
@@ -29,7 +32,8 @@
     "appId": "com.example.affinityscriptmanager",
     "productName": "Script Manager for Affinity",
     "files": [
-      "**/*"
+      "**/*",
+      "!preview/**"
     ],
     "mac": {
       "target": "dmg",

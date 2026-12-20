@@ -1,6 +1,8 @@
 // icons.js — monochrome 16×16 line icons. stroke 1.25 default, linecap/linejoin round.
 // Single-path icons: path-data string keyed by name.
 const ICONS = {
+  filters: "M2 4h3m3 0h6M2 12h6m3 0h3M5 2v4h3V2zM8 10v4h3v-4z",
+  more: "M3 8h.4M8 8h.4M13 8h.4",
   folder:
     "M1.5 4.5a1 1 0 0 1 1-1h3.2l1.3 1.4h6.5a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1H2.5a1 1 0 0 1-1-1V4.5Z",
   file: "M4 1.5h5.5l2.5 2.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5ZM9.5 1.5V4h2.5",

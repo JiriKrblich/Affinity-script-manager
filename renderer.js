@@ -18,7 +18,7 @@ async function loadLocale(language = "en") {
 }
 
 const state = {
-  nav: "local",
+  nav: Workspace.startPage(),
   localTab: "local", // 'local' | 'affinity' — My Scripts sub-tabs
   settingsFocus: null,
   settingsCategory: "general",
@@ -30,6 +30,7 @@ const state = {
   // Unified favorites, keyed by script stem — shared by My Scripts + Community.
   favorites: new Set(),
   editorFile: null,
+  editorQuery: "",
   editorDirty: false,
   editorOrigin: "local", // 'local' | 'develop' — where the editor's Back button should return to
   editorIsNew: false, // true = blank buffer, filename typed inline, materialised on first save
@@ -51,7 +52,7 @@ function communityFavoriteKey(script) {
 }
 async function toggleScriptFavorite(stem) {
   const r = await window.api.toggleFavorite(stem);
-  if (r && r.success) state.favorites = new Set(r.data);
+  if (r && r.success) { state.favorites = new Set(r.data); updateNavCount("favorites", state.favorites.size); }
   return !!(r && r.success);
 }
 
@@ -86,7 +87,11 @@ function communityScriptMetadata(script) {
 const NAV_SECTIONS = [
   {
     label: "nav.library",
-    items: [{ id: "local", name: "nav.myScripts", icon: "folder" }],
+    items: [
+      { id: "local", name: "nav.myScripts", icon: "folder" },
+      { id: "favorites", name: "community.favorites", icon: "star" },
+      { id: "updates", name: "ui.updates", icon: "download" },
+    ],
   },
   {
     label: "nav.discover",
@@ -120,9 +125,8 @@ const NAV_SECTIONS = [
 function renderNav() {
   const nav = document.getElementById("nav");
   nav.innerHTML = "";
-  // Editor is a sub-flow — highlight the section the user came from (Local or Development).
-  const effectiveNav =
-    state.nav === "editor" ? state.editorOrigin || "local" : state.nav;
+  // The split editor always belongs to the development workspace.
+  const effectiveNav = state.nav === "editor" ? "develop" : state.nav;
   for (const s of NAV_SECTIONS) {
     const sec = document.createElement("div");
     sec.className = "nav-section";
@@ -141,6 +145,7 @@ function renderNav() {
       lbl.className = "label";
       lbl.textContent = t(it.name);
       btn.appendChild(lbl);
+      if (effectiveNav === it.id) btn.setAttribute("aria-current", "page");
       if (it.count != null) {
         const c = document.createElement("span");
         c.className = "count";
@@ -165,12 +170,18 @@ function renderNav() {
   }
 }
 
+function canLeaveEditor() {
+  return !state.editorDirty || confirm("You have unsaved changes. Discard and leave the editor?");
+}
+
 function navigate(id) {
+  if (state.nav === "editor" && id === "develop") return;
   if (state.nav === "editor" && state.editorDirty && id !== "editor") {
-    if (!confirm("You have unsaved changes. Discard and leave the editor?"))
-      return;
+    if (!canLeaveEditor()) return;
     state.editorDirty = false;
   }
+  if (state.nav === id && id !== "editor" && !document.querySelector(".doc-reader") && !state.settingsFocus) return;
+  if (state.nav !== id && ["local","favorites","updates"].includes(id)) state.localQuery = "";
   state.nav = id;
   renderNav();
   renderScreen();
@@ -188,21 +199,29 @@ async function renderScreen() {
   }
   main.innerHTML = "";
   main.scrollTop = 0;
+  Workspace.begin(state.nav, NAV_SECTIONS);
   const dispatch = {
     local: renderLocal,
+    favorites: renderLocal,
+    updates: renderLocal,
     community: renderCommunity,
     develop: renderDevelop,
     docs: renderDocs,
     "affinity-status": renderAffinityStatus,
     resources: renderResources,
     "app-settings": renderAppSettings,
-    editor: renderEditor,
+    editor: renderDevelop,
   };
   const fn = dispatch[state.nav] || renderLocal;
-  await fn(main);
+  const screenReady = fn(main);
+  const mounted = main.firstElementChild;
+  await screenReady;
+  if (mounted?.isConnected) Workspace.ready(mounted);
 }
 
 function openEditor(filename, origin = "local") {
+  if (state.nav === "editor" && filename === state.editorFile) return;
+  if (!canLeaveEditor()) return;
   state.editorFile = filename;
   state.editorDirty = false;
   state.editorOrigin = origin;
@@ -221,6 +240,7 @@ const NEW_SCRIPT_TEMPLATE = `/**
 `;
 
 function openNewScriptInEditor() {
+  if (!canLeaveEditor()) return;
   state.editorFile = null;
   state.editorIsNew = true;
   state.editorDirty = false;
@@ -279,11 +299,16 @@ window.addEventListener("DOMContentLoaded", async () => {
     try { await loadLocale("en"); }
     catch (fallbackError) { console.error("Could not load English dictionary:", fallbackError); }
   }
-  document.getElementById("brand-version").textContent = t("app.affinity");
+  Workspace.initialize();
+  window.api.onReposChanged?.(() => {
+    if (["community","local","updates","favorites"].includes(state.nav)) renderScreen();
+  });
   wireBrand();
   wireDropZone();
 
   const upBtn = document.getElementById("btn-open-upload");
+  upBtn.title = t("app.addScript");
+  upBtn.setAttribute("aria-label", upBtn.title);
   if (typeof openUploadModal === "function") upBtn.onclick = openUploadModal;
 
   // GitHub icon button in brand lockup
@@ -298,10 +323,10 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   if (window.api.onLocalScriptsChanged) {
     window.api.onLocalScriptsChanged(() => {
-      if (state.nav === "local") renderScreen();
-      Promise.all([window.api.listLocalScripts(), window.api.listWatchedScripts()])
-        .then(([local, watched]) => {
-          if (local?.success) updateNavCount("local", local.data.length + (watched?.data?.length || 0));
+      if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
+      window.api.listLocalScripts()
+        .then(local => {
+          if (local?.success) updateNavCount("local", local.data.length);
         })
         .catch(() => {});
     });
@@ -326,19 +351,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
-// Global keyboard shortcuts: Escape closes the topmost modal; Cmd/Ctrl+K jumps
-// to the Community search and focuses it.
 function wireGlobalKeys() {
-  const focusCommunitySearch = (tries = 12) => {
-    const input = document.getElementById("c-search");
-    if (input) {
-      input.focus();
-      input.select();
-      return;
-    }
-    if (tries > 0) requestAnimationFrame(() => focusCommunitySearch(tries - 1));
-  };
-
   document.addEventListener("keydown", (e) => {
     // Esc — dismiss the topmost open modal (backdrops are stacked on <body>).
     if (e.key === "Escape") {
@@ -349,11 +362,14 @@ function wireGlobalKeys() {
         return;
       }
     }
-    // Cmd/Ctrl+K — focus the Community search (navigating there first if needed).
+    if (document.querySelector(".modal-backdrop")) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      if (state.nav !== "community") navigate("community");
-      focusCommunitySearch();
+      document.querySelector("#page-search input")?.select();
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+      e.preventDefault();
+      navigate("app-settings");
     }
   });
 }
@@ -476,7 +492,7 @@ function openDropChoiceModal(items) {
         "Saved locally, but at least one script couldn't be installed into Affinity. Make sure the Affinity bridge (MCP) is running.",
       );
     }
-    if (saved && state.nav === "local") renderScreen();
+    if (saved && ["local","favorites","updates"].includes(state.nav)) renderScreen();
   }
 
   bd.querySelector("#m-save-only").onclick = (e) =>
@@ -692,55 +708,8 @@ function openUpdateModal(opts) {
   installBtn.onclick = () => go(true, installBtn);
 }
 
-// Grouped panel listing every local script that has a newer community version,
-// with per-script and "Update all" actions. `pending` = [{ it, update, active }].
-function renderUpdatesPanel(container, pending) {
-  if (!container) return;
-  if (!pending.length) {
-    container.hidden = true;
-    container.innerHTML = "";
-    return;
-  }
-  container.hidden = false;
-  container.innerHTML = `
-    <div class="updates-head">
-      <div class="updates-title">
-        <span class="updates-badge">${pending.length}</span>
-        <span>${escapeHtml(t(pending.length === 1 ? "local.updateAvailable" : "community.updatesAvailable"))}</span>
-      </div>
-      <button class="accent-btn compact" id="upd-all">${escapeHtml(t("local.updateAll"))}</button>
-    </div>
-    <div class="updates-list"></div>
-  `;
-
-  const list = container.querySelector(".updates-list");
-  pending.forEach(({ it, update, active }) => {
-    const row = document.createElement("div");
-    row.className = "updates-row";
-    row.innerHTML = `
-      <div class="updates-name">${escapeHtml(it.name)}<span class="row-ext">.js</span></div>
-      <div class="updates-ver">
-        <span class="updates-ver-old">v${escapeHtml(it.version || "?")}</span>
-        <span class="updates-ver-arrow">→</span>
-        <span class="updates-ver-new">v${escapeHtml(update.version)}</span>
-      </div>
-      <button class="gh-btn compact updates-btn">${escapeHtml(t("community.update"))}</button>
-    `;
-    row.querySelector(".updates-btn").onclick = () =>
-      openUpdateModal({
-        heading: `Update ${it.name}`,
-        versionLine: `<span class="updates-ver-old">v${escapeHtml(it.version || "?")}</span> <span class="updates-ver-arrow">→</span> <span class="updates-ver-new">v${escapeHtml(update.version)}</span>`,
-        isActive: active,
-        run: async (install) => {
-          if (!(await applyScriptUpdate(update))) return false;
-          if (install) await window.api.pushToMcp(it.file);
-          return true;
-        },
-      });
-    list.appendChild(row);
-  });
-
-  container.querySelector("#upd-all").onclick = () =>
+// Bulk updates operate only on rows visible under the current search and filter.
+function updateShown(pending) {
     openUpdateModal({
       heading: `Update ${pending.length} script${pending.length === 1 ? "" : "s"}`,
       isActive: pending.some((p) => p.active),
@@ -924,9 +893,11 @@ async function renderAppSettings(root) {
       <div id="settings-repo-list" class="settings-repo-list"></div>
     </section>`;
   root.appendChild(screen);
+  Workspace.settings(screen);
   const categoryButtons = [...screen.querySelectorAll("[data-settings-category]")];
   const categoryPanels = [...screen.querySelectorAll("[data-settings-panel]")];
   const showCategory = (category) => {
+    Workspace.clearSearch();
     state.settingsCategory = category;
     categoryButtons.forEach((button) => {
       const selected = button.dataset.settingsCategory === category;
@@ -1186,6 +1157,9 @@ function openFolderChangeModal(plan, onDone) {
 // ---------- My Scripts screen ----------
 
 async function renderLocal(root) {
+  const section = state.nav;
+  const favorites = section === "favorites";
+  const updates = section === "updates";
   const screen = document.createElement("div");
   screen.className = "screen";
   screen.innerHTML = `
@@ -1194,14 +1168,9 @@ async function renderLocal(root) {
     <p class="subhead" id="local-subhead">${escapeHtml(t("common.loading"))}</p>
     <div id="local-status"></div>
     <div id="local-errors"></div>
-    <div class="search-bar" style="margin-bottom:16px;">
-      <div class="search-wrap">
-        <span id="local-search-ico"></span>
-        <input id="local-search" type="text" placeholder="${escapeHtml(t("local.searchPlaceholder"))}" />
-      </div>
-    </div>
     <div class="cat-tabs" id="local-tabs"></div>
-    <div class="updates-panel" id="local-updates" hidden></div>
+    <div id="library-tools"></div>
+
     <div id="local-content"></div>
   `;
   root.appendChild(screen);
@@ -1212,16 +1181,20 @@ async function renderLocal(root) {
 
   // Skeleton rows while data loads (replaced once the tab content is built).
   screen.querySelector("#local-content").innerHTML =
-    `<div class="table">${Array.from({ length: 6 }).map(localSkeletonRow).join("")}</div>`;
+    skeletonRows();
 
+  const localSearch = Workspace.search(t("local.searchPlaceholder"), state.localQuery);
+  localSearch.oninput = () => { state.localQuery = localSearch.value; };
   // Fetch local + bridge + community in parallel — bridge drives Active/Paused state,
   // community drives Update-available indication.
-  const [localRes, bridgeRes, commRes, watchedRes] = await Promise.all([
+  const catalogReady = window.api.listCommunityScripts().catch(() => ({success:false}));
+  const [localRes, bridgeRes, favRes, watchedRes] = await Promise.all([
     window.api.listLocalScripts(),
     window.api.listMcpScripts().catch(() => ({ success: false })),
-    window.api.listCommunityScripts().catch(() => ({ success: false })),
+    window.api.getFavorites().catch(() => ({ success: false })),
     window.api.listWatchedScripts().catch(() => ({ success: false, data: [], errors: [] })),
   ]);
+  if (!screen.isConnected) return;
   if (!localRes.success) {
     screen.querySelector("#local-errors").innerHTML =
       `<p class="settings-error">Main scripts folder unavailable: ${escapeHtml(localRes.error || "Unknown error")}. Change it in App Settings.</p>`;
@@ -1229,11 +1202,8 @@ async function renderLocal(root) {
   const items = localRes.success ? localRes.data : [];
   const watchedItems = watchedRes?.data || [];
   const totalBytes = items.reduce((a, b) => a + b.size, 0);
-  updateNavCount("local", items.length + watchedItems.length);
+  updateNavCount("local", items.length);
 
-  const favRes = await window.api
-    .getFavorites()
-    .catch(() => ({ success: false }));
   state.favorites = new Set(favRes && favRes.success ? favRes.data : []);
 
   // Normalise bridge titles for cross-referencing (stem-based, lowercase).
@@ -1241,16 +1211,24 @@ async function renderLocal(root) {
   // (list_library_scripts returns an empty object rather than an empty string when
   // no scripts are in Affinity, so we can't gate on data type).
   const bridgeTitles = new Set();
-  const bridgeOnline = !!(bridgeRes && bridgeRes.success);
-  if (bridgeOnline && typeof bridgeRes.data === "string") {
-    bridgeRes.data
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .forEach((t) => {
-        bridgeTitles.add(t.toLowerCase());
-        bridgeTitles.add(t.toLowerCase().replace(/[^a-z0-9_-]/g, "-"));
-      });
+  let bridgeOnline;
+  const orphans = [];
+  function applyBridge() {
+    bridgeOnline = !!bridgeRes?.success;
+    Workspace.bridge(bridgeOnline);
+    if (!bridgeOnline) {
+      statusEl.className = "settings-error";
+      statusEl.textContent = t("affinityStatus.offlineMyScripts");
+      return;
+    }
+    const names = typeof bridgeRes.data === "string" ? bridgeRes.data.split(/[\n,]+/) : [];
+    for (const raw of names) {
+      const title = raw.trim();
+      if (!title) continue;
+      bridgeTitles.add(title.toLowerCase());
+      bridgeTitles.add(title.toLowerCase().replace(/[^a-z0-9_-]/g, "-"));
+      if (!isLocalTitle(title)) orphans.push(title);
+    }
   }
   const isActive = (it) => {
     const stem = it.file.replace(/\.js$/i, "").toLowerCase();
@@ -1260,13 +1238,7 @@ async function renderLocal(root) {
 
   // Community lookup — stem-key → {version, download_url, name}.
   const communityMap = new Map();
-  if (commRes && commRes.success && Array.isArray(commRes.data)) {
-    for (const s of commRes.data) {
-      if (!s || !s.name) continue;
-      const key = s.name.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
-      communityMap.set(key, s);
-    }
-  }
+  let commRes;
   const updateFor = (it) => {
     const stem = it.file.replace(/\.js$/i, "").toLowerCase();
     const community = communityMap.get(stem);
@@ -1278,23 +1250,10 @@ async function renderLocal(root) {
   screen.querySelector("#local-subhead").textContent = t("local.summary", {
     count: items.length, size: fmtBytes(totalBytes),
   });
+  screen.querySelector("#local-open-folder").title = screen.querySelector("#local-subhead").textContent;
   const statusEl = screen.querySelector("#local-status");
-  if (bridgeOnline) statusEl.remove();
-  else {
-    statusEl.className = "settings-error";
-    statusEl.textContent = t("affinityStatus.offlineMyScripts");
-  }
-
-  // Grouped "updates available" panel — data only; painted per active tab.
-  const pendingUpdates = items
-    .map((it) => ({ it, update: updateFor(it), active: bridgeOnline && isActive(it) }))
-    .filter((x) => x.update);
-
-  // Scripts in Affinity that aren't in the local library ("Just in Affinity" tab).
-  const bridgeTitleList =
-    bridgeOnline && typeof bridgeRes.data === "string"
-      ? bridgeRes.data.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
-      : [];
+  let pendingUpdates = [];
+  updateNavCount("favorites", state.favorites.size);
   const localStems = new Set();
   for (const it of items) {
     localStems.add(it.file.replace(/\.js$/i, "").toLowerCase());
@@ -1307,7 +1266,7 @@ async function renderLocal(root) {
   const isLocalTitle = (t) =>
     localStems.has(t.toLowerCase().replace(/[^a-z0-9_-]/g, "-")) ||
     localStems.has(t.toLowerCase());
-  const orphans = bridgeTitleList.filter((t) => !isLocalTitle(t));
+  if (bridgeRes) applyBridge();
 
   // Descriptions aren't in the bridge list; read + parse each script's header
   // lazily and cache it so tab-switching doesn't re-fetch.
@@ -1331,12 +1290,25 @@ async function renderLocal(root) {
 
   const tabsEl = screen.querySelector("#local-tabs");
   const contentEl = screen.querySelector("#local-content");
-  const updatesEl = screen.querySelector("#local-updates");
+
   const matchesLocalQuery = (it, query) =>
     !query || [it.name, it.description, it.file].some((value) =>
       String(value || "").toLowerCase().includes(query));
 
+  const tools = screen.querySelector("#library-tools");
+  const controls = Workspace.libraryTools(paintLocalTab, bridgeOnline);
+  const bulk = document.createElement("button");
+  if (updates) {
+    bulk.className = "accent-btn compact";
+    bulk.hidden = true;
+    tools.append(bulk);
+  }
   function renderLocalTabs() {
+    if(section !== "local") {
+      tabsEl.hidden = true;
+      if(favorites) Workspace.communityFavorites(tools);
+      return;
+    }
     const defs = [
       { id: "local", label: t("local.tabLocal"), count: items.length },
       { id: "watched", label: t("local.tabWatched"), count: watchedItems.length },
@@ -1357,18 +1329,29 @@ async function renderLocal(root) {
   }
 
   function paintLocalTab() {
-    // The updates panel is about local scripts, so only on the My Scripts tab.
     const query = state.localQuery.trim().toLowerCase();
-    renderUpdatesPanel(
-      updatesEl,
-      state.localTab === "local"
-        ? pendingUpdates.filter(({ it }) => matchesLocalQuery(it, query))
-        : [],
-    );
+    Workspace.clearInspector();
     contentEl.innerHTML = "";
-    if (state.localTab === "affinity") buildAffinityOnly(contentEl);
+    controls.group.hidden = section === "local" && state.localTab !== "local";
+    if (updates) {
+      const shown = pendingUpdates.filter(({ it }) => matchesLocalQuery(it, query) && controls.matches(isActive(it)));
+      bulk.hidden = !shown.length;
+      bulk.textContent = t("community.update") + " (" + shown.length + ")";
+      bulk.disabled = bridgeOnline === undefined;
+      bulk.onclick = () => updateShown(shown.map(item => ({ ...item, active: isActive(item.it) })));
+      if (!commRes) contentEl.innerHTML = skeletonRows(4);
+      else if (!shown.length) contentEl.textContent = commRes?.success && !commRes.errors?.length && localRes?.success
+        ? t("community.emptyNoUpdates") : t("ui.unavailable");
+      else buildLocalTable(contentEl, shown.map(({it}) => it));
+      return;
+    }
+    if (favorites) buildLocalTable(contentEl);
+    else if (state.localTab === "affinity") buildAffinityOnly(contentEl);
     else if (state.localTab === "watched") buildWatchedTable(contentEl);
     else buildLocalTable(contentEl);
+    if (favorites && commRes?.success) {
+      Workspace.remoteFavorites(contentEl,items,commRes.data,query);
+    }
   }
 
   function buildWatchedTable(container) {
@@ -1455,6 +1438,7 @@ async function renderLocal(root) {
       table.appendChild(empty);
       container.appendChild(table);
     };
+    if (bridgeOnline === undefined) return emptyRow(t("common.loading"));
     if (!bridgeOnline)
       return emptyRow(
         t("affinityStatus.offlineMyScripts"),
@@ -1528,25 +1512,15 @@ async function renderLocal(root) {
     container.appendChild(table);
   }
 
-  function buildLocalTable(container) {
+  function buildLocalTable(container, candidates = items) {
     const q = state.localQuery.trim().toLowerCase();
-    let list = q
-      ? items.filter((it) => matchesLocalQuery(it, q))
-      : items.slice();
-    // Favorites float to the top (stable sort keeps the rest in place).
-    list.sort(
-      (a, b) =>
-        (state.favorites.has(scriptStem(b.file)) ? 1 : 0) -
-        (state.favorites.has(scriptStem(a.file)) ? 1 : 0),
-    );
+    const list = candidates.filter(it =>
+      (!favorites || state.favorites.has(scriptStem(it.file))) &&
+      matchesLocalQuery(it,q) && controls.matches(isActive(it)));
+    controls.sort(list);
 
     const table = document.createElement("div");
-    table.className = "table";
-    const hdr = document.createElement("div");
-    hdr.className = "table-row header";
-    hdr.innerHTML = `<div class="col">${escapeHtml(t("local.status"))}</div><div class="col">${escapeHtml(t("local.name"))}</div><div class="col">${escapeHtml(t("local.modified"))}</div><div class="col">${escapeHtml(t("local.size"))}</div><div class="col">${escapeHtml(t("local.actions"))}</div>`;
-    table.appendChild(hdr);
-
+    table.className = "table library-table";
     if (list.length === 0) {
       const empty = document.createElement("div");
       empty.className = "table-row";
@@ -1554,7 +1528,7 @@ async function renderLocal(root) {
       empty.style.padding = "48px 20px";
       empty.style.color = "var(--text-faint)";
       empty.textContent =
-        items.length === 0
+        favorites && !q ? t("community.emptyNoFavorites") : items.length === 0
           ? "No scripts yet. Click Add Script to add one."
           : `No scripts match "${state.localQuery.trim()}".`;
       table.appendChild(empty);
@@ -1567,31 +1541,6 @@ async function renderLocal(root) {
       row.className = "table-row";
 
       const active = bridgeOnline && isActive(it);
-
-    // Install dot — grey when paused (row-hover previews green), green when active.
-    // Uninstall isn't exposed by Affinity's MCP, so active dots are non-interactive.
-    const dotCell = document.createElement("div");
-    const dot = document.createElement("button");
-    dot.className = "install-dot" + (active ? " on" : "");
-    dot.title = active
-      ? "Installed in Affinity"
-      : bridgeOnline
-        ? "Install to Affinity"
-        : "Affinity is not connected";
-    if (!bridgeOnline) dot.disabled = true;
-    dot.onclick = async (e) => {
-      e.stopPropagation();
-      if (active || !bridgeOnline) return;
-      dot.disabled = true;
-      const r = await window.api.pushToMcp(it.file);
-      if (r && r.success) {
-        renderScreen();
-        return;
-      }
-      alert("Install failed: " + ((r && r.error) || "unknown error"));
-      dot.disabled = false;
-    };
-    dotCell.appendChild(dot);
 
     const nameCell = document.createElement("div");
     const nameLine = document.createElement("div");
@@ -1621,14 +1570,14 @@ async function renderLocal(root) {
     fav.appendChild(Ico("star", { size: 13, sw: 1.4 }));
     fav.onclick = async (e) => {
       e.stopPropagation();
-      if (await toggleScriptFavorite(favKey)) paintLocalTab();
+      if (await toggleScriptFavorite(favKey) && screen.isConnected) paintLocalTab();
     };
 
     const update = updateFor(it);
     if (update) {
       const upBadge = document.createElement("button");
       upBadge.className = "tag tag-warn tag-clickable";
-      upBadge.innerHTML = `\u2191 Update <span style="opacity:.7; margin-left:4px;">${escapeHtml(update.version)}</span>`;
+      upBadge.innerHTML = `\u2191 <span style="opacity:.7; margin-left:4px;">${escapeHtml(update.version)}</span>`;
       upBadge.title = `Update to v${update.version}`;
       upBadge.onclick = (e) => {
         e.stopPropagation();
@@ -1647,7 +1596,7 @@ async function renderLocal(root) {
     }
     const nameHead = document.createElement("div");
     nameHead.className = "row-name-head";
-    nameHead.append(fav, nameLine);
+    nameHead.append(nameLine);
     nameCell.appendChild(nameHead);
     if (it.description) {
       const desc = document.createElement("div");
@@ -1655,13 +1604,6 @@ async function renderLocal(root) {
       desc.textContent = it.description;
       nameCell.appendChild(desc);
     }
-
-    const modCell = document.createElement("div");
-    modCell.className = "row-meta";
-    modCell.textContent = fmtRel(it.modified);
-    const sizeCell = document.createElement("div");
-    sizeCell.className = "row-meta";
-    sizeCell.textContent = fmtBytes(it.size);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -1711,29 +1653,43 @@ async function renderLocal(root) {
       ),
     );
 
-      row.append(dotCell, nameCell, modCell, sizeCell, actions);
-      // Whole row = install target for paused rows. Active rows are non-interactive at row level.
-      if (bridgeOnline && !active) {
-        row.style.cursor = "pointer";
-        row.onclick = () => dot.click();
-      }
+      Workspace.libraryRow({row, it, active, online:bridgeOnline, nameCell, actions, fav, update, community:communityMap.get(scriptStem(it.file))});
       table.appendChild(row);
     }
     container.appendChild(table);
+    Workspace.restoreSelection(table);
   }
 
-  screen
-    .querySelector("#local-search-ico")
-    .appendChild(Ico("search", { size: 13 }));
-  const localSearch = screen.querySelector("#local-search");
-  localSearch.value = state.localQuery;
   localSearch.oninput = (e) => {
     state.localQuery = e.target.value;
     paintLocalTab();
   };
 
+  function applyCatalog(result) {
+    commRes = result;
+    if (commRes?.success) {
+      for (const script of commRes.data) {
+        if (script?.name) communityMap.set(scriptStem(script.name),script);
+      }
+      Workspace.rememberCatalog(communityMap);
+      pendingUpdates = items.map(it => ({it, update:updateFor(it)})).filter(item=>item.update);
+      updateNavCount("community",commRes.data.length);
+    }
+    updateNavCount("updates", commRes?.success && !commRes.errors?.length ? pendingUpdates.length : null);
+    if (updates && commRes?.errors?.length) renderCommunityErrors(screen.querySelector("#local-errors"),commRes);
+  }
   renderLocalTabs();
   paintLocalTab();
+  if (!commRes) {
+    const result = await catalogReady;
+    if (!screen.isConnected) return;
+    applyCatalog(result);
+    if (section !== "local" || state.localTab === "local") {
+      const top = root.scrollTop;
+      paintLocalTab();
+      root.scrollTop = top;
+    }
+  }
 }
 
 // ---------- Community Scripts screen ----------
@@ -1750,16 +1706,11 @@ function communitySkeletonCard() {
     </div>`;
 }
 
-// Placeholder row for the My Scripts table (matches the 5-column grid).
-function localSkeletonRow() {
-  return `
-    <div class="table-row c-skeleton">
-      <div><div class="sk" style="width:14px;height:14px;border-radius:50%;"></div></div>
-      <div><div class="sk" style="width:50%;height:13px;"></div></div>
-      <div><div class="sk" style="width:65%;height:11px;"></div></div>
-      <div><div class="sk" style="width:55%;height:11px;"></div></div>
-      <div><div class="sk" style="width:75%;height:11px;"></div></div>
-    </div>`;
+function skeletonRows(count = 6) {
+  const row = `<div class="ghost-row">
+    <i class="sk"></i><div><i class="sk"></i><i class="sk"></i></div><i class="sk"></i>
+  </div>`;
+  return `<div class="ghost-list" role="status" aria-label="${escapeHtml(t("common.loading"))}">${row.repeat(count)}</div>`;
 }
 
 // Turn a per-repo failure from the backend into a human message that says *why*.
@@ -1829,49 +1780,27 @@ async function renderCommunity(root) {
   const screen = document.createElement("div");
   screen.className = "screen";
   screen.innerHTML = `
-    <div class="community-head">
-      <div class="eyebrow">${escapeHtml(t("nav.discover"))}</div>
-      <div class="screen-header">
-        <div>
-          <h1 style="margin-bottom:6px">${escapeHtml(t("community.heading"))}</h1>
-          <p class="subhead" id="c-summary" style="margin:0">—</p>
-        </div>
-        <div class="actions">
+    <div id="community-actions" popover>
+      <div id="c-summary">—</div>
           <button class="gh-btn compact" id="btn-community-source"><span id="ico-src"></span> ${escapeHtml(t("community.source"))}</button>
           <button class="gh-btn compact" id="btn-community-settings"><span id="ico-gear"></span> ${escapeHtml(t("community.manageRepos"))}</button>
           <button class="accent-btn compact" id="btn-community-submit"><span id="ico-plus"></span> ${escapeHtml(t("community.submitScript"))}</button>
-        </div>
-      </div>
     </div>
-
-    <div class="community-sticky">
-      <div class="search-bar">
-        <div class="search-wrap">
-          <span id="c-search-icon"></span>
-          <input id="c-search" type="text" placeholder="${escapeHtml(t("community.searchPlaceholder"))}" />
-          <span class="kbd">⌘K</span>
-        </div>
-        <div class="sort">
+    <div hidden>
+      <select id="c-category" class="view-select" aria-label="${escapeHtml(t("community.category"))}"></select>
           <select id="c-library-filter" aria-label="${escapeHtml(t("community.filterLabel"))}">
             <option value="all">${escapeHtml(t("community.allStates"))}</option>
             <option value="present">${escapeHtml(t("community.inLibrary"))}</option>
             <option value="missing">${escapeHtml(t("community.notInLibrary"))}</option>
             <option value="update">${escapeHtml(t("community.updatesAvailable"))}</option>
           </select>
-        </div>
-        <div class="sort">
-          <select id="c-sort">
+      <select id="c-sort" aria-label="${escapeHtml(t("ui.sort"))}">
             <option value="recent">${escapeHtml(t("community.recentlyAdded"))}</option>
             <option value="name">A — Z</option>
             <option value="category">${escapeHtml(t("community.category"))}</option>
             <option value="author">${escapeHtml(t("community.author"))}</option>
           </select>
-        </div>
-      </div>
-
-      <div class="cat-tabs" id="c-tabs"></div>
     </div>
-
     <div class="community-errors" id="c-errors" hidden></div>
 
     <div class="community-grid" id="c-grid">
@@ -1894,9 +1823,12 @@ async function renderCommunity(root) {
   screen
     .querySelector("#ico-plus")
     .appendChild(Ico("plus", { size: 12, sw: 1.8 }));
-  screen
-    .querySelector("#c-search-icon")
-    .appendChild(Ico("search", { size: 13 }));
+  const input = Workspace.search(t("community.searchPlaceholder"), state.communityQuery);
+  input.oninput = () => { state.communityQuery = input.value; };
+  const actions = screen.querySelector("#community-actions");
+  const category = screen.querySelector("#c-category");
+  const sortSel = screen.querySelector("#c-sort");
+  const libraryFilterSel = screen.querySelector("#c-library-filter");
 
   screen.querySelector("#btn-community-source").onclick = () =>
     window.api.openUrl(
@@ -1909,16 +1841,20 @@ async function renderCommunity(root) {
   screen.querySelector("#btn-community-submit").onclick = () =>
     openShareModal({});
 
-  // Skeleton placeholders while the registries load (replaced by paint()).
   screen.querySelector("#c-grid").insertAdjacentHTML(
-    "beforeend",
-    Array.from({ length: 8 }).map(communitySkeletonCard).join(""),
+    "beforeend", Array.from({ length: 8 }).map(communitySkeletonCard).join(""),
   );
-
   const res = await window.api.listCommunityScripts(true);
+  if (!screen.isConnected) return;
+  const favoritesRes = await window.api.getFavorites();
+  const [localRes, watchedRes] = await Promise.all([
+    window.api.listLocalScripts().catch(() => ({ success: false })),
+    window.api.listWatchedScripts().catch(() => ({ success: false })),
+  ]);
+  if (!screen.isConnected) return;
   const scripts = res && res.success ? res.data || [] : [];
   renderCommunityErrors(screen.querySelector("#c-errors"), res);
-  const favoritesRes = await window.api.getFavorites();
+
   state.favorites = new Set(
     favoritesRes && favoritesRes.success ? favoritesRes.data : [],
   );
@@ -1929,10 +1865,7 @@ async function renderCommunity(root) {
   //   update     — in the library but the community has a newer version (orange)
   // Watched folders count as library presence, but updates are applied only to
   // scripts in the main writable folder.
-  const [localRes, watchedRes] = await Promise.all([
-    window.api.listLocalScripts().catch(() => ({ success: false })),
-    window.api.listWatchedScripts().catch(() => ({ success: false })),
-  ]);
+  updateNavCount("favorites", state.favorites.size);
   const localByStem = new Map();
   const indexLocal = (it) => {
     localByStem.set(it.file.replace(/\.js$/i, "").toLowerCase(), it);
@@ -1996,7 +1929,7 @@ async function renderCommunity(root) {
 
   updateNavCount("community", scripts.length);
   const repos = new Set(scripts.map((s) => s._source).filter(Boolean));
-  screen.querySelector("#c-summary").textContent = t("community.countSummary", {
+  screen.querySelector("#c-summary").textContent = t(repos.size === 1 ? "ui.oneRepo" : "community.countSummary", {
     scripts: scripts.length, repositories: repos.size,
   });
 
@@ -2009,55 +1942,49 @@ async function renderCommunity(root) {
     catCounts.set(c, (catCounts.get(c) || 0) + 1);
   }
 
-  const tabs = screen.querySelector("#c-tabs");
+
   function favoriteCount() {
     return scripts.filter((s) =>
       state.favorites.has(communityFavoriteKey(s)),
     ).length;
   }
 
-  function renderTabs() {
+  function renderCategories() {
     catCounts.set("__favorites", favoriteCount());
-    tabs.innerHTML = "";
-    for (const [c, count] of catCounts) {
-      const btn = document.createElement("button");
-      btn.className =
-        "cat-tab" + (state.communityFilter === c ? " active" : "");
-      const label =
-        c === "all"
-          ? t("community.all")
-          : c === "__favorites"
-            ? t("community.favorites")
-            : c[0].toUpperCase() + c.slice(1);
-      btn.innerHTML = `<span>${escapeHtml(label)}</span><span class="count">${count}</span>`;
-      btn.onclick = () => {
-        state.communityFilter = c;
-        renderTabs();
-        paint();
-      };
-      tabs.appendChild(btn);
+    category.replaceChildren();
+    for (const [key, count] of catCounts) {
+      const label = key === "all" ? t("community.all")
+        : key === "__favorites" ? t("community.favorites")
+        : key[0].toUpperCase() + key.slice(1);
+      category.add(new Option(label + " (" + count + ")", key));
     }
+    if (!catCounts.has(state.communityFilter)) state.communityFilter = "all";
+    category.value = state.communityFilter;
+    category.title = category.selectedOptions[0].text;
   }
+  category.onchange = () => {
+    state.communityFilter = category.value;
+    category.title = category.selectedOptions[0].text;
+    paint();
+  };
 
-  const input = screen.querySelector("#c-search");
-  input.value = state.communityQuery;
   input.oninput = (e) => {
     state.communityQuery = e.target.value;
     paint();
   };
-  const sortSel = screen.querySelector("#c-sort");
   sortSel.value = state.communitySort;
   sortSel.onchange = (e) => {
     state.communitySort = e.target.value;
     paint();
   };
-  const libraryFilterSel = screen.querySelector("#c-library-filter");
   libraryFilterSel.value = state.communityLibraryFilter;
   libraryFilterSel.onchange = (e) => {
     state.communityLibraryFilter = e.target.value;
     paint();
   };
 
+  Workspace.pageTools("community", libraryFilterSel, sortSel, category, actions);
+  Workspace.rememberCatalog(new Map(scripts.map(s => [communityFavoriteKey(s),s])));
   const grid = screen.querySelector("#c-grid");
   const carouselEl = screen.querySelector("#c-featured");
   const carouselTrack = screen.querySelector("#c-featured-track");
@@ -2098,13 +2025,14 @@ async function renderCommunity(root) {
   function startCarouselAutoplay() {
     stopCarouselAutoplay();
     if (carouselCount < 2) return;
-    carouselTimer = setInterval(() => goToSlide(carouselIndex + 1), 6000);
+    carouselTimer = setInterval(() => screen.isConnected ? goToSlide(carouselIndex + 1) : stopCarouselAutoplay(), 6000);
   }
 
   // Featured carousel: shown only in the default "All" view with no active
   // search, so it promotes curated picks without cluttering filtered results.
   function paintFeaturedRail() {
     const show =
+      Workspace.featured() &&
       state.communityFilter === "all" &&
       state.communityLibraryFilter === "all" &&
       !state.communityQuery.trim();
@@ -2217,7 +2145,7 @@ async function renderCommunity(root) {
       alert("Favorite update failed");
       return false;
     }
-    renderTabs();
+    renderCategories();
     paint();
     return true;
   }
@@ -2638,20 +2566,17 @@ async function renderCommunity(root) {
         e.stopPropagation();
         handleCommunityInstallClick(s, btn);
       };
+      card.tabIndex = 0;
+      card.onkeydown = event => {
+        if (event.target === card && event.key === "Enter") openCommunityDetailModal(s);
+      };
       card.onclick = () => openCommunityDetailModal(s);
       return card;
   }
 
-  renderTabs();
+  renderCategories();
   paint();
 
-  // Refresh community when settings window adds/removes a repo
-  if (window.api.onReposChanged && !window._communityReposHandlerAttached) {
-    window._communityReposHandlerAttached = true;
-    window.api.onReposChanged(() => {
-      if (state.nav === "community") renderScreen();
-    });
-  }
 }
 
 // ---------- Affinity status ----------
@@ -2683,11 +2608,12 @@ function renderAffinityStatus(root) {
   };
   const check = async () => {
     button.disabled = true;
-    content.innerHTML = `<div class="affinity-status-loading loading-indicator">${escapeHtml(t("affinityStatus.checking"))}</div>`;
+    content.innerHTML = `<div class="affinity-status-loading loading-indicator">${escapeHtml(t("affinityStatus.checking"))}</div>${skeletonRows(3)}`;
     pushEvent("info", t("affinityStatus.checking"));
-    const result = await window.api.getAffinityHealth();
+    const result = await window.api.getAffinityHealth().catch(error => ({success:false,error:error.message}));
     if (!screen.isConnected) return;
     button.disabled = false;
+    Workspace.bridge(!!result?.success);
     if (!result?.success) {
       pushEvent("warn", result?.error || t("affinityStatus.disconnected"));
       content.innerHTML = `
@@ -2764,6 +2690,11 @@ const RESOURCE_LINKS = [
     mark: "GUIDE",
     theme: "guide",
     image: "assets/resource-affinity-mcp-guide.jpg",
+  },
+  {
+    group: "community", title: "app.title", description: "ui.project",
+    url: "https://github.com/JiriKrblich/Affinity-script-manager",
+    domain: "github.com", theme:"manager", image:"assets/icon.png",
   },
 ];
 
@@ -2842,22 +2773,12 @@ async function renderDocs(root) {
       <div id="api-monitor-scan"></div>
     </section>
 
-    <div class="search-bar" style="margin-bottom: 20px;">
-      <div class="search-wrap">
-        <span id="docs-search-ico"></span>
-        <input id="docs-q" type="text" placeholder="${escapeHtml(t("docs.searchPlaceholder"))}" />
-        <span class="kbd">↵</span>
-      </div>
-    </div>
-
     <div id="docs-search-result" style="display:none; margin-bottom: 28px;"></div>
-    <div id="docs-body"></div>
+    <div id="docs-body">${skeletonRows(5)}</div>
   `;
   root.appendChild(screen);
 
-  screen
-    .querySelector("#docs-search-ico")
-    .appendChild(Ico("search", { size: 13 }));
+  const input = Workspace.search(t("docs.searchPlaceholder"));
 
   const exportButton = screen.querySelector("#docs-export");
   const exportStatus = screen.querySelector("#docs-export-status");
@@ -2995,7 +2916,7 @@ async function renderDocs(root) {
   await showApiMonitor(true);
 
   // --- SDK search wired into the same screen ---
-  const input = screen.querySelector("#docs-q");
+  if (!screen.isConnected) return;
   const out = screen.querySelector("#docs-search-result");
 
   const resetOut = () => {
@@ -3111,13 +3032,14 @@ async function renderDocs(root) {
     card.onclick = () => openDocReader(d);
     grid.appendChild(card);
   });
-  body.appendChild(grid);
+  body.replaceChildren(grid);
 }
 
 async function openDocReader(doc) {
   const main = document.getElementById("main");
   main.innerHTML = "";
   main.scrollTop = 0;
+  Workspace.begin(state.nav, NAV_SECTIONS);
   const reader = document.createElement("div");
   reader.className = "doc-reader";
   const back = document.createElement("button");
@@ -3151,6 +3073,7 @@ async function openDocReader(doc) {
     }
     doc.content = result.data;
   }
+  if (!reader.isConnected) return;
   content.innerHTML = window.marked && doc.content
     ? window.marked.parse(doc.content)
     : escapeHtml(doc.content || "");
@@ -3161,20 +3084,21 @@ function openUploadModal() {
   const bd = document.createElement("div");
   bd.className = "modal-backdrop";
   bd.innerHTML = `
-    <div class="modal">
+    <div class="modal import-dialog">
       <div class="modal-head">
         <h3>${escapeHtml(t("app.addScript"))}</h3>
         <button class="icon-btn" id="m-close"></button>
       </div>
       <div class="modal-body">
-        <p>${escapeHtml(t("upload.description"))}</p>
+        <p>${escapeHtml(t("drop.choice"))}</p>
         <button class="gh-btn" id="m-pick" style="width:100%">${escapeHtml(t("upload.selectFile"))}</button>
         <div><label>${escapeHtml(t("upload.title"))}</label><input id="m-title" type="text"></div>
         <div><label>${escapeHtml(t("upload.optionalDescription"))}</label><input id="m-desc" type="text"></div>
       </div>
       <div class="modal-foot">
         <button class="gh-btn" id="m-cancel">${escapeHtml(t("action.cancel"))}</button>
-        <button class="accent-btn" id="m-save">${escapeHtml(t("upload.saveScript"))}</button>
+        <button class="gh-btn" id="m-save-only">${escapeHtml(t("action.save"))}</button>
+        <button class="accent-btn" id="m-save">${escapeHtml(t("drop.saveInstall"))}</button>
       </div>
     </div>`;
   bd.querySelector("#m-close").appendChild(Ico("close", { size: 12 }));
@@ -3196,31 +3120,34 @@ function openUploadModal() {
       code = r.data.code || "";
     }
   };
-  bd.querySelector("#m-save").onclick = async () => {
+  const save = async (install) => {
     const title = bd.querySelector("#m-title").value.trim();
     const desc = bd.querySelector("#m-desc").value.trim();
     if (!title || !code) {
       alert("Title and a .js file are required.");
       return;
     }
-    const btn = bd.querySelector("#m-save");
+    const btn = bd.querySelector(install ? "#m-save" : "#m-save-only");
+    const label = btn.textContent;
+    bd.querySelectorAll("button").forEach(button => button.disabled = true);
     btn.innerHTML = `<span class="loading">${escapeHtml(t("action.saving"))}</span>`;
-    btn.disabled = true;
-    const r = await window.api.saveScript(title, desc, code);
+    const r = await window.api.saveScript(title, desc, code, install).catch(error => ({error:error.message}));
     if (!r || !r.success) {
       alert((r && r.error) || "Save failed");
-      btn.textContent = t("upload.saveScript");
-      btn.disabled = false;
+      btn.textContent = label;
+      bd.querySelectorAll("button").forEach(button => button.disabled = false);
       return;
     }
     close();
-    if (!r.pushed) {
+    if (install && !r.pushed) {
       alert(
         "Saved locally, but couldn't install into Affinity. Make sure the Affinity bridge (MCP) is running, then install it from My Scripts.",
       );
     }
-    if (state.nav === "local") renderScreen();
+    if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
   };
+  bd.querySelector("#m-save").onclick = () => save(true);
+  bd.querySelector("#m-save-only").onclick = () => save(false);
 }
 
 function openDownloadModal(title) {
@@ -3332,6 +3259,8 @@ function openRenameLocalModal(script) {
 
 // ---------- Nav count helper ----------
 function updateNavCount(id, count) {
+  const entry = NAV_SECTIONS.flatMap(section => section.items).find(item => item.id === id);
+  if (entry) entry.count = count;
   const item = document.querySelector(`.nav-item[data-nav="${id}"]`);
   if (!item) return;
   let slot = item.querySelector(".count");
@@ -3355,8 +3284,7 @@ async function renderEditor(root) {
   const screen = document.createElement("div");
   screen.className = "editor-screen";
   const origin = state.editorOrigin || "local";
-  const backLabel = origin === "develop"
-    ? t("editor.backToCodeEditor") : t("editor.backToMyScripts");
+  const backLabel = t("editor.backToMyScripts");
 
   // New scripts get a filename input in the header styled as an editable headline.
   // Existing scripts show the filename static with a dirty-dot indicator.
@@ -3382,7 +3310,12 @@ async function renderEditor(root) {
   let dirtyEl = screen.querySelector("#ed-dirty");
   const host = screen.querySelector("#editor-host");
   const nameInput = screen.querySelector("#ed-filename"); // null when not isNew
+  backBtn.hidden = origin === "develop";
   backBtn.onclick = () => navigate(origin);
+  const controls = document.createElement("div");
+  controls.className = "editor-controls";
+  controls.append(screen.querySelector("#ed-run"), saveBtn);
+  screen.append(controls);
 
   const runBtn = screen.querySelector("#ed-run");
   runBtn.querySelector("#ed-run-ico").appendChild(Ico("terminal", { size: 12 }));
@@ -3396,7 +3329,7 @@ async function renderEditor(root) {
 
   if (!window.ace) {
     host.innerHTML = `<div style="padding:40px; color:var(--danger-text); font-size:13px;">
-      Ace Editor failed to load (CDN unreachable?). Edit the file externally, watch mode will pick up changes automatically.
+      Ace Editor failed to load. Edit the file externally, watch mode will pick up changes automatically.
     </div>`;
     return;
   }
@@ -3414,19 +3347,23 @@ async function renderEditor(root) {
   }
 
   const editorSettingsResult = await window.api.getEditorSettings();
+  if (!screen.isConnected) return;
   const editorSettings = editorSettingsResult?.success
     ? editorSettingsResult.data
     : { indentStyle: "spaces", tabSize: 2 };
+  ace.config.set("basePath", new URL("node_modules/ace-builds/src-min-noconflict/", document.baseURI).href);
   activeEditor = ace.edit(host, {
     mode: "ace/mode/javascript",
     theme: "ace/theme/tomorrow_night",
     tabSize: editorSettings.tabSize,
     useSoftTabs: editorSettings.indentStyle === "spaces",
-    fontSize: "13px",
+    fontSize: Workspace.editorSize(),
+    wrap: Workspace.editorWrap(),
     showPrintMargin: false,
     fontFamily: 'SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
   });
   activeEditor.setValue(initialContent, -1);
+
   if (isNew && nameInput) {
     nameInput.focus();
   } else {
@@ -3475,8 +3412,9 @@ async function renderEditor(root) {
   const reloadBtn = screen.querySelector("#ed-reload");
   if (reloadBtn) attachReload(reloadBtn);
 
+  let saving = false;
   const save = async () => {
-    if (!activeEditor) return;
+    if (!activeEditor || saving || !state.editorDirty) return;
     const code = activeEditor.getValue();
     const originalLabel = saveBtn.textContent;
 
@@ -3495,12 +3433,16 @@ async function renderEditor(root) {
         return;
       }
     } else {
-      targetFilename = filename;
+      targetFilename = state.editorFile;
     }
 
     saveBtn.innerHTML = '<span class="loading">Saving</span>';
     saveBtn.disabled = true;
-    const r = await window.api.saveLocalScript(targetFilename, code);
+    saving = true;
+    const r = await window.api.saveLocalScript(targetFilename, code, state.editorIsNew)
+      .catch(error => ({success:false,error:error.message}));
+    saving = false;
+    if (!screen.isConnected) return;
     if (!r || !r.success) {
       alert("Save failed: " + ((r && r.error) || "unknown error"));
       saveBtn.textContent = originalLabel;
@@ -3523,9 +3465,10 @@ async function renderEditor(root) {
       newReloadBtn.textContent = t("editor.reload");
       fnameEl.after(newReloadBtn);
       attachReload(newReloadBtn);
+      Workspace.addEditorFile(targetFilename);
     }
 
-    markDirty(false);
+    markDirty(activeEditor.getValue() !== code);
     saveBtn.textContent = originalLabel;
   };
 
@@ -3539,69 +3482,41 @@ async function renderEditor(root) {
 
 // ---------- Code Editor (Development) screen ----------
 async function renderDevelop(root) {
-  const screen = document.createElement("div");
-  screen.className = "screen";
-  screen.innerHTML = `
-    <div class="eyebrow">${escapeHtml(t("nav.development"))}</div>
-    <div class="screen-header">
-      <div>
-        <h1 style="margin-bottom:6px">${escapeHtml(t("nav.codeEditor"))}</h1>
-        <p class="subhead" style="margin:0">${escapeHtml(t("editor.description"))}</p>
-      </div>
-      <div class="actions">
-        <button class="accent-btn compact" id="btn-new-script"><span id="ico-new-plus"></span> ${escapeHtml(t("editor.newScript"))}</button>
-      </div>
+  const panel = document.createElement("div");
+  panel.className = "editor-workspace";
+  panel.innerHTML = `
+    <div class="editor-library">
+      <button class="accent-btn compact" id="btn-new-script">${escapeHtml(t("editor.newScript"))}</button>
+      <div id="editor-tools"></div>
+      <div id="dev-local">${skeletonRows()}</div>
     </div>
-
-    <div class="eyebrow" style="margin-bottom:12px">${escapeHtml(t("nav.myScripts"))}</div>
-    <div class="dev-list" id="dev-local"></div>
-  `;
-  root.appendChild(screen);
-  screen
-    .querySelector("#ico-new-plus")
-    .appendChild(Ico("plus", { size: 12, sw: 1.8 }));
-  screen.querySelector("#btn-new-script").onclick = openNewScriptInEditor;
-
-  // Local scripts section — table list
-  const localList = screen.querySelector("#dev-local");
-  const localRes = await window.api.listLocalScripts();
-  if (!localRes.success) {
-    localList.innerHTML = `<div class="dev-empty">Error: ${escapeHtml(localRes.error)}</div>`;
-  } else if (localRes.data.length === 0) {
-    localList.innerHTML = `<div class="dev-empty">No local scripts yet. Click "New Script" to start one.</div>`;
-  } else {
-    for (const it of localRes.data) {
-      const row = document.createElement("div");
-      row.className = "dev-row";
-
-      const iconCell = document.createElement("div");
-      iconCell.appendChild(Ico("file", { size: 14 }));
-
-      const nameCell = document.createElement("div");
-      nameCell.innerHTML =
-        `<div class="row-name">${escapeHtml(it.name)}<span class="row-ext">.js</span></div>` +
-        (it.description
-          ? `<div class="row-desc">${escapeHtml(it.description)}</div>`
-          : "");
-
-      const metaCell = document.createElement("div");
-      metaCell.className = "row-meta";
-      metaCell.textContent = fmtRel(it.modified);
-
-      const btnCell = document.createElement("div");
-      btnCell.style.textAlign = "right";
-      const btn = document.createElement("button");
-      btn.className = "gh-btn compact";
-      btn.textContent = t("action.edit");
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        openEditor(it.file, "develop");
-      };
-      btnCell.appendChild(btn);
-
-      row.append(iconCell, nameCell, metaCell, btnCell);
-      row.onclick = () => openEditor(it.file, "develop");
-      localList.appendChild(row);
-    }
+    <div class="editor-pane">${skeletonRows(4)}</div>`;
+  root.appendChild(panel);
+  const create = panel.querySelector("#btn-new-script");
+  create.prepend(Ico("plus", { size: 13 }));
+  create.onclick = openNewScriptInEditor;
+  const pane = panel.querySelector(".editor-pane");
+  const input = Workspace.search(t("local.searchPlaceholder"), state.editorQuery);
+  const local = await window.api.listLocalScripts();
+  if (!panel.isConnected) return;
+  panel.querySelector("#dev-local").replaceChildren();
+  pane.replaceChildren();
+  if (!local?.success) {
+    pane.textContent = local?.error || t("common.error");
+    return;
   }
+  if (state.nav === "develop") {
+    const initial = local.data.find(it => it.file === state.editorFile) || local.data[0];
+    if (!initial) {
+      pane.textContent = t("editor.description");
+      return;
+    }
+    state.editorFile = initial.file;
+    state.editorIsNew = false;
+    state.editorOrigin = "develop";
+    state.nav = "editor";
+    document.body.dataset.page = "editor";
+  }
+  Workspace.editorFiles(panel, input, local.data);
+  await renderEditor(pane);
 }

@@ -1,0 +1,33 @@
+[
+  {
+    "group": "Official resources",
+    "title": "Official Affinity SDK",
+    "description": "The official Affinity JavaScript SDK reference and JSLib downloads.",
+    "url": "https://sdk.affinity.studio/",
+    "theme": "sdk"
+  },
+  {
+    "group": "Community resources",
+    "title": "mcp.af for Codex",
+    "description": "Connect Codex to Affinity through its local MCP server.",
+    "url": "https://github.com/Stolgeth/mcp.af",
+    "theme": "mcp",
+    "image": "resource-mcp-wordmark.svg"
+  },
+  {
+    "group": "Community resources",
+    "title": "Affinity MCP setup guide",
+    "description": "Set up Affinity’s MCP server in VS Code on Windows, with notes for Codex.",
+    "url": "https://bolloplayer.github.io/affinity-mcp-setup/",
+    "theme": "guide",
+    "image": "resource-affinity-mcp-guide.jpg"
+  },
+  {
+    "group": "Community resources",
+    "title": "Script Manager for Affinity",
+    "description": "Explore the project, check release notes and report issues on GitHub.",
+    "url": "https://github.com/JiriKrblich/Affinity-script-manager",
+    "theme": "manager",
+    "image": "icon.png"
+  }
+]

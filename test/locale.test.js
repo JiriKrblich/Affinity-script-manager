@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 const messages = JSON.parse(fs.readFileSync(path.join(root, "locales", "en.json"), "utf8"));
-const renderer = fs.readFileSync(path.join(root, "renderer.js"), "utf8");
+const renderer = ["renderer.js", "workspace.js"].map(file => fs.readFileSync(path.join(root, file), "utf8")).join("\n");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 test("English dictionary covers referenced translation keys", () => {

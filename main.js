@@ -32,16 +32,17 @@ ipcMain.on("app-version-sync", (e) => {
 
 function createMainWindow() {
   return new BrowserWindow({
-    width: 1200,
-    height: 820,
+    width: 1320,
+    height: 860,
     title: "Script Manager for Affinity",
     minWidth: 960,
     minHeight: 600,
-    backgroundColor: "#1f1f1f",
+    backgroundColor: "#15171b",
+    movable: true,
     ...(process.platform === "darwin"
       ? {
           titleBarStyle: "hiddenInset",
-          trafficLightPosition: { x: 14, y: 16 },
+          trafficLightPosition: { x: 18, y: 19 },
         }
       : {}),
     webPreferences: {
@@ -1100,9 +1101,9 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle("save-local-script", async (e, filename, code) => {
+  ipcMain.handle("save-local-script", async (e, filename, code, createOnly = false) => {
     try {
-      await fs.writeFile(path.join(localScriptsDir, filename), code, "utf8");
+      await fs.writeFile(path.join(localScriptsDir, assertLocalScriptFilename(filename)), code, { encoding: "utf8", flag: createOnly ? "wx" : "w" });
       return { success: true };
     } catch (err) {
       return { success: false, error: err.message };
@@ -1254,7 +1255,7 @@ app.whenReady().then(async () => {
   // "Add Script" — saves to disk and auto-installs into Affinity via the bridge.
   // The local save is authoritative; pushing to the bridge is best-effort so an
   // offline bridge still saves the file (reported via `pushed`/`pushError`).
-  ipcMain.handle("save-script", async (event, title, description, code) => {
+  ipcMain.handle("save-script", async (event, title, description, code, install = true) => {
     try {
       const safeFilename =
         title.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
@@ -1265,8 +1266,9 @@ app.whenReady().then(async () => {
       await fs.writeFile(
         path.join(localScriptsDir, safeFilename),
         codeWithMetadata,
-        "utf8",
+        { encoding: "utf8", flag: "wx" },
       );
+      if (!install) return { success: true, pushed: false };
 
       let pushed = false;
       let pushError = null;

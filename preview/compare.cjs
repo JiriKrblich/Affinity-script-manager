@@ -1,0 +1,228 @@
+// Run from the repository root with Electron. Isolated test data only.
+const { app, BrowserWindow, ipcMain, session, net } = require("electron");
+const path = require("node:path"),
+  fs = require("node:fs"),
+  assert = require("node:assert/strict");
+const { setTimeout: wait } = require("node:timers/promises");
+const out = fs.mkdtempSync(path.join(app.getPath("temp"), "asm-compare-"));
+console.log(out);
+app.setPath("userData", out);
+const stem = (name) => name.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+const pages = {
+  local: "My Scripts",
+  favorites: "Favorites",
+  updates: "Updates",
+  community: "Community",
+  resources: "Useful links",
+  settings: "Settings",
+  editor: "Code Editor",
+  status: "Affinity Status",
+  docs: "Documentation",
+};
+const production = {
+  settings: "app-settings",
+  editor: "develop",
+  status: "affinity-status",
+};
+async function register() {
+  const { createScripts } = await import("./renderer/demo.js");
+  const catalog = await require("./catalog")(
+    path.resolve("../Affinity-Community-Scripts"),
+  );
+  const scripts = createScripts(catalog);
+  const files = scripts.map((s, i) => ({
+    name: s.name,
+    file: stem(s.name) + ".js",
+    description: s.desc,
+    modified: Date.now(),
+    size: 2000,
+    version: s.version,
+    folder: "Studio Tools",
+  }));
+  const language = process.argv.includes("--cs") ? "cs" : "en";
+  ipcMain.handle("preview:load", () => ({
+    catalog,
+    resources: require("./resources.json"),
+  }));
+  ipcMain.on(
+    "app-version-sync",
+    (e) => (e.returnValue = require("../package.json").version),
+  );
+  const featured = new Set([
+    "bentoboxgenerator",
+    "physicsdrop",
+    "swiss_grid_generator_en",
+    "blendtool_soulmate",
+  ]);
+  const fixtures = {
+    "get-locale": require("../locales/" + language + ".json"),
+    "get-app-language": language,
+    "get-sidebar-collapsed": false,
+    "list-local-scripts": files.filter((_, i) => scripts[i].owned),
+    "list-watched-scripts": files.filter((_, i) => scripts[i].watched),
+    "list-mcp-scripts": scripts
+      .filter((s) => s.installed)
+      .map((s) => s.name)
+      .join(","),
+    "get-favorites": scripts.filter((s) => s.fav).map((s) => stem(s.name)),
+    "list-community-scripts": catalog.map((it, i) => ({
+      ...it,
+      _source: "test",
+      description: it.desc,
+      category: it.cat,
+      _featured: featured.has(it.key),
+      _imageUrl: it.image ? "https://images.invalid/" + i : null,
+    })),
+    "get-script-folders": {
+      primary: "My Scripts",
+      default: "My Scripts",
+      watched: ["Studio Tools"],
+    },
+    "get-editor-settings": { tabSize: 2, indentStyle: "spaces" },
+    "get-repos": [],
+    "get-affinity-health": {
+      permissions: { fileSystem: false },
+      roots: [],
+      serverVersion: "1.0",
+      latencyMs: 5,
+    },
+    "read-local-script": {
+      code: '// Sample script for the layout comparison\nfunction main() {\n  console.log("Hello, Affinity!");\n}\nmain();',
+    },
+    "fetch-docs": [],
+    "get-api-monitor": {},
+    "sync-api-monitor": {},
+  };
+  for (const [k, data] of Object.entries(fixtures))
+    ipcMain.handle(k, () => ({ success: true, data }));
+  session.defaultSession.protocol.handle("https", (req) => {
+    const url = new URL(req.url);
+    const image = catalog[Number(url.pathname.slice(1))]?.image;
+    return url.host === "images.invalid" && image
+      ? net.fetch(image)
+      : new Response("", { status: 404 });
+  });
+}
+async function capture(preview) {
+  const prefix = preview ? "concept" : "production";
+  const win = new BrowserWindow({
+    width: 1320,
+    height: 860,
+    titleBarStyle: "hiddenInset",
+    webPreferences: {
+      backgroundThrottling: false,
+      preload: path.resolve(preview ? "preview/preload.js" : "preload.js"),
+    },
+  });
+  const c = win.webContents,
+    js = (code) => c.executeJavaScript(code);
+  const errors = [];
+  c.on("console-message", (...args) => {
+    const msg = args[0].message || args[2] || "";
+    if (/Uncaught|TypeError|not defined/.test(msg)) errors.push(msg);
+  });
+  await win.loadFile(
+    path.resolve(preview ? "preview/index.html" : "index.html"),
+  );
+  for (
+    let n = 0;
+    n < 100 && !(await js('!!document.querySelector("nav button")'));
+    n++
+  )
+    await wait(50);
+  const metrics = {};
+  for (const page of [...Object.keys(pages), "small", "dialog"]) {
+    if (page === "small") win.setSize(960, 640);
+    const id = page === "small" ? "local" : page;
+    const selector =
+      page === "dialog"
+        ? preview
+          ? '[data-a="reset"]'
+          : "#btn-open-upload"
+        : preview
+          ? '[data-a="page:' + pages[id] + '"]'
+          : '[data-nav="' + (production[id] || id) + '"]';
+    await js(`document.querySelector('${selector}').click()`);
+    await wait(180);
+
+    await js(
+      `Promise.all(Array.from(document.images).filter(i=>i.getBoundingClientRect().y<innerHeight).map(i=>i.decode().catch(()=>{}))).then(()=>true)`,
+    );
+    await wait(310);
+    const m = await js(`(()=>{
+ const rect=selector=>{let e=document.querySelector(selector);if(!e)return null;let b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round)}
+ const main=document.querySelector("main")
+ return {header:rect("header"),sidebar:rect(".sidebar,body #workspace nav"),search:rect("#search,#page-search"),content:rect("main"),details:rect("#inspector, #workspace aside"),first:rect(".library-row,article,.product,.c-card,.resource-card,.resourceCard,.updates-row,.file-choice"),overflow:main.scrollWidth-main.clientWidth,buttons:[...document.querySelectorAll("dialog[open] .dialog-actions button,.modal-foot button")].map(b=>Math.round(b.getBoundingClientRect().y)),colors:[getComputedStyle(main).backgroundColor==="rgba(0, 0, 0, 0)"?getComputedStyle(document.body).backgroundColor:getComputedStyle(main).backgroundColor,getComputedStyle(document.querySelector(".sidebar,nav")).backgroundColor]}
+ })()`);
+    metrics[page] = m;
+    assert.equal(m.overflow, 0, page + " overflow");
+    if (page === "dialog")
+      assert.ok(
+        m.buttons.length >= 2 &&
+          Math.max(...m.buttons) - Math.min(...m.buttons) < 4,
+      );
+    const snap = (await win.capturePage()).resize({
+      width: page === "small" || page === "dialog" ? 960 : 1320,
+    });
+    fs.writeFileSync(
+      path.join(out, prefix + "-" + page + ".jpg"),
+      snap.toJPEG(92),
+    );
+    if (!preview && page === "community") {
+      for (const width of [1320, 960]) {
+        win.setSize(width, width === 960 ? 640 : 860);
+        await wait(180);
+        const info = await js(`(()=>{
+          const get = selector => document.querySelector(selector);
+          const change = (field,value) => {
+            field.value = value;
+            field.dispatchEvent(new Event('change',{bubbles:true}));
+          };
+          const category = get('#c-category');
+          change(category,category.options[2].value);
+          const count = document.querySelectorAll('.c-card').length;
+          change(category,'all');
+          get('.filter-group > button').click();
+          const panel = get('.tool-menu:popover-open').getBoundingClientRect();
+          const field = get('#c-library-filter');
+          change(field,'present');
+          const filtered = get('.filter-group > button').classList.contains('filtered') && !get('#c-featured');
+          change(field,'all');
+          return [count, filtered, panel.x, panel.y, get('#page-tools').getBoundingClientRect().left - get('#page-search').getBoundingClientRect().right];
+        })()`);
+        await wait(160);
+        fs.writeFileSync(
+          path.join(out, "menu-" + width + ".jpg"),
+          (await win.capturePage()).resize({ width }).toJPEG(90),
+        );
+        await js(
+          "document.querySelector('.tool-menu:popover-open').hidePopover()",
+        );
+        assert.ok(
+          info[0] > 0 && info[1] && info[2] > 0 && info[3] > 0 && info[4] > 0,
+        );
+      }
+      win.setSize(1320, 860);
+    }
+    console.log(prefix, page, m.first);
+  }
+  assert.deepEqual(errors, []);
+  fs.writeFileSync(
+    path.join(out, prefix + ".json"),
+    JSON.stringify(metrics, null, 2),
+  );
+  win.destroy();
+}
+app.on("window-all-closed", () => {});
+app
+  .whenReady()
+  .then(async () => {
+    await register();
+    await capture(true);
+    await capture(false);
+    app.exit(0);
+  })
+  .catch((e) => {
+    console.error(e);
+    app.exit(1);
+  });

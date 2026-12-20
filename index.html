@@ -4,41 +4,44 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title data-i18n="app.title">Script Manager for Affinity</title>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/ace-builds@1.36.4/src-min-noconflict/ace.min.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script defer src="node_modules/marked/marked.min.js"></script>
+  <script defer src="node_modules/ace-builds/src-min-noconflict/ace.js"></script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="workspace.css">
 </head>
 <body>
   <div class="app-frame">
     <div class="app-body">
       <aside class="sidebar">
         <div class="brand-lockup">
-          <div class="brand-text">
-            <span class="brand-name" data-i18n="app.brand">Script Manager</span>
-            <span class="brand-ver" id="brand-version">v0.0.0</span>
-            <button class="brand-update" id="btn-brand-update" hidden></button>
-          </div>
-          <button class="icon-btn brand-gh" id="btn-brand-gh" title="Script Manager on GitHub"></button>
-          <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" title="Collapse sidebar">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
-                <polyline points="10 4 6 8 10 12"/>
-              </svg>
-          </button>
+          <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label="Toggle sidebar"></button>
         </div>
 
         <nav class="nav" id="nav"></nav>
 
-        <div class="sidebar-footer">
-          <button class="accent-btn" id="btn-open-upload" style="width:100%">
-            <span class="ico" id="ico-upload"></span> <span data-i18n="app.addScript">Add Script</span>
-          </button>
-        </div>
       </aside>
-
-      <main class="main" id="main"></main>
+      <div class="workspace">
+        <header class="topbar">
+          <h1 id="page-title"></h1>
+          <div id="page-search"></div>
+          <div class="top-actions">
+            <div id="page-tools"></div>
+            <button class="brand-update" id="btn-brand-update" hidden></button>
+            <button class="icon-btn" id="btn-brand-gh" title="Script Manager on GitHub"></button>
+            <button class="accent-btn compact" id="btn-open-upload">
+              <span id="ico-upload"></span><span data-i18n="app.addScript">Add Script</span>
+            </button>
+          </div>
+        </header>
+        <div class="work-area">
+          <main class="main" id="main"></main>
+          <aside id="inspector" hidden></aside>
+        </div>
+        <footer class="statusbar">
+          <button id="bridge-status"></button>
+          <span id="brand-version"></span>
+        </footer>
+      </div>
     </div>
 
     <div class="drag-overlay" id="drag-overlay" hidden>
@@ -51,6 +54,7 @@
   </div>
 
   <script src="icons.js" defer></script>
+  <script src="workspace.js" defer></script>
   <script src="renderer.js" defer></script>
 </body>
 </html>
