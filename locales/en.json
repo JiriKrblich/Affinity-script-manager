@@ -11,6 +11,7 @@
   "ui.grid": "Grid",
   "ui.compact": "Compact",
   "ui.workspace": "Workspace",
+  "ui.liquidGlass": "Liquid Glass",
   "ui.tone": "Workspace tone",
   "ui.start": "Open on launch",
   "ui.installed": "Installed",

@@ -46,6 +46,8 @@ const Workspace = (() => {
   }
   function initialize() {
     document.body.dataset.tone = preference("tone", "Midnight");
+    const isMac = document.body.classList.contains("platform-darwin");
+    document.body.dataset.glass = preference("liquidGlass", isMac ? "yes" : "no");
     byId("brand-version").textContent = "v" + window.appVersion;
     byId("bridge-status").textContent = t("nav.affinityStatus");
     byId("bridge-status").onclick = () => navigate("affinity-status");
@@ -178,15 +180,21 @@ const Workspace = (() => {
       ),
     );
     for (const [key, label] of [
+      ["liquidGlass", "ui.liquidGlass"],
       ["details", "community.details"],
       ["featured", "community.featured"],
     ]) {
       const toggle = element("input", "option-switch");
       toggle.type = "checkbox";
       toggle.setAttribute("role", "switch");
-      toggle.checked = preference(key, "yes") === "yes";
+      toggle.id = "setting-" + key;
+      toggle.checked = key === "liquidGlass"
+        ? document.body.dataset.glass === "yes"
+        : preference(key, "yes") === "yes";
       toggle.onchange = () => {
-        store(key, toggle.checked ? "yes" : "no");
+        const value = toggle.checked ? "yes" : "no";
+        store(key, value);
+        if (key === "liquidGlass") document.body.dataset.glass = value;
         if (key === "details") closed.clear();
       };
       row(label, toggle);

@@ -2,10 +2,8 @@
 :root {
   --pill: 999px;
   --sidebar-width: 220px;
-  --glass-fill: linear-gradient(165deg, #ffffff09, #ffffff02 58%, #b4ceff05);
-  --glass-edge:
-    inset 0 1px 0 #ffffff14, inset 0 -1px 0 #ffffff05,
-    inset 0 0 0 1px #e0edff0c, 0 1px 4px #0001;
+  --glass-fill: none;
+  --glass-edge: none;
   --bg-app: #15171b;
   --bg-chrome: #24272d;
   --bg-card: #202329;
@@ -23,6 +21,15 @@
   --border-hi: #c2d7ff26;
   --f-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color-scheme: dark;
+}
+body[data-glass="yes"] {
+  --glass-fill: linear-gradient(165deg, #ffffff09, #ffffff02 58%, #b4ceff05);
+  --glass-edge:
+    inset 0 1px 0 #ffffff14, inset 0 -1px 0 #ffffff05,
+    inset 0 0 0 1px #e0edff0c, 0 1px 4px #0001;
+}
+body:not([data-glass="yes"]) :is(.cc-arrow, .community-detail-close, .drag-overlay) {
+  backdrop-filter: none;
 }
 body[data-tone="Ink"] {
   --bg-app: #101011;
@@ -114,12 +121,12 @@ body.platform-darwin .sidebar.collapsed {
   overflow-wrap: anywhere;
 }
 .nav-item:hover {
-  background: var(--glass-fill), #ffffff04;
+  background: var(--glass-fill) #ffffff04;
 }
 .nav-item.active {
   color: var(--text-strong);
   font-weight: 550;
-  background: var(--glass-fill), #c6dbff16;
+  background: var(--glass-fill) #c6dbff16;
   box-shadow: var(--glass-edge);
 }
 .nav-item .count,
@@ -185,7 +192,7 @@ body.platform-darwin .sidebar.collapsed {
   align-items: center;
   padding: 0 13px;
   border-radius: var(--pill);
-  background: var(--glass-fill), #c2d7ff09;
+  background: var(--glass-fill) #c2d7ff09;
   box-shadow: var(--glass-edge);
   border: 1px solid transparent;
   height: 34px;
@@ -310,7 +317,7 @@ body.platform-darwin .sidebar.collapsed {
 }
 .screen .cat-tab.active,
 .settings-categories button.active {
-  background: var(--glass-fill), #c6dbff16;
+  background: var(--glass-fill) #c6dbff16;
   box-shadow: var(--glass-edge);
   color: var(--text-strong);
 }
@@ -350,23 +357,26 @@ body.platform-darwin .sidebar.collapsed {
   width: 38px;
   height: 22px;
   box-shadow: var(--glass-edge);
-  background: var(--glass-fill), #858e9d55;
+  background: var(--glass-fill) #858e9d55;
   border-radius: 12px;
   padding: 2px;
 }
 .option-switch:checked {
-  background: var(--glass-fill), #439764;
+  background: var(--glass-fill) #439764;
 }
 .option-switch:before {
   content: "";
   display: block;
   width: 18px;
   height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+body[data-glass="yes"] .option-switch:before {
   background: linear-gradient(150deg, white, #e0e5eb);
   box-shadow:
     inset 0 1px 2px white,
     0 1px 4px #0005;
-  border-radius: 50%;
 }
 .option-switch:checked:before {
   transform: translateX(16px);
@@ -978,9 +988,10 @@ body[data-page="updates"] #library-tools {
   color: var(--text-dim);
   border: 1px solid var(--border);
   border-radius: 18px;
-  box-shadow:
-    var(--glass-edge),
-    0 14px 36px #0006;
+  box-shadow: 0 14px 36px #0006;
+}
+body[data-glass="yes"] .tool-menu {
+  box-shadow: var(--glass-edge), 0 14px 36px #0006;
   padding: 14px;
   font: 12px var(--f-sans);
 }
@@ -1215,7 +1226,7 @@ body :is(.icon-btn, .row-fav):not(:disabled):hover {
 #c-category,
 .topbar :is(.filter-group, #page-tools) > .icon-btn,
 .topbar #btn-brand-gh {
-  background: var(--glass-fill), #ffffff04;
+  background: var(--glass-fill) #ffffff04;
   box-shadow: var(--glass-edge);
   border: none;
 }
@@ -1232,12 +1243,11 @@ body :is(.icon-btn, .row-fav):not(:disabled):hover {
 #page-tools .view-buttons [aria-pressed="true"],
 #page-tools .icon-btn:has(+ :popover-open),
 .topbar :is(#btn-brand-gh, .icon-btn, #c-category):hover {
-  background: var(--glass-fill), #c6dbff20;
+  background: var(--glass-fill) #c6dbff20;
   color: var(--text-strong);
   box-shadow: var(--glass-edge);
 }
-.app-frame .accent-btn:not(.installed, .update, .unavailable),
-.modal .accent-btn:not(.installed, .update, .unavailable) {
+body[data-glass="yes"] :is(.app-frame, .modal) .accent-btn:not(.installed, .update, .unavailable) {
   background-image: linear-gradient(
     160deg,
     #ffffff21,
@@ -1258,13 +1268,14 @@ body[data-page="community"] #btn-open-upload {
 }
 .modal-backdrop .modal {
   border-radius: 20px;
-  box-shadow:
-    var(--glass-edge),
-    0 18px 56px #0007;
+  box-shadow: 0 18px 56px #0007;
+}
+body[data-glass="yes"] .modal-backdrop .modal {
+  box-shadow: var(--glass-edge), 0 18px 56px #0007;
 }
 @media (prefers-reduced-transparency: no-preference) {
-  .tool-menu,
-  .modal-backdrop .modal:not(.community-detail-modal) {
+  body[data-glass="yes"] .tool-menu,
+  body[data-glass="yes"] .modal-backdrop .modal:not(.community-detail-modal) {
     background:
       var(--glass-fill), color-mix(in srgb, var(--bg-chrome) 91%, transparent);
     backdrop-filter: blur(14px) saturate(115%);
