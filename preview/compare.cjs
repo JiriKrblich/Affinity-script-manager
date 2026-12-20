@@ -295,6 +295,15 @@ async function capture(preview) {
         return [first,trending];
       })()`);
       assert.ok(counts[0] > counts[1] && counts[1] === 1000);
+      assert.ok(await js(`(async () => {
+        const card = document.querySelector(".c-card");
+        card.click();
+        await Promise.resolve();
+        const label = document.querySelector(".community-detail-modal .download-summary");
+        const matches = !label.hidden && label.textContent === card.querySelector(".community-downloads").title;
+        document.querySelector(".community-detail-modal #m-close").click();
+        return matches;
+      })()`));
       for (const width of [1320, 960]) {
         win.setSize(width, width === 960 ? 640 : 860);
         await wait(180);
