@@ -4,12 +4,14 @@ let localeMessages = Object.create(null);
 function t(key, params = {}) {
   const message = localeMessages[key] || key;
   return message.replace(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g, (match, name) =>
-    Object.hasOwn(params, name) ? String(params[name]) : match);
+    Object.hasOwn(params, name) ? String(params[name]) : match,
+  );
 }
 
 async function loadLocale(language = "en") {
   const result = await window.api.getLocale(language);
-  if (!result?.success) throw new Error(result?.error || "Could not load language dictionary.");
+  if (!result?.success)
+    throw new Error(result?.error || "Could not load language dictionary.");
   localeMessages = result.data;
   document.documentElement.lang = language;
   document.querySelectorAll("[data-i18n]").forEach((element) => {
@@ -52,7 +54,10 @@ function communityFavoriteKey(script) {
 }
 async function toggleScriptFavorite(stem) {
   const r = await window.api.toggleFavorite(stem);
-  if (r && r.success) { state.favorites = new Set(r.data); updateNavCount("favorites", state.favorites.size); }
+  if (r && r.success) {
+    state.favorites = new Set(r.data);
+    updateNavCount("favorites", state.favorites.size);
+  }
   return !!(r && r.success);
 }
 
@@ -92,7 +97,7 @@ const NAV_SECTIONS = [
     items: [
       { id: "local", name: "nav.myScripts", icon: "folder" },
       { id: "favorites", name: "community.favorites", icon: "star" },
-      { id: "updates", name: "ui.updates", icon: "download" },
+      { id: "updates", name: "ui.updates", icon: "update" },
     ],
   },
   {
@@ -112,7 +117,7 @@ const NAV_SECTIONS = [
       {
         id: "issues",
         name: "nav.issues",
-        icon: "github",
+        icon: "issues",
         external:
           "https://github.com/JiriKrblich/Affinity-script-manager/issues",
       },
@@ -173,7 +178,10 @@ function renderNav() {
 }
 
 function canLeaveEditor() {
-  return !state.editorDirty || confirm("You have unsaved changes. Discard and leave the editor?");
+  return (
+    !state.editorDirty ||
+    confirm("You have unsaved changes. Discard and leave the editor?")
+  );
 }
 
 function navigate(id) {
@@ -182,8 +190,15 @@ function navigate(id) {
     if (!canLeaveEditor()) return;
     state.editorDirty = false;
   }
-  if (state.nav === id && id !== "editor" && !document.querySelector(".doc-reader") && !state.settingsFocus) return;
-  if (state.nav !== id && ["local","favorites","updates"].includes(id)) state.localQuery = "";
+  if (
+    state.nav === id &&
+    id !== "editor" &&
+    !document.querySelector(".doc-reader") &&
+    !state.settingsFocus
+  )
+    return;
+  if (state.nav !== id && ["local", "favorites", "updates"].includes(id))
+    state.localQuery = "";
   if (id !== "community") librarySnapshot = null;
   state.nav = id;
   const current = id === "editor" ? "develop" : id;
@@ -302,16 +317,19 @@ async function wireBrand() {
 const libraries = new Map();
 function loadLibrary(src) {
   if (!libraries.has(src)) {
-    libraries.set(src, new Promise(resolve => {
-      const script = document.createElement("script");
-      script.src = src;
-      script.onload = () => resolve(true);
-      script.onerror = () => {
-        libraries.delete(src);
-        resolve(false);
-      };
-      document.head.append(script);
-    }));
+    libraries.set(
+      src,
+      new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+          libraries.delete(src);
+          resolve(false);
+        };
+        document.head.append(script);
+      }),
+    );
   }
   return libraries.get(src);
 }
@@ -325,13 +343,17 @@ window.addEventListener("DOMContentLoaded", async () => {
     await loadLocale(configured?.success ? configured.data : "en");
   } catch (error) {
     console.error("Could not load language dictionary:", error);
-    try { await loadLocale("en"); }
-    catch (fallbackError) { console.error("Could not load English dictionary:", fallbackError); }
+    try {
+      await loadLocale("en");
+    } catch (fallbackError) {
+      console.error("Could not load English dictionary:", fallbackError);
+    }
   }
   Workspace.initialize();
   window.api.onReposChanged?.(() => {
     catalogRequest = null;
-    if (["community","local","updates","favorites"].includes(state.nav)) renderScreen();
+    if (["community", "local", "updates", "favorites"].includes(state.nav))
+      renderScreen();
   });
   wireBrand();
   wireDropZone();
@@ -359,9 +381,11 @@ window.addEventListener("DOMContentLoaded", async () => {
     });
     function refreshLibrary() {
       librarySnapshot = null;
-      if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
-      window.api.listLocalScripts()
-        .then(local => {
+      if (["local", "favorites", "updates"].includes(state.nav))
+        return renderScreen();
+      window.api
+        .listLocalScripts()
+        .then((local) => {
           if (local?.success) updateNavCount("local", local.data.length);
         })
         .catch(() => {});
@@ -376,7 +400,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   const showUpdateButton = (version, onClick) => {
     const btn = document.getElementById("btn-brand-update");
     if (!btn) return;
-    btn.textContent = `\u2191 Update to v${version}`;
+    btn.replaceChildren(Ico("update", { size: 13 }), `Update to v${version}`);
     btn.title = btn.textContent;
     btn.hidden = false;
     btn.onclick = onClick;
@@ -461,12 +485,21 @@ function wireDropZone() {
             name: file.name.toLowerCase().replace(/[^a-z0-9_.-]/g, "-"),
             code: await file.text(),
           });
-        } else if (/\.afscripts?$/i.test(file.name) && file.size <= 16 * 1024 * 1024) {
+        } else if (
+          /\.afscripts?$/i.test(file.name) &&
+          file.size <= 16 * 1024 * 1024
+        ) {
           const result = await window.api.decodeAffinity(
-            new Uint8Array(await file.arrayBuffer()), /\.afscripts$/i.test(file.name),
+            new Uint8Array(await file.arrayBuffer()),
+            /\.afscripts$/i.test(file.name),
           );
           if (!result.success) throw new Error(t("upload.invalid"));
-          items.push(...result.data.scripts.map(script => ({ ...script, native: true })));
+          items.push(
+            ...result.data.scripts.map((script) => ({
+              ...script,
+              native: true,
+            })),
+          );
           if (files.length === 1) collection = result.data.category;
         } else {
           throw new Error(t("upload.invalid"));
@@ -497,7 +530,7 @@ function openDropChoiceModal(items, collection = "") {
       </div>
       <div class="modal-body">
         <p>${escapeHtml(summary)} ${escapeHtml(t("drop.choice"))}</p>
-        ${items.some(it => it.native) ? `<p>${escapeHtml(t("upload.convert"))}</p>` : ""}
+        ${items.some((it) => it.native) ? `<p>${escapeHtml(t("upload.convert"))}</p>` : ""}
         <div class="import-items" hidden></div>
       </div>
       <div class="modal-foot">
@@ -531,37 +564,63 @@ function openDropChoiceModal(items, collection = "") {
       return box;
     };
     const all = addRow(t("upload.all"));
-    const boxes = items.map(item => addRow(item.name, item.description));
+    const boxes = items.map((item) => addRow(item.name, item.description));
     function sync() {
       selected.clear();
-      boxes.forEach((box, i) => { if (box.checked) selected.add(items[i]); });
+      boxes.forEach((box, i) => {
+        if (box.checked) selected.add(items[i]);
+      });
       all.indeterminate = selected.size > 0 && selected.size < count;
       all.checked = selected.size === count;
       save.disabled = push.disabled = !selected.size;
     }
     all.onchange = () => {
-      boxes.forEach(box => { box.checked = all.checked; });
+      boxes.forEach((box) => {
+        box.checked = all.checked;
+      });
       sync();
     };
-    boxes.forEach(box => { box.onchange = sync; });
+    boxes.forEach((box) => {
+      box.onchange = sync;
+    });
   }
 
   async function process(install, btn) {
     bd.setAttribute("aria-busy", "true");
-    bd.querySelectorAll("button,input").forEach(control => { control.disabled = true; });
+    bd.querySelectorAll("button,input").forEach((control) => {
+      control.disabled = true;
+    });
     let saved = 0;
     let index = 0;
     const errors = [];
     for (const it of selected) {
-      btn.textContent = t(install ? "action.installing" : "action.saving") + " " + (++index) + "/" + selected.size;
+      btn.textContent =
+        t(install ? "action.installing" : "action.saving") +
+        " " +
+        ++index +
+        "/" +
+        selected.size;
       try {
         const result = it.native
-          ? await window.api.saveScript(it.name, it.description, it.code, install, true)
+          ? await window.api.saveScript(
+              it.name,
+              it.description,
+              it.code,
+              install,
+              true,
+            )
           : await window.api.saveLocalScript(it.name, it.code, true);
-        if (!result.success) throw new Error(result.exists ? t("upload.exists") : result.error || t("common.error"));
+        if (!result.success)
+          throw new Error(
+            result.exists
+              ? t("upload.exists")
+              : result.error || t("common.error"),
+          );
         saved++;
         if (install) {
-          const pushed = it.native ? result.pushed : (await window.api.pushToMcp(it.name)).success;
+          const pushed = it.native
+            ? result.pushed
+            : (await window.api.pushToMcp(it.name)).success;
           if (!pushed) errors.push(it.name + " — " + t("upload.offline"));
         }
       } catch (error) {
@@ -570,7 +629,8 @@ function openDropChoiceModal(items, collection = "") {
     }
     close();
     if (errors.length) alert(errors.join("\n"));
-    if (saved && ["local","favorites","updates"].includes(state.nav)) renderScreen();
+    if (saved && ["local", "favorites", "updates"].includes(state.nav))
+      renderScreen();
   }
 
   bd.querySelector("#m-save-only").onclick = (e) =>
@@ -689,9 +749,7 @@ function openShareModal(opts = {}) {
       ? await window.api.buildShareIssue(opts.filename)
       : await window.api.buildShareIssueMcp(opts.mcpTitle);
     if (!r || !r.success) {
-      alert(
-        "Couldn't read the script: " + ((r && r.error) || "unknown error"),
-      );
+      alert("Couldn't read the script: " + ((r && r.error) || "unknown error"));
       btn.disabled = false;
       return;
     }
@@ -702,10 +760,11 @@ function openShareModal(opts = {}) {
     window.api.openUrl(r.baseUrl);
     bd.querySelector(".modal-body").innerHTML = `
       <div class="share-done">
-        <span class="share-done-ico">✓</span>
+        <span class="share-done-ico">${Ico("check", { size: 16 }).outerHTML}</span>
         <p>${escapeHtml(t("share.copied"))}</p>
       </div>`;
-    bd.querySelector(".modal-foot").innerHTML = `<button class="accent-btn" id="m-done">${escapeHtml(t("action.done"))}</button>`;
+    bd.querySelector(".modal-foot").innerHTML =
+      `<button class="accent-btn" id="m-done">${escapeHtml(t("action.done"))}</button>`;
     bd.querySelector("#m-done").onclick = close;
   };
 }
@@ -769,7 +828,7 @@ function openUpdateModal(opts) {
     btn.innerHTML = `<span class="loading">${escapeHtml(t(install ? "action.installing" : "action.updating"))}</span>`;
     localBtn.disabled = true;
     installBtn.disabled = true;
-    const ok = await opts.run(install);
+    const ok = await opts.run(install).catch(() => false);
     if (ok) {
       close();
       renderScreen();
@@ -788,28 +847,28 @@ function openUpdateModal(opts) {
 
 // Bulk updates operate only on rows visible under the current search and filter.
 function updateShown(pending) {
-    openUpdateModal({
-      heading: `Update ${pending.length} script${pending.length === 1 ? "" : "s"}`,
-      isActive: pending.some((p) => p.active),
-      run: async (install) => {
-        let failed = 0;
-        for (const { it, update } of pending) {
-          if (!(await applyScriptUpdate(update))) {
-            failed++;
-            continue;
-          }
-          if (install) {
-            const p = await window.api.pushToMcp(it.file);
-            if (!p || !p.success) failed++;
-          }
+  openUpdateModal({
+    heading: `Update ${pending.length} script${pending.length === 1 ? "" : "s"}`,
+    isActive: pending.some((p) => p.active),
+    run: async (install) => {
+      let failed = 0;
+      for (const { it, update } of pending) {
+        if (!(await applyScriptUpdate(update))) {
+          failed++;
+          continue;
         }
-        if (failed)
-          alert(
-            `${failed} update${failed === 1 ? "" : "s"} failed. Make sure the repositories are reachable.`,
-          );
-        return true;
-      },
-    });
+        if (install) {
+          const p = await window.api.pushToMcp(it.file);
+          if (!p || !p.success) failed++;
+        }
+      }
+      if (failed)
+        alert(
+          `${failed} update${failed === 1 ? "" : "s"} failed. Make sure the repositories are reachable.`,
+        );
+      return true;
+    },
+  });
 }
 
 // "Run without install" — execute a script in Affinity right now (via MCP,
@@ -972,7 +1031,9 @@ async function renderAppSettings(root) {
     </section>`;
   root.appendChild(screen);
   Workspace.settings(screen);
-  const categoryButtons = [...screen.querySelectorAll("[data-settings-category]")];
+  const categoryButtons = [
+    ...screen.querySelectorAll("[data-settings-category]"),
+  ];
   const categoryPanels = [...screen.querySelectorAll("[data-settings-panel]")];
   const showCategory = (category) => {
     Workspace.clearSearch();
@@ -998,19 +1059,24 @@ async function renderAppSettings(root) {
     languageSelect.value = currentLanguage.data;
     languageSelect.disabled = false;
   } else {
-    languageError.textContent = currentLanguage?.error || t("settings.languageLoadError");
+    languageError.textContent =
+      currentLanguage?.error || t("settings.languageLoadError");
     languageError.hidden = false;
   }
   languageSelect.onchange = async () => {
     languageSelect.disabled = true;
     let result;
-    try { result = await window.api.setAppLanguage(languageSelect.value); }
-    catch (error) { result = { success: false, error: error.message }; }
+    try {
+      result = await window.api.setAppLanguage(languageSelect.value);
+    } catch (error) {
+      result = { success: false, error: error.message };
+    }
     if (result?.success) {
       window.location.reload();
     } else {
       languageSelect.value = currentLanguage.data;
-      languageError.textContent = result?.error || t("settings.languageSaveError");
+      languageError.textContent =
+        result?.error || t("settings.languageSaveError");
       languageError.hidden = false;
       languageSelect.disabled = false;
     }
@@ -1027,7 +1093,8 @@ async function renderAppSettings(root) {
     indentStyleSelect.disabled = false;
     tabSizeSelect.disabled = false;
   } else {
-    editorSettingsError.textContent = editorSettingsResult?.error || "Could not load editor settings.";
+    editorSettingsError.textContent =
+      editorSettingsResult?.error || "Could not load editor settings.";
     editorSettingsError.hidden = false;
   }
   const saveEditorSettings = async () => {
@@ -1043,7 +1110,8 @@ async function renderAppSettings(root) {
     } else {
       indentStyleSelect.value = savedEditorSettings.indentStyle;
       tabSizeSelect.value = String(savedEditorSettings.tabSize);
-      editorSettingsError.textContent = result?.error || "Could not save editor settings.";
+      editorSettingsError.textContent =
+        result?.error || "Could not save editor settings.";
       editorSettingsError.hidden = false;
     }
     indentStyleSelect.disabled = false;
@@ -1106,12 +1174,15 @@ async function renderAppSettings(root) {
     const result = await window.api.addRepo(url);
     repoAdd.disabled = false;
     repoAdd.textContent = t("action.add");
-    if (!result?.success) return alert(result?.error || "Could not add repository.");
+    if (!result?.success)
+      return alert(result?.error || "Could not add repository.");
     repoInput.value = "";
     refreshRepos();
   }
   repoAdd.onclick = addRepo;
-  repoInput.onkeydown = (event) => { if (event.key === "Enter") addRepo(); };
+  repoInput.onkeydown = (event) => {
+    if (event.key === "Enter") addRepo();
+  };
   refreshRepos();
 
   async function refresh() {
@@ -1119,7 +1190,8 @@ async function renderAppSettings(root) {
     if (!result?.success || !screen.isConnected) return;
     const { primary, default: defaultPath, watched } = result.data;
     screen.querySelector("#settings-main-path").textContent = primary;
-    screen.querySelector("#settings-reset-main").disabled = primary === defaultPath;
+    screen.querySelector("#settings-reset-main").disabled =
+      primary === defaultPath;
     const list = screen.querySelector("#settings-watched-list");
     list.innerHTML = "";
     if (!watched.length) {
@@ -1156,12 +1228,14 @@ async function renderAppSettings(root) {
       const chosen = await window.api.chooseScriptFolder();
       if (!chosen?.success) return;
       const plan = await window.api.planScriptFolderChange(chosen.path);
-      if (!plan?.success) return alert(plan?.error || "Could not inspect folder.");
+      if (!plan?.success)
+        return alert(plan?.error || "Could not inspect folder.");
       if (!plan.data.same) openFolderChangeModal(plan.data, refresh);
     };
     screen.querySelector("#settings-reset-main").onclick = async () => {
       const plan = await window.api.planScriptFolderChange(defaultPath);
-      if (!plan?.success) return alert(plan?.error || "Could not inspect default folder.");
+      if (!plan?.success)
+        return alert(plan?.error || "Could not inspect default folder.");
       if (!plan.data.same) openFolderChangeModal(plan.data, refresh);
     };
     screen.querySelector("#settings-add-watched").onclick = async () => {
@@ -1191,11 +1265,18 @@ function openFolderChangeModal(plan, onDone) {
         <div id="folder-conflicts" ${plan.conflicts.length ? "" : "hidden"}>
           <h4>${escapeHtml(t("folder.conflicts"))}</h4>
           <p>${escapeHtml(t("folder.conflictHelp"))}</p>
-          ${plan.conflicts.map((name, i) => `<div class="folder-conflict-row"><span>${escapeHtml(name)}</span><select data-index="${i}">
+          ${plan.conflicts
+            .map(
+              (
+                name,
+                i,
+              ) => `<div class="folder-conflict-row"><span>${escapeHtml(name)}</span><select data-index="${i}">
             <option value="keep">${escapeHtml(t("folder.keepExisting"))}</option>
             <option value="rename">${escapeHtml(t("folder.keepBoth"))}</option>
             <option value="replace">${escapeHtml(t("folder.replace"))}</option>
-          </select></div>`).join("")}
+          </select></div>`,
+            )
+            .join("")}
         </div>
       </div>
       <div class="modal-foot"><button class="gh-btn" id="m-cancel">${escapeHtml(t("action.cancel"))}</button><button class="accent-btn" id="m-apply">${escapeHtml(t("settings.changeFolder"))}</button></div>
@@ -1205,21 +1286,30 @@ function openFolderChangeModal(plan, onDone) {
   bd.querySelector("#m-close").appendChild(Ico("close", { size: 12 }));
   bd.querySelector("#m-close").onclick = close;
   bd.querySelector("#m-cancel").onclick = close;
-  bd.addEventListener("click", (e) => { if (e.target === bd) close(); });
+  bd.addEventListener("click", (e) => {
+    if (e.target === bd) close();
+  });
   const conflicts = bd.querySelector("#folder-conflicts");
   bd.querySelectorAll('[name="folder-action"]').forEach((radio) => {
-    radio.onchange = () => { conflicts.hidden = radio.value === "keep" && radio.checked; };
+    radio.onchange = () => {
+      conflicts.hidden = radio.value === "keep" && radio.checked;
+    };
   });
   bd.querySelector("#m-apply").onclick = async (e) => {
     const button = e.currentTarget;
     button.disabled = true;
     button.textContent = t("folder.changing");
-    const move = bd.querySelector('[name="folder-action"]:checked').value === "move";
+    const move =
+      bd.querySelector('[name="folder-action"]:checked').value === "move";
     const choices = {};
     bd.querySelectorAll("[data-index]").forEach((select) => {
       choices[plan.conflicts[Number(select.dataset.index)]] = select.value;
     });
-    const result = await window.api.applyScriptFolderChange(plan.target, move, choices);
+    const result = await window.api.applyScriptFolderChange(
+      plan.target,
+      move,
+      choices,
+    );
     if (!result?.success) {
       button.disabled = false;
       button.textContent = t("settings.changeFolder");
@@ -1228,7 +1318,10 @@ function openFolderChangeModal(plan, onDone) {
     }
     close();
     onDone();
-    if (result.data.leftBehind.length) alert(`${result.data.leftBehind.length} script(s) remain in the old folder, which is now watched.`);
+    if (result.data.leftBehind.length)
+      alert(
+        `${result.data.leftBehind.length} script(s) remain in the old folder, which is now watched.`,
+      );
   };
 }
 
@@ -1242,12 +1335,17 @@ function currentCatalog() {
   if (!catalogRequest || Date.now() >= catalogRequest.expires) {
     const entry = { expires: Infinity };
     catalogRequest = entry;
-    entry.promise = window.api.listCommunityScripts().catch(() => ({success:false})).then(result => {
-      entry.expires = result?.success && !result.errors?.length
-        ? result.expires ?? Date.now() + 45000 : 0;
-      entry.result = result;
-      return result;
-    });
+    entry.promise = window.api
+      .listCommunityScripts()
+      .catch(() => ({ success: false }))
+      .then((result) => {
+        entry.expires =
+          result?.success && !result.errors?.length
+            ? (result.expires ?? Date.now() + 45000)
+            : 0;
+        entry.result = result;
+        return result;
+      });
   }
   return catalogRequest.promise;
 }
@@ -1255,7 +1353,7 @@ function currentCatalog() {
 const availabilityChecks = new WeakMap();
 function verifyCatalog(result) {
   if (!availabilityChecks.has(result)) {
-    const check = window.api.listCommunityScripts(true).catch(error => {
+    const check = window.api.listCommunityScripts(true).catch((error) => {
       availabilityChecks.delete(result);
       throw error;
     });
@@ -1284,25 +1382,36 @@ async function renderLocal(root) {
   root.appendChild(screen);
   screen.querySelector("#local-open-folder").onclick = async () => {
     const result = await window.api.openScriptFolder();
-    if (!result?.success) alert(result?.error || "Could not open scripts folder.");
+    if (!result?.success)
+      alert(result?.error || "Could not open scripts folder.");
   };
 
   // Skeleton rows while data loads (replaced once the tab content is built).
-  screen.querySelector("#local-content").innerHTML =
-    skeletonRows();
+  screen.querySelector("#local-content").innerHTML = skeletonRows();
 
-  const localSearch = Workspace.search(t("local.searchPlaceholder"), state.localQuery);
-  localSearch.oninput = () => { state.localQuery = localSearch.value; };
+  const localSearch = Workspace.search(
+    t("local.searchPlaceholder"),
+    state.localQuery,
+  );
+  localSearch.oninput = () => {
+    state.localQuery = localSearch.value;
+  };
   // Fetch local + bridge + community in parallel — bridge drives Active/Paused state,
   // community drives Update-available indication.
   const catalogReady = currentCatalog();
   let bridgeRes;
-  const bridgeReady = window.api.listMcpScripts().catch(() => ({ success: false }))
-    .then(result => { bridgeRes = result; });
+  const bridgeReady = window.api
+    .listMcpScripts()
+    .catch(() => ({ success: false }))
+    .then((result) => {
+      bridgeRes = result;
+    });
   const [localRes, favRes, watchedRes] = await Promise.all([
     window.api.listLocalScripts(),
     window.api.getFavorites().catch(() => ({ success: false })),
-    window.api.listWatchedScripts().catch(() => ({ success: false, data: [], errors: [] })),
+    window.api
+      .listWatchedScripts()
+      .catch(() => ({ success: false, data: [], errors: [] })),
   ]);
   if (!screen.isConnected) return;
   if (localRes.success && watchedRes?.success && favRes?.success) {
@@ -1334,7 +1443,8 @@ async function renderLocal(root) {
       statusEl.textContent = t("affinityStatus.offlineMyScripts");
       return;
     }
-    const names = typeof bridgeRes.data === "string" ? bridgeRes.data.split(/[\n,]+/) : [];
+    const names =
+      typeof bridgeRes.data === "string" ? bridgeRes.data.split(/[\n,]+/) : [];
     for (const raw of names) {
       const title = raw.trim();
       if (!title) continue;
@@ -1361,9 +1471,11 @@ async function renderLocal(root) {
   };
 
   screen.querySelector("#local-subhead").textContent = t("local.summary", {
-    count: items.length, size: fmtBytes(totalBytes),
+    count: items.length,
+    size: fmtBytes(totalBytes),
   });
-  screen.querySelector("#local-open-folder").title = screen.querySelector("#local-subhead").textContent;
+  screen.querySelector("#local-open-folder").title =
+    screen.querySelector("#local-subhead").textContent;
   const statusEl = screen.querySelector("#local-status");
   let pendingUpdates = [];
   updateNavCount("favorites", state.favorites.size);
@@ -1405,8 +1517,12 @@ async function renderLocal(root) {
   const contentEl = screen.querySelector("#local-content");
 
   const matchesLocalQuery = (it, query) =>
-    !query || [it.name, it.description, it.file].some((value) =>
-      String(value || "").toLowerCase().includes(query));
+    !query ||
+    [it.name, it.description, it.file].some((value) =>
+      String(value || "")
+        .toLowerCase()
+        .includes(query),
+    );
 
   const tools = screen.querySelector("#library-tools");
   const controls = Workspace.libraryTools(paintLocalTab, bridgeOnline);
@@ -1417,14 +1533,18 @@ async function renderLocal(root) {
     tools.append(bulk);
   }
   function renderLocalTabs() {
-    if(section !== "local") {
+    if (section !== "local") {
       tabsEl.hidden = true;
-      if(favorites) Workspace.communityFavorites(tools);
+      if (favorites) Workspace.communityFavorites(tools);
       return;
     }
     const defs = [
       { id: "local", label: t("local.tabLocal"), count: items.length },
-      { id: "watched", label: t("local.tabWatched"), count: watchedItems.length },
+      {
+        id: "watched",
+        label: t("local.tabWatched"),
+        count: watchedItems.length,
+      },
       { id: "affinity", label: t("local.tabAffinity"), count: orphans.length },
     ];
     tabsEl.innerHTML = "";
@@ -1447,15 +1567,28 @@ async function renderLocal(root) {
     contentEl.innerHTML = "";
     controls.group.hidden = section === "local" && state.localTab !== "local";
     if (updates) {
-      const shown = pendingUpdates.filter(({ it }) => matchesLocalQuery(it, query) && controls.matches(isActive(it)));
+      const shown = pendingUpdates.filter(
+        ({ it }) =>
+          matchesLocalQuery(it, query) && controls.matches(isActive(it)),
+      );
       bulk.hidden = !shown.length;
       bulk.textContent = t("community.update") + " (" + shown.length + ")";
       bulk.disabled = bridgeOnline === undefined;
-      bulk.onclick = () => updateShown(shown.map(item => ({ ...item, active: isActive(item.it) })));
+      bulk.onclick = () =>
+        updateShown(
+          shown.map((item) => ({ ...item, active: isActive(item.it) })),
+        );
       if (!commRes) contentEl.innerHTML = skeletonRows(4);
-      else if (!shown.length) contentEl.textContent = commRes?.success && !commRes.errors?.length && localRes?.success
-        ? t("community.emptyNoUpdates") : t("ui.unavailable");
-      else buildLocalTable(contentEl, shown.map(({it}) => it));
+      else if (!shown.length)
+        contentEl.textContent =
+          commRes?.success && !commRes.errors?.length && localRes?.success
+            ? t("community.emptyNoUpdates")
+            : t("ui.unavailable");
+      else
+        buildLocalTable(
+          contentEl,
+          shown.map(({ it }) => it),
+        );
       return;
     }
     if (favorites) buildLocalTable(contentEl);
@@ -1463,7 +1596,7 @@ async function renderLocal(root) {
     else if (state.localTab === "watched") buildWatchedTable(contentEl);
     else buildLocalTable(contentEl);
     if (favorites && commRes?.success) {
-      Workspace.remoteFavorites(contentEl,items,commRes.data,query);
+      Workspace.remoteFavorites(contentEl, items, commRes.data, query);
     }
   }
 
@@ -1476,15 +1609,24 @@ async function renderLocal(root) {
       container.appendChild(warning);
     }
     const q = state.localQuery.trim().toLowerCase();
-    const list = watchedItems.filter((it) =>
-      !q || [it.name, it.file, it.folder, it.description].some((s) => String(s || "").toLowerCase().includes(q)));
+    const list = watchedItems.filter(
+      (it) =>
+        !q ||
+        [it.name, it.file, it.folder, it.description].some((s) =>
+          String(s || "")
+            .toLowerCase()
+            .includes(q),
+        ),
+    );
     const table = document.createElement("div");
     table.className = "table watched-table";
     table.innerHTML = `<div class="table-row header"><div class="col">${escapeHtml(t("local.status"))}</div><div class="col">${escapeHtml(t("local.name"))}</div><div class="col">${escapeHtml(t("local.modified"))}</div><div class="col">${escapeHtml(t("local.size"))}</div><div class="col">${escapeHtml(t("local.folder"))}</div></div>`;
     if (!list.length) {
       const row = document.createElement("div");
       row.className = "table-row";
-      row.textContent = watchedItems.length ? "No scripts match your search." : "No scripts in watched folders. Add a folder in App Settings.";
+      row.textContent = watchedItems.length
+        ? "No scripts match your search."
+        : "No scripts in watched folders. Add a folder in App Settings.";
       table.appendChild(row);
     }
     for (const it of list) {
@@ -1500,7 +1642,10 @@ async function renderLocal(root) {
         dot.disabled = true;
         const result = await window.api.pushWatchedScript(it.folder, it.file);
         if (result?.success) renderScreen();
-        else { alert(result?.error || "Install failed."); dot.disabled = false; }
+        else {
+          alert(result?.error || "Install failed.");
+          dot.disabled = false;
+        }
       };
       dotCell.appendChild(dot);
       const name = document.createElement("div");
@@ -1552,10 +1697,7 @@ async function renderLocal(root) {
       container.appendChild(table);
     };
     if (bridgeOnline === undefined) return emptyRow(t("common.loading"));
-    if (!bridgeOnline)
-      return emptyRow(
-        t("affinityStatus.offlineMyScripts"),
-      );
+    if (!bridgeOnline) return emptyRow(t("affinityStatus.offlineMyScripts"));
     if (orphans.length === 0)
       return emptyRow("Every script in Affinity is already in your library.");
 
@@ -1598,7 +1740,7 @@ async function renderLocal(root) {
       const dlFolder = document.createElement("button");
       dlFolder.className = "icon-btn";
       dlFolder.title = "Download to a folder";
-      dlFolder.appendChild(Ico("folder", { size: 13, sw: 1.4 }));
+      dlFolder.appendChild(Ico("folderDown", { size: 13, sw: 1.4 }));
       dlFolder.onclick = async (e) => {
         e.stopPropagation();
         dlFolder.disabled = true;
@@ -1627,9 +1769,12 @@ async function renderLocal(root) {
 
   function buildLocalTable(container, candidates = items) {
     const q = state.localQuery.trim().toLowerCase();
-    const list = candidates.filter(it =>
-      (!favorites || state.favorites.has(scriptStem(it.file))) &&
-      matchesLocalQuery(it,q) && controls.matches(isActive(it)));
+    const list = candidates.filter(
+      (it) =>
+        (!favorites || state.favorites.has(scriptStem(it.file))) &&
+        matchesLocalQuery(it, q) &&
+        controls.matches(isActive(it)),
+    );
     controls.sort(list);
 
     const table = document.createElement("div");
@@ -1641,9 +1786,11 @@ async function renderLocal(root) {
       empty.style.padding = "48px 20px";
       empty.style.color = "var(--text-faint)";
       empty.textContent =
-        favorites && !q ? t("community.emptyNoFavorites") : items.length === 0
-          ? "No scripts yet. Click Add Script to add one."
-          : `No scripts match "${state.localQuery.trim()}".`;
+        favorites && !q
+          ? t("community.emptyNoFavorites")
+          : items.length === 0
+            ? "No scripts yet. Click Add Script to add one."
+            : `No scripts match "${state.localQuery.trim()}".`;
       table.appendChild(empty);
       container.appendChild(table);
       return;
@@ -1655,118 +1802,126 @@ async function renderLocal(root) {
 
       const active = bridgeOnline && isActive(it);
 
-    const nameCell = document.createElement("div");
-    const nameLine = document.createElement("div");
-    nameLine.className = "row-name";
-    nameLine.innerHTML = `${escapeHtml(it.name)}<span class="row-ext">.js</span>`;
-    const revision = it.file.match(/-([a-f0-9]{7})(?:-\d+)?\.js$/i);
-    if (revision) {
-      const badge = document.createElement("span");
-      badge.className = "tag";
-      badge.textContent = `rev ${revision[1]}`;
-      badge.title = it.file;
-      nameLine.appendChild(badge);
-    }
-    if (/-backup-\d+(?:-\d+)?\.js$/i.test(it.file)) {
-      const badge = document.createElement("span");
-      badge.className = "tag";
-      badge.textContent = "Backup";
-      badge.title = it.file;
-      nameLine.appendChild(badge);
-    }
+      const nameCell = document.createElement("div");
+      const nameLine = document.createElement("div");
+      nameLine.className = "row-name";
+      nameLine.innerHTML = `${escapeHtml(it.name)}<span class="row-ext">.js</span>`;
+      const revision = it.file.match(/-([a-f0-9]{7})(?:-\d+)?\.js$/i);
+      if (revision) {
+        const badge = document.createElement("span");
+        badge.className = "tag";
+        badge.textContent = `rev ${revision[1]}`;
+        badge.title = it.file;
+        nameLine.appendChild(badge);
+      }
+      if (/-backup-\d+(?:-\d+)?\.js$/i.test(it.file)) {
+        const badge = document.createElement("span");
+        badge.className = "tag";
+        badge.textContent = "Backup";
+        badge.title = it.file;
+        nameLine.appendChild(badge);
+      }
 
-    const favKey = scriptStem(it.file);
-    const isFav = state.favorites.has(favKey);
-    const fav = document.createElement("button");
-    fav.className = "row-fav" + (isFav ? " active" : "");
-    fav.title = isFav ? "Remove from favorites" : "Add to favorites";
-    fav.appendChild(Ico("star", { size: 13, sw: 1.4 }));
-    fav.onclick = async (e) => {
-      e.stopPropagation();
-      if (await toggleScriptFavorite(favKey) && screen.isConnected) paintLocalTab();
-    };
-
-    const update = updateFor(it);
-    if (update) {
-      const upBadge = document.createElement("button");
-      upBadge.className = "tag tag-warn tag-clickable";
-      upBadge.innerHTML = `\u2191 <span style="opacity:.7; margin-left:4px;">${escapeHtml(update.version)}</span>`;
-      upBadge.title = `Update to v${update.version}`;
-      upBadge.onclick = (e) => {
+      const favKey = scriptStem(it.file);
+      const isFav = state.favorites.has(favKey);
+      const fav = document.createElement("button");
+      fav.className = "row-fav" + (isFav ? " active" : "");
+      fav.title = isFav ? "Remove from favorites" : "Add to favorites";
+      fav.appendChild(Ico("star", { size: 13, sw: 1.4 }));
+      fav.onclick = async (e) => {
         e.stopPropagation();
+        if ((await toggleScriptFavorite(favKey)) && screen.isConnected)
+          paintLocalTab();
+      };
+
+      const update = updateFor(it);
+      const updateAction = () =>
         openUpdateModal({
-          heading: `Update ${it.name}`,
+          heading: `${t("community.update")} ${it.name}`,
           versionLine: `<span class="updates-ver-old">v${escapeHtml(it.version || "?")}</span> <span class="updates-ver-arrow">→</span> <span class="updates-ver-new">v${escapeHtml(update.version)}</span>`,
           isActive: active,
           run: async (install) => {
             if (!(await applyScriptUpdate(update))) return false;
-            if (install) await window.api.pushToMcp(it.file);
+            if (install) {
+              const result = await window.api
+                .pushToMcp(it.file)
+                .catch((error) => ({ error: error.message }));
+              if (!result?.success)
+                alert([t("update.savedOnly"), result?.error].filter(Boolean).join("\n"));
+            }
             return true;
           },
         });
+      const nameHead = document.createElement("div");
+      nameHead.className = "row-name-head";
+      nameHead.append(fav, nameLine);
+      nameCell.appendChild(nameHead);
+      if (it.description) {
+        const desc = document.createElement("div");
+        desc.className = "row-desc";
+        desc.textContent = it.description;
+        nameCell.appendChild(desc);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const mkBtn = (iconName, title, onClick, danger) => {
+        const b = document.createElement("button");
+        b.className = "icon-btn" + (danger ? " danger" : "");
+        b.title = title;
+        b.appendChild(Ico(iconName, { size: 13, sw: 1.4 }));
+        b.onclick = onClick;
+        return b;
       };
-      nameLine.appendChild(upBadge);
-    }
-    const nameHead = document.createElement("div");
-    nameHead.className = "row-name-head";
-    nameHead.append(fav, nameLine);
-    nameCell.appendChild(nameHead);
-    if (it.description) {
-      const desc = document.createElement("div");
-      desc.className = "row-desc";
-      desc.textContent = it.description;
-      nameCell.appendChild(desc);
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const mkBtn = (iconName, title, onClick, danger) => {
-      const b = document.createElement("button");
-      b.className = "icon-btn" + (danger ? " danger" : "");
-      b.title = title;
-      b.appendChild(Ico(iconName, { size: 13, sw: 1.4 }));
-      b.onclick = onClick;
-      return b;
-    };
-    actions.appendChild(
-      mkBtn("edit", "Edit script", (e) => {
-        e.stopPropagation();
-        openEditor(it.file, "local");
-      }),
-    );
-    actions.appendChild(
-      mkBtn("tag", "Rename file", (e) => {
-        e.stopPropagation();
-        openRenameLocalModal(it);
-      }),
-    );
-    actions.appendChild(
-      mkBtn("download", "Export to disk", (e) => {
-        e.stopPropagation();
-        window.api.exportToDisk(it.file);
-      }),
-    );
-    actions.appendChild(
-      mkBtn("github", "Share to community repo (GitHub)", (e) => {
-        e.stopPropagation();
-        openShareModal({ filename: it.file });
-      }),
-    );
-    actions.appendChild(
-      mkBtn(
-        "trash",
-        "Delete",
-        async (e) => {
+      actions.appendChild(
+        mkBtn("edit", "Edit script", (e) => {
           e.stopPropagation();
-          if (!confirm(`Delete ${it.file}?`)) return;
-          await window.api.deleteLocalScript(it.file);
-          renderScreen();
-        },
-        true,
-      ),
-    );
+          openEditor(it.file, "local");
+        }),
+      );
+      actions.appendChild(
+        mkBtn("rename", "Rename file", (e) => {
+          e.stopPropagation();
+          openRenameLocalModal(it);
+        }),
+      );
+      actions.appendChild(
+        mkBtn("download", "Export to disk", (e) => {
+          e.stopPropagation();
+          window.api.exportToDisk(it.file);
+        }),
+      );
+      actions.appendChild(
+        mkBtn("github", "Share to community repo (GitHub)", (e) => {
+          e.stopPropagation();
+          openShareModal({ filename: it.file });
+        }),
+      );
+      actions.appendChild(
+        mkBtn(
+          "trash",
+          "Delete",
+          async (e) => {
+            e.stopPropagation();
+            if (!confirm(`Delete ${it.file}?`)) return;
+            await window.api.deleteLocalScript(it.file);
+            renderScreen();
+          },
+          true,
+        ),
+      );
 
-      Workspace.libraryRow({row, it, active, online:bridgeOnline, nameCell, actions, update, community:communityMap.get(scriptStem(it.file))});
+      Workspace.libraryRow({
+        row,
+        it,
+        active,
+        online: bridgeOnline,
+        nameCell,
+        actions,
+        update,
+        updateAction,
+        community: communityMap.get(scriptStem(it.file)),
+      });
       table.appendChild(row);
     }
     container.appendChild(table);
@@ -1782,26 +1937,35 @@ async function renderLocal(root) {
     commRes = result;
     if (commRes?.success) {
       for (const script of commRes.data) {
-        if (script?.name) communityMap.set(scriptStem(script.name),script);
+        if (script?.name) communityMap.set(scriptStem(script.name), script);
       }
       Workspace.rememberCatalog(communityMap);
-      pendingUpdates = items.map(it => ({it, update:updateFor(it)})).filter(item=>item.update);
-      updateNavCount("community",commRes.data.length);
+      pendingUpdates = items
+        .map((it) => ({ it, update: updateFor(it) }))
+        .filter((item) => item.update);
+      updateNavCount("community", commRes.data.length);
     }
-    updateNavCount("updates", commRes?.success && !commRes.errors?.length ? pendingUpdates.length : null);
-    if (updates && commRes?.errors?.length) renderCommunityErrors(screen.querySelector("#local-errors"),commRes);
+    updateNavCount(
+      "updates",
+      commRes?.success && !commRes.errors?.length
+        ? pendingUpdates.length
+        : null,
+    );
+    if (updates && commRes?.errors?.length)
+      renderCommunityErrors(screen.querySelector("#local-errors"), commRes);
   }
   // Paint once when dependencies are already warm. Slow connections never block file browsing.
   if (catalogRequest?.result) applyCatalog(catalogRequest.result);
   renderLocalTabs();
   paintLocalTab();
-  if (bridgeOnline === undefined) bridgeReady.then(() => {
-    if (!screen.isConnected) return;
-    applyBridge();
-    controls.setOnline(bridgeOnline);
-    renderLocalTabs();
-    paintLocalTab();
-  });
+  if (bridgeOnline === undefined)
+    bridgeReady.then(() => {
+      if (!screen.isConnected) return;
+      applyBridge();
+      controls.setOnline(bridgeOnline);
+      renderLocalTabs();
+      paintLocalTab();
+    });
   if (!commRes) {
     const result = await catalogReady;
     if (!screen.isConnected) return;
@@ -1947,8 +2111,13 @@ async function renderCommunity(root) {
   screen
     .querySelector("#ico-plus")
     .appendChild(Ico("plus", { size: 12, sw: 1.8 }));
-  const input = Workspace.search(t("community.searchPlaceholder"), state.communityQuery);
-  input.oninput = () => { state.communityQuery = input.value; };
+  const input = Workspace.search(
+    t("community.searchPlaceholder"),
+    state.communityQuery,
+  );
+  input.oninput = () => {
+    state.communityQuery = input.value;
+  };
   const actions = screen.querySelector("#community-actions");
   const category = screen.querySelector("#c-category");
   const sortSel = screen.querySelector("#c-sort");
@@ -1974,9 +2143,12 @@ async function renderCommunity(root) {
     res = catalogRequest.result;
     favoritesRes = { success: true, data: [...state.favorites] };
   } else {
-    screen.querySelector("#c-grid").insertAdjacentHTML(
-      "beforeend", Array.from({ length: 8 }).map(communitySkeletonCard).join(""),
-    );
+    screen
+      .querySelector("#c-grid")
+      .insertAdjacentHTML(
+        "beforeend",
+        Array.from({ length: 8 }).map(communitySkeletonCard).join(""),
+      );
     [res, favoritesRes, localRes, watchedRes] = await Promise.all([
       catalog,
       window.api.getFavorites(),
@@ -2021,14 +2193,33 @@ async function renderCommunity(root) {
     return "installed";
   }
   // Button appearance for a community script's install state.
+  function communityButtonContent({ label, icon }) {
+    const glyph = icon ? Ico(icon, { size: 13 }).outerHTML : "";
+    return glyph + escapeHtml(label);
+  }
+
   function communityBtnSpec(s) {
     if (s._unavailableReason)
-      return { cls: " unavailable", label: t("community.scriptUnavailable"), disabled: true };
+      return {
+        cls: " unavailable",
+        label: t("community.scriptUnavailable"),
+        disabled: true,
+      };
     const st = communityInstallState(s);
     if (st === "installed")
-      return { cls: " installed", label: `✓ ${t("community.inLibrary")}`, disabled: true };
+      return {
+        cls: " installed",
+        label: t("community.inLibrary"),
+        icon: "check",
+        disabled: true,
+      };
     if (st === "update")
-      return { cls: " update", label: `↑ ${t("community.update")}`, disabled: false };
+      return {
+        cls: " update",
+        label: t("community.update"),
+        icon: "update",
+        disabled: false,
+      };
     return { cls: "", label: t("community.install"), disabled: false };
   }
 
@@ -2062,9 +2253,13 @@ async function renderCommunity(root) {
 
   updateNavCount("community", scripts.length);
   const repos = new Set(scripts.map((s) => s._source).filter(Boolean));
-  screen.querySelector("#c-summary").textContent = t(repos.size === 1 ? "ui.oneRepo" : "community.countSummary", {
-    scripts: scripts.length, repositories: repos.size,
-  });
+  screen.querySelector("#c-summary").textContent = t(
+    repos.size === 1 ? "ui.oneRepo" : "community.countSummary",
+    {
+      scripts: scripts.length,
+      repositories: repos.size,
+    },
+  );
 
   // Build category list
   const catCounts = new Map();
@@ -2075,20 +2270,21 @@ async function renderCommunity(root) {
     catCounts.set(c, (catCounts.get(c) || 0) + 1);
   }
 
-
   function favoriteCount() {
-    return scripts.filter((s) =>
-      state.favorites.has(communityFavoriteKey(s)),
-    ).length;
+    return scripts.filter((s) => state.favorites.has(communityFavoriteKey(s)))
+      .length;
   }
 
   function renderCategories() {
     catCounts.set("__favorites", favoriteCount());
     category.replaceChildren();
     for (const [key, count] of catCounts) {
-      const label = key === "all" ? t("community.all")
-        : key === "__favorites" ? t("community.favorites")
-        : key[0].toUpperCase() + key.slice(1);
+      const label =
+        key === "all"
+          ? t("community.all")
+          : key === "__favorites"
+            ? t("community.favorites")
+            : key[0].toUpperCase() + key.slice(1);
       category.add(new Option(label + " (" + count + ")", key));
     }
     if (!catCounts.has(state.communityFilter)) state.communityFilter = "all";
@@ -2116,8 +2312,16 @@ async function renderCommunity(root) {
     paint();
   };
 
-  Workspace.pageTools("community", libraryFilterSel, sortSel, category, actions);
-  Workspace.rememberCatalog(new Map(scripts.map(s => [communityFavoriteKey(s),s])));
+  Workspace.pageTools(
+    "community",
+    libraryFilterSel,
+    sortSel,
+    category,
+    actions,
+  );
+  Workspace.rememberCatalog(
+    new Map(scripts.map((s) => [communityFavoriteKey(s), s])),
+  );
   const grid = screen.querySelector("#c-grid");
   const carouselEl = screen.querySelector("#c-featured");
   const carouselTrack = screen.querySelector("#c-featured-track");
@@ -2158,7 +2362,13 @@ async function renderCommunity(root) {
   function startCarouselAutoplay() {
     stopCarouselAutoplay();
     if (carouselCount < 2) return;
-    carouselTimer = setInterval(() => screen.isConnected ? goToSlide(carouselIndex + 1) : stopCarouselAutoplay(), 6000);
+    carouselTimer = setInterval(
+      () =>
+        screen.isConnected
+          ? goToSlide(carouselIndex + 1)
+          : stopCarouselAutoplay(),
+      6000,
+    );
   }
 
   // Featured carousel: shown only in the default "All" view with no active
@@ -2220,7 +2430,7 @@ async function renderCommunity(root) {
         <p class="cc-desc">${escapeHtml(s.description || "")}</p>
         ${s._unavailableReason ? `<p class="community-unavailable-note">${escapeHtml(t("community.scriptUnavailableHelp"))}</p>` : ""}
         <div class="cc-actions">
-          <button class="accent-btn compact cc-install${spec.cls}"${spec.disabled ? " disabled" : ""}>${escapeHtml(spec.label)}</button>
+          <button class="accent-btn compact cc-install${spec.cls}"${spec.disabled ? " disabled" : ""}>${communityButtonContent(spec)}</button>
           <button class="gh-btn compact cc-details">${escapeHtml(t("community.details"))}</button>
         </div>
       </div>`;
@@ -2236,7 +2446,8 @@ async function renderCommunity(root) {
     }
 
     const installBtn = slide.querySelector(".cc-install");
-    if (s._unavailableReason) installBtn.title = t("community.scriptUnavailableHelp");
+    if (s._unavailableReason)
+      installBtn.title = t("community.scriptUnavailableHelp");
     installBtn.onclick = (e) => {
       e.stopPropagation();
       handleCommunityInstallClick(s, installBtn);
@@ -2301,7 +2512,11 @@ async function renderCommunity(root) {
       if (button) button.disabled = false;
       return false;
     }
-    indexLocal({ file: `${scriptStem(script.name)}.js`, name: script.name, version: script.version });
+    indexLocal({
+      file: `${scriptStem(script.name)}.js`,
+      name: script.name,
+      version: script.version,
+    });
     paint();
     return true;
   }
@@ -2330,14 +2545,20 @@ async function renderCommunity(root) {
       return false;
     }
     if (r.installed === false) {
-      alert(`Saved to My Scripts, but installation in Affinity failed: ${r.warning || "Bridge unavailable"}. Retry from My Scripts.`);
+      alert(
+        `Saved to My Scripts, but installation in Affinity failed: ${r.warning || "Bridge unavailable"}. Retry from My Scripts.`,
+      );
     }
-    indexLocal({ file: `${scriptStem(script.name)}.js`, name: script.name, version: script.version });
+    indexLocal({
+      file: `${scriptStem(script.name)}.js`,
+      name: script.name,
+      version: script.version,
+    });
     if (button) {
       button.classList.remove("update");
       button.classList.add("installed");
       button.disabled = true;
-      button.textContent = "\u2713 In library";
+      button.replaceChildren(Ico("check", { size: 13 }), t("community.inLibrary"));
     }
     paint();
     return true;
@@ -2353,9 +2574,7 @@ async function renderCommunity(root) {
     const prettyUrl = String(contactUrl)
       .replace(/^https?:\/\//, "")
       .replace(/\/+$/, "");
-    const isFavorite = state.favorites.has(
-      communityFavoriteKey(script),
-    );
+    const isFavorite = state.favorites.has(communityFavoriteKey(script));
     const spec = communityBtnSpec(script);
     bd.innerHTML = `
       <div class="modal community-detail-modal">
@@ -2388,7 +2607,7 @@ async function renderCommunity(root) {
               contactUrl || contactEmail
                 ? `<div class="community-detail-links">
                     ${contactUrl ? `<button class="detail-link" data-href="${escapeHtml(contactUrl)}"><span class="detail-link-ico" data-ico="external"></span>${escapeHtml(prettyUrl)}</button>` : ""}
-                    ${contactEmail ? `<button class="detail-link" data-href="mailto:${escapeHtml(contactEmail)}"><span class="detail-link-ico" data-ico="external"></span>${escapeHtml(contactEmail)}</button>` : ""}
+                    ${contactEmail ? `<button class="detail-link" data-href="mailto:${escapeHtml(contactEmail)}"><span class="detail-link-ico" data-ico="mail"></span>${escapeHtml(contactEmail)}</button>` : ""}
                   </div>`
                 : ""
             }
@@ -2405,7 +2624,7 @@ async function renderCommunity(root) {
         </div>
         <div class="community-history-view" id="m-history-view" hidden>
           <div class="community-history-head">
-            <button class="gh-btn" id="m-history-back">← Back</button>
+            <button class="gh-btn" id="m-history-back">${Ico("back", { size: 14 }).outerHTML} Back</button>
             <h2>${escapeHtml(t("community.versionHistory"))}</h2>
             <p>${escapeHtml(script.name || "Community script")}</p>
           </div>
@@ -2416,7 +2635,7 @@ async function renderCommunity(root) {
           <button class="gh-btn" id="m-favorite"></button>
           <button class="gh-btn" id="m-run"><span id="ico-run"></span> ${escapeHtml(t("community.runWithoutInstall"))}</button>
           <button class="gh-btn" id="m-save"></button>
-          <button class="accent-btn${spec.cls}" id="m-install"${spec.disabled ? " disabled" : ""}>${escapeHtml(spec.label)}</button>
+          <button class="accent-btn${spec.cls}" id="m-install"${spec.disabled ? " disabled" : ""}>${communityButtonContent(spec)}</button>
         </div>
       </div>`;
     document.body.appendChild(bd);
@@ -2437,7 +2656,8 @@ async function renderCommunity(root) {
 
     bd.querySelectorAll(".detail-link").forEach((link) => {
       const ico = link.querySelector(".detail-link-ico");
-      if (ico) ico.appendChild(Ico(ico.dataset.ico || "external", { size: 12 }));
+      if (ico)
+        ico.appendChild(Ico(ico.dataset.ico || "external", { size: 12 }));
       link.onclick = (e) => {
         e.stopPropagation();
         window.api.openUrl(link.dataset.href);
@@ -2483,7 +2703,9 @@ async function renderCommunity(root) {
         return;
       }
       const local = localByStem.get(scriptStem(script.name));
-      historyList.innerHTML = commits.map((commit) => `
+      historyList.innerHTML = commits
+        .map(
+          (commit) => `
         <div class="community-history-row">
           <div><strong>${commit.date && !Number.isNaN(Date.parse(commit.date)) ? escapeHtml(new Date(commit.date).toLocaleDateString()) : "Unknown date"}</strong>
             ${commit.version ? `<span class="tag">v${escapeHtml(commit.version)}</span>` : ""}
@@ -2494,30 +2716,60 @@ async function renderCommunity(root) {
             <button class="gh-btn" data-sha="${commit.sha}" data-action="copy">${escapeHtml(t("community.saveCopy"))}</button>
             <button class="accent-btn" data-sha="${commit.sha}" data-action="${local ? "downgrade" : "install"}">${local ? "Downgrade" : "Install"}</button>
           </div>
-        </div>`).join("");
+        </div>`,
+        )
+        .join("");
       historyList.querySelectorAll("[data-sha]").forEach((button) => {
         button.onclick = async () => {
           const action = button.dataset.action;
-          if (action === "downgrade" && !confirm("Replace the local script with this revision? A backup will be saved in My Scripts. If the script is installed in Affinity, remove that copy there before installing the older revision.")) return;
+          if (
+            action === "downgrade" &&
+            !confirm(
+              "Replace the local script with this revision? A backup will be saved in My Scripts. If the script is installed in Affinity, remove that copy there before installing the older revision.",
+            )
+          )
+            return;
           button.disabled = true;
           button.textContent = action === "install" ? "Installing…" : "Saving…";
-          const saved = await window.api.saveScriptRevision(script, button.dataset.sha, action, localByStem.get(scriptStem(script.name))?.file);
+          const saved = await window.api.saveScriptRevision(
+            script,
+            button.dataset.sha,
+            action,
+            localByStem.get(scriptStem(script.name))?.file,
+          );
           if (!saved?.success) {
             button.disabled = false;
-            button.textContent = action === "copy" ? "Save copy" : action === "install" ? "Install" : "Downgrade";
+            button.textContent =
+              action === "copy"
+                ? "Save copy"
+                : action === "install"
+                  ? "Install"
+                  : "Downgrade";
             alert(saved?.error || "Could not save revision.");
             return;
           }
-          button.textContent = action === "copy" ? "Copy saved" : action === "install" ? (saved.installed ? "Installed" : "Saved locally") : "Downgraded";
+          button.textContent =
+            action === "copy"
+              ? "Copy saved"
+              : action === "install"
+                ? saved.installed
+                  ? "Installed"
+                  : "Saved locally"
+                : "Downgraded";
           button.title = saved.filename;
           if (action !== "copy") {
-            localByStem.set(scriptStem(script.name), { file: saved.filename, version: saved.version });
-            paint();
-            historyList.querySelectorAll('[data-action="install"]').forEach((installButton) => {
-              if (installButton === button) return;
-              installButton.dataset.action = "downgrade";
-              installButton.textContent = t("community.downgrade");
+            localByStem.set(scriptStem(script.name), {
+              file: saved.filename,
+              version: saved.version,
             });
+            paint();
+            historyList
+              .querySelectorAll('[data-action="install"]')
+              .forEach((installButton) => {
+                if (installButton === button) return;
+                installButton.dataset.action = "downgrade";
+                installButton.textContent = t("community.downgrade");
+              });
           }
           if (saved.warning) alert(saved.warning);
         };
@@ -2529,7 +2781,9 @@ async function renderCommunity(root) {
       const active = state.favorites.has(communityFavoriteKey(script));
       favoriteBtn.classList.toggle("active", active);
       favoriteBtn.replaceChildren(Ico("star", { size: 14, sw: 1.35 }));
-      favoriteBtn.append(document.createTextNode(active ? " Favorited" : " Favorite"));
+      favoriteBtn.append(
+        document.createTextNode(active ? " Favorited" : " Favorite"),
+      );
       favoriteBtn.title = active ? "Remove from favorites" : "Add to favorites";
     };
     paintFavoriteBtn();
@@ -2540,7 +2794,8 @@ async function renderCommunity(root) {
 
     const saveBtn = bd.querySelector("#m-save");
     saveBtn.disabled = !!script._unavailableReason;
-    if (script._unavailableReason) saveBtn.title = t("community.scriptUnavailableHelp");
+    if (script._unavailableReason)
+      saveBtn.title = t("community.scriptUnavailableHelp");
     saveBtn.appendChild(Ico("download", { size: 14, sw: 1.4 }));
     saveBtn.append(document.createTextNode(" Download"));
     saveBtn.onclick = async () => {
@@ -2558,12 +2813,13 @@ async function renderCommunity(root) {
 
     const runBtn = bd.querySelector("#m-run");
     runBtn.disabled = !!script._unavailableReason;
-    runBtn.querySelector("#ico-run").appendChild(Ico("terminal", { size: 13 }));
+    runBtn.querySelector("#ico-run").appendChild(Ico("play", { size: 13 }));
     runBtn.onclick = () =>
       openRunModal({ downloadUrl: script.download_url, name: script.name });
 
     const installBtn = bd.querySelector("#m-install");
-    if (script._unavailableReason) installBtn.title = t("community.scriptUnavailableHelp");
+    if (script._unavailableReason)
+      installBtn.title = t("community.scriptUnavailableHelp");
     installBtn.onclick = () => handleCommunityInstallClick(script, installBtn);
   }
 
@@ -2580,11 +2836,16 @@ async function renderCommunity(root) {
   function showCount(card, script) {
     const item = stats.get(script);
     if (!item || !card) return;
-    const count = card.querySelector(".community-downloads") || document.createElement("span");
+    const count =
+      card.querySelector(".community-downloads") ||
+      document.createElement("span");
     count.className = "community-downloads";
     count.title = summary(item);
     count.setAttribute("aria-label", count.title);
-    count.replaceChildren(Ico("download", {size: 13}), number.format(item.downloads));
+    count.replaceChildren(
+      Ico("download", { size: 13 }),
+      number.format(item.downloads),
+    );
     card.querySelector(".author").prepend(count);
   }
   const cards = new WeakMap();
@@ -2595,9 +2856,21 @@ async function renderCommunity(root) {
     const q = state.communityQuery.toLowerCase();
     let filtered = scripts.filter((s) => {
       const libraryState = communityInstallState(s);
-      if (state.communityLibraryFilter === "missing" && libraryState !== "install") return false;
-      if (state.communityLibraryFilter === "present" && libraryState === "install") return false;
-      if (state.communityLibraryFilter === "update" && libraryState !== "update") return false;
+      if (
+        state.communityLibraryFilter === "missing" &&
+        libraryState !== "install"
+      )
+        return false;
+      if (
+        state.communityLibraryFilter === "present" &&
+        libraryState === "install"
+      )
+        return false;
+      if (
+        state.communityLibraryFilter === "update" &&
+        libraryState !== "update"
+      )
+        return false;
       const favoriteKey = communityFavoriteKey(s);
       if (state.communityFilter === "__favorites") {
         if (!state.favorites.has(favoriteKey)) return false;
@@ -2613,12 +2886,14 @@ async function renderCommunity(root) {
       );
     });
     if (byDownloads()) {
-      const value = s => stats.get(s)?.[state.communitySort] ?? -1;
-      filtered.sort((a,b) => value(b) - value(a) || (a.name || "").localeCompare(b.name || ""));
+      const value = (s) => stats.get(s)?.[state.communitySort] ?? -1;
+      filtered.sort(
+        (a, b) =>
+          value(b) - value(a) || (a.name || "").localeCompare(b.name || ""),
+      );
     } else if (state.communitySort === "recent") {
       filtered.sort((a, b) => {
-        const orderDiff =
-          (b._communityOrder ?? -1) - (a._communityOrder ?? -1);
+        const orderDiff = (b._communityOrder ?? -1) - (a._communityOrder ?? -1);
         if (orderDiff !== 0) return orderDiff;
         return (a.name || "").localeCompare(b.name || "");
       });
@@ -2639,7 +2914,8 @@ async function renderCommunity(root) {
       const empty = document.createElement("div");
       empty.style.cssText =
         "grid-column: 1/-1; text-align:center; padding:48px; color:var(--text-faint); font-size:13px;";
-      if (q) empty.textContent = `No scripts match "${q}" with the current filters.`;
+      if (q)
+        empty.textContent = `No scripts match "${q}" with the current filters.`;
       else if (state.communityLibraryFilter === "missing")
         empty.textContent = t("community.emptyAllSaved");
       else if (state.communityLibraryFilter === "present")
@@ -2661,8 +2937,11 @@ async function renderCommunity(root) {
       const end = Math.min(filtered.length, index + (index ? 32 : 16));
       while (index < end) {
         const script = filtered[index++];
-        const key = [communityInstallState(script), script._unavailableReason,
-          state.favorites.has(communityFavoriteKey(script))].join(":");
+        const key = [
+          communityInstallState(script),
+          script._unavailableReason,
+          state.favorites.has(communityFavoriteKey(script)),
+        ].join(":");
         let entry = cards.get(script);
         if (entry?.key !== key) {
           entry = { key, card: buildCommunityCard(script) };
@@ -2671,27 +2950,28 @@ async function renderCommunity(root) {
         fragment.append(entry.card);
       }
       grid.append(fragment);
-      if (index < filtered.length) nextBatch = requestAnimationFrame(appendBatch);
+      if (index < filtered.length)
+        nextBatch = requestAnimationFrame(appendBatch);
     }
     appendBatch();
   }
 
   function buildCommunityCard(s) {
-      const spec = communityBtnSpec(s);
-      const favoriteKey = communityFavoriteKey(s);
-      const isFavorite = state.favorites.has(favoriteKey);
-      const card = document.createElement("div");
-      card.className = "c-card";
-      const imageUrl = communityPreviewUrl(s);
-      const cardHtml = [];
-      if (imageUrl) {
-        cardHtml.push(`
+    const spec = communityBtnSpec(s);
+    const favoriteKey = communityFavoriteKey(s);
+    const isFavorite = state.favorites.has(favoriteKey);
+    const card = document.createElement("div");
+    card.className = "c-card";
+    const imageUrl = communityPreviewUrl(s);
+    const cardHtml = [];
+    if (imageUrl) {
+      cardHtml.push(`
           <div class="c-card-preview">
             <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(s.name || "Community script preview")}" loading="lazy">
           </div>
         `);
-      }
-      cardHtml.push(`
+    }
+    cardHtml.push(`
         <div class="top-row">
           <h3>${escapeHtml(s.name || "(untitled)")}</h3>
           <div class="card-actions">
@@ -2707,59 +2987,61 @@ async function renderCommunity(root) {
           <span class="tag">${escapeHtml((s.category || "other").toLowerCase())}</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button class="icon-btn c-save" title="Save to My Scripts (don't install)"></button>
-            <button class="install-btn${spec.cls}"${spec.disabled ? " disabled" : ""}>${escapeHtml(spec.label)}</button>
+            <button class="install-btn${spec.cls}"${spec.disabled ? " disabled" : ""}>${communityButtonContent(spec)}</button>
           </div>
         </div>
       `);
-      card.innerHTML = cardHtml.join("");
-      showCount(card, s);
+    card.innerHTML = cardHtml.join("");
+    showCount(card, s);
 
-      const previewImg = card.querySelector(".c-card-preview img");
-      if (previewImg) {
-        previewImg.onerror = () => {
-          const ph = document.createElement("div");
-          ph.className = "c-card-preview-ph";
-          ph.textContent = t("community.previewUnavailable");
-          previewImg.replaceWith(ph);
-        };
-      }
+    const previewImg = card.querySelector(".c-card-preview img");
+    if (previewImg) {
+      previewImg.onerror = () => {
+        const ph = document.createElement("div");
+        ph.className = "c-card-preview-ph";
+        ph.textContent = t("community.previewUnavailable");
+        previewImg.replaceWith(ph);
+      };
+    }
 
-      const favoriteBtn = card.querySelector(".c-favorite");
-      favoriteBtn.appendChild(Ico("star", { size: 14, sw: 1.35 }));
-      favoriteBtn.onclick = async (e) => {
-        e.stopPropagation();
-        await toggleCommunityFavorite(s, favoriteBtn);
-      };
+    const favoriteBtn = card.querySelector(".c-favorite");
+    favoriteBtn.appendChild(Ico("star", { size: 14, sw: 1.35 }));
+    favoriteBtn.onclick = async (e) => {
+      e.stopPropagation();
+      await toggleCommunityFavorite(s, favoriteBtn);
+    };
 
-      const saveBtn = card.querySelector(".c-save");
-      saveBtn.disabled = !!s._unavailableReason;
-      if (s._unavailableReason) saveBtn.title = t("community.scriptUnavailableHelp");
-      saveBtn.appendChild(Ico("download", { size: 13, sw: 1.4 }));
-      saveBtn.onclick = async (e) => {
-        e.stopPropagation();
-        const saved = await saveCommunityScriptToLibrary(s, saveBtn);
-        if (!saved) return;
-        saveBtn.replaceChildren(Ico("check", { size: 13, sw: 1.6 }));
-        saveBtn.title = "Saved to My Scripts";
-        setTimeout(() => {
-          saveBtn.replaceChildren(Ico("download", { size: 13, sw: 1.4 }));
-          saveBtn.title = "Save to My Scripts (don't install)";
-          saveBtn.disabled = false;
-        }, 1600);
-      };
+    const saveBtn = card.querySelector(".c-save");
+    saveBtn.disabled = !!s._unavailableReason;
+    if (s._unavailableReason)
+      saveBtn.title = t("community.scriptUnavailableHelp");
+    saveBtn.appendChild(Ico("download", { size: 13, sw: 1.4 }));
+    saveBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const saved = await saveCommunityScriptToLibrary(s, saveBtn);
+      if (!saved) return;
+      saveBtn.replaceChildren(Ico("check", { size: 13, sw: 1.6 }));
+      saveBtn.title = "Saved to My Scripts";
+      setTimeout(() => {
+        saveBtn.replaceChildren(Ico("download", { size: 13, sw: 1.4 }));
+        saveBtn.title = "Save to My Scripts (don't install)";
+        saveBtn.disabled = false;
+      }, 1600);
+    };
 
-      const btn = card.querySelector(".install-btn");
-      if (s._unavailableReason) btn.title = t("community.scriptUnavailableHelp");
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        handleCommunityInstallClick(s, btn);
-      };
-      card.tabIndex = 0;
-      card.onkeydown = event => {
-        if (event.target === card && event.key === "Enter") openCommunityDetailModal(s);
-      };
-      card.onclick = () => openCommunityDetailModal(s);
-      return card;
+    const btn = card.querySelector(".install-btn");
+    if (s._unavailableReason) btn.title = t("community.scriptUnavailableHelp");
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      handleCommunityInstallClick(s, btn);
+    };
+    card.tabIndex = 0;
+    card.onkeydown = (event) => {
+      if (event.target === card && event.key === "Enter")
+        openCommunityDetailModal(s);
+    };
+    card.onclick = () => openCommunityDetailModal(s);
+    return card;
   }
 
   renderCategories();
@@ -2768,11 +3050,16 @@ async function renderCommunity(root) {
   async function refreshCounts() {
     const entries = await window.api.communityStatistics?.();
     if (!screen.isConnected || !entries?.length) return;
-    const index = new Map(entries.map(item => [item.id, item]));
+    const index = new Map(entries.map((item) => [item.id, item]));
     for (const script of scripts) {
       const item = index.get(script.id);
-      if (!item || item.source !== script._source || item.url !== script.download_url ||
-          item.version !== script.version) continue;
+      if (
+        !item ||
+        item.source !== script._source ||
+        item.url !== script.download_url ||
+        item.version !== script.version
+      )
+        continue;
       const prior = stats.get(script);
       if (prior && summary(prior) === summary(item)) continue;
       stats.set(script, item);
@@ -2780,30 +3067,39 @@ async function renderCommunity(root) {
     }
     if (byDownloads()) paint();
   }
-  const updateCounts = () => refreshCounts().catch(error => console.warn("Statistics unavailable", error));
+  const updateCounts = () =>
+    refreshCounts().catch((error) =>
+      console.warn("Statistics unavailable", error),
+    );
   const statsReady = updateCounts();
   // Check for new snapshots while Community stays open, respecting the index cache.
   communityStatsTimer = setInterval(updateCounts, 15 * 60 * 1000);
 
   // Registry validation is synchronous. Network availability probes run after first paint.
   if (res?.success && scripts.length) {
-    verifyCatalog(res).then(verified => {
-      if (!screen.isConnected || !verified?.success) return;
-      const identity = entry => JSON.stringify([entry._source,entry.id,entry.download_url]);
-      const byUrl = new Map(verified.data.map(entry => [identity(entry), entry]));
-      let changed = false;
-      for (const script of scripts) {
-        const match = byUrl.get(identity(script));
-        if (match?._unavailableReason === "missing" && !script._unavailableReason) {
-          script._unavailableReason = "missing";
-          changed = true;
+    verifyCatalog(res)
+      .then((verified) => {
+        if (!screen.isConnected || !verified?.success) return;
+        const identity = (entry) =>
+          JSON.stringify([entry._source, entry.id, entry.download_url]);
+        const byUrl = new Map(
+          verified.data.map((entry) => [identity(entry), entry]),
+        );
+        let changed = false;
+        for (const script of scripts) {
+          const match = byUrl.get(identity(script));
+          if (
+            match?._unavailableReason === "missing" &&
+            !script._unavailableReason
+          ) {
+            script._unavailableReason = "missing";
+            changed = true;
+          }
         }
-      }
-      if (changed) paint();
-    }).catch(error => console.warn("Availability check failed", error));
+        if (changed) paint();
+      })
+      .catch((error) => console.warn("Availability check failed", error));
   }
-
-
 }
 
 // ---------- Affinity status ----------
@@ -2837,7 +3133,9 @@ function renderAffinityStatus(root) {
     button.disabled = true;
     content.innerHTML = `<div class="affinity-status-loading loading-indicator">${escapeHtml(t("affinityStatus.checking"))}</div>${skeletonRows(3)}`;
     pushEvent("info", t("affinityStatus.checking"));
-    const result = await window.api.getAffinityHealth().catch(error => ({success:false,error:error.message}));
+    const result = await window.api
+      .getAffinityHealth()
+      .catch((error) => ({ success: false, error: error.message }));
     if (!screen.isConnected) return;
     button.disabled = false;
     Workspace.bridge(!!result?.success);
@@ -2853,9 +3151,17 @@ function renderAffinityStatus(root) {
         </div>`;
       return;
     }
-    const { permissions, roots, desktopPath, desktopAllowed, latencyMs, serverVersion } = result.data;
+    const {
+      permissions,
+      roots,
+      desktopPath,
+      desktopAllowed,
+      latencyMs,
+      serverVersion,
+    } = result.data;
     pushEvent("ok", t("affinityStatus.connectedIn", { ms: latencyMs }));
-    const permissionRow = (label, enabled) => `<div class="affinity-status-row"><span>${escapeHtml(t(label))}</span><span class="affinity-status-badge ${enabled ? "good" : "bad"}">${escapeHtml(t(enabled ? "affinityStatus.allowed" : "affinityStatus.denied"))}</span></div>`;
+    const permissionRow = (label, enabled) =>
+      `<div class="affinity-status-row"><span>${escapeHtml(t(label))}</span><span class="affinity-status-badge ${enabled ? "good" : "bad"}">${escapeHtml(t(enabled ? "affinityStatus.allowed" : "affinityStatus.denied"))}</span></div>`;
     content.innerHTML = `
       <div class="affinity-status-card">
         <h2>${escapeHtml(t("affinityStatus.connection"))}</h2>
@@ -2919,9 +3225,13 @@ const RESOURCE_LINKS = [
     image: "assets/resource-affinity-mcp-guide.jpg",
   },
   {
-    group: "community", title: "app.title", description: "ui.project",
+    group: "community",
+    title: "app.title",
+    description: "ui.project",
     url: "https://github.com/JiriKrblich/Affinity-script-manager",
-    domain: "github.com", theme:"manager", image:"assets/icon.png",
+    domain: "github.com",
+    theme: "manager",
+    image: "assets/icon.png",
   },
 ];
 
@@ -2947,7 +3257,10 @@ function renderResources(root) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "resource-card";
-    card.setAttribute("aria-label", `${t("resources.openLink")}: ${t(resource.title)}`);
+    card.setAttribute(
+      "aria-label",
+      `${t("resources.openLink")}: ${t(resource.title)}`,
+    );
     card.innerHTML = `
       <span class="resource-preview resource-preview-${resource.theme}${resource.image ? " resource-preview-image" : ""}">
         ${resource.image ? `<img class="resource-preview-photo" src="${escapeHtml(resource.image)}" alt="" loading="lazy">` : `<span class="resource-preview-icon"></span><span class="resource-preview-mark">${escapeHtml(resource.mark)}</span>`}
@@ -2961,8 +3274,13 @@ function renderResources(root) {
         </span>
       </span>
     `;
-    if (!resource.image) card.querySelector(".resource-preview-icon").appendChild(Ico(resource.icon, { size: 32, sw: 1.4 }));
-    card.querySelector(".resource-card-external").appendChild(Ico("external", { size: 12 }));
+    if (!resource.image)
+      card
+        .querySelector(".resource-preview-icon")
+        .appendChild(Ico(resource.icon, { size: 32, sw: 1.4 }));
+    card
+      .querySelector(".resource-card-external")
+      .appendChild(Ico("external", { size: 12 }));
     card.onclick = () => window.api.openUrl(resource.url);
     grids[resource.group].appendChild(card);
   }
@@ -3019,14 +3337,16 @@ async function renderDocs(root) {
     progressBar.value = 0;
     const stopProgress = window.api.onDocsProgress(({ done, total }) => {
       if (!screen.isConnected) return;
-      progressBar.value = total ? Math.round(done / total * 100) : 0;
+      progressBar.value = total ? Math.round((done / total) * 100) : 0;
       exportStatus.textContent = t("docs.exportProgress", { done, total });
     });
     try {
       const result = await window.api.exportDocs();
       exportStatus.textContent = !result?.success
         ? result?.error || t("common.unknownError")
-        : result.canceled ? "" : t("docs.exported", { version: result.data.version });
+        : result.canceled
+          ? ""
+          : t("docs.exported", { version: result.data.version });
     } catch (error) {
       exportStatus.textContent = error.message || t("common.unknownError");
     } finally {
@@ -3043,15 +3363,22 @@ async function renderDocs(root) {
   const refreshMonitor = screen.querySelector("#api-monitor-refresh");
   async function showApiMonitor(sync) {
     refreshMonitor.disabled = true;
-    monitorStatus.textContent = t(sync ? "docs.checkingSdk" : "docs.loadingSnapshots");
+    monitorStatus.textContent = t(
+      sync ? "docs.checkingSdk" : "docs.loadingSnapshots",
+    );
     monitorStatus.classList.add("loading-indicator");
     let result;
     try {
-      result = sync ? await window.api.syncApiMonitor() : await window.api.getApiMonitor();
+      result = sync
+        ? await window.api.syncApiMonitor()
+        : await window.api.getApiMonitor();
     } catch (error) {
       result = { success: false, error: error.message };
     }
-    const syncError = sync && !result?.success ? result?.error || "Affinity is unavailable." : null;
+    const syncError =
+      sync && !result?.success
+        ? result?.error || "Affinity is unavailable."
+        : null;
     if (syncError) {
       const cached = await window.api.getApiMonitor().catch(() => null);
       if (cached?.success && cached.data.currentVersion) result = cached;
@@ -3062,7 +3389,8 @@ async function renderDocs(root) {
     monitorChanges.replaceChildren();
     monitorScan.replaceChildren();
     if (!result?.success) {
-      monitorStatus.textContent = result?.error || "Could not check Affinity SDK.";
+      monitorStatus.textContent =
+        result?.error || "Could not check Affinity SDK.";
       return;
     }
     const { currentVersion, previousVersion, changes } = result.data;
@@ -3075,7 +3403,9 @@ async function renderDocs(root) {
       return;
     }
     if (!previousVersion) {
-      monitorStatus.textContent = t("docs.firstSnapshot", { version: currentVersion });
+      monitorStatus.textContent = t("docs.firstSnapshot", {
+        version: currentVersion,
+      });
       return;
     }
     monitorStatus.textContent = `${t("docs.changeCount", { previous: previousVersion, current: currentVersion, count: changes.length })}${syncError ? ` ${syncError}` : ""}`;
@@ -3106,8 +3436,11 @@ async function renderDocs(root) {
       scanResult.textContent = t("docs.scanningScripts");
       scanResult.classList.add("loading-indicator");
       let result;
-      try { result = await window.api.scanApiCompatibility(); }
-      catch (error) { result = { success: false, error: error.message }; }
+      try {
+        result = await window.api.scanApiCompatibility();
+      } catch (error) {
+        result = { success: false, error: error.message };
+      }
       if (!screen.isConnected) return;
       scanResult.classList.remove("loading-indicator");
       scanButton.disabled = false;
@@ -3138,7 +3471,8 @@ async function renderDocs(root) {
   refreshMonitor.onclick = async () => {
     const previousVersion = docsCacheVersion;
     await showApiMonitor(true);
-    if (screen.isConnected && docsCacheVersion !== previousVersion) renderScreen();
+    if (screen.isConnected && docsCacheVersion !== previousVersion)
+      renderScreen();
   };
   await showApiMonitor(true);
 
@@ -3241,10 +3575,14 @@ async function renderDocs(root) {
     }
     docsCache = res.data || [];
     if (res.cached) {
-      exportStatus.textContent = t("docs.cachedVersion", { version: res.version });
+      exportStatus.textContent = t("docs.cachedVersion", {
+        version: res.version,
+      });
     }
   }
-  screen.querySelector("#docs-sub").textContent = t("docs.topicCount", { count: docsCache.length });
+  screen.querySelector("#docs-sub").textContent = t("docs.topicCount", {
+    count: docsCache.length,
+  });
 
   const grid = document.createElement("div");
   grid.className = "docs-grid";
@@ -3291,21 +3629,25 @@ async function openDocReader(doc) {
     try {
       result = await window.api.readDocTopic(doc.title);
     } catch (error) {
-      if (reader.isConnected) content.textContent = error.message || "Could not load documentation topic.";
+      if (reader.isConnected)
+        content.textContent =
+          error.message || "Could not load documentation topic.";
       return;
     }
     if (!reader.isConnected) return;
     if (!result?.success) {
-      content.textContent = result?.error || "Could not load documentation topic.";
+      content.textContent =
+        result?.error || "Could not load documentation topic.";
       return;
     }
     doc.content = result.data;
   }
   await parser;
   if (!reader.isConnected) return;
-  content.innerHTML = window.marked && doc.content
-    ? window.marked.parse(doc.content)
-    : escapeHtml(doc.content || "");
+  content.innerHTML =
+    window.marked && doc.content
+      ? window.marked.parse(doc.content)
+      : escapeHtml(doc.content || "");
 }
 
 // ---------- Upload / Download modals ----------
@@ -3344,7 +3686,7 @@ function openUploadModal() {
   let native = false;
   const pick = bd.querySelector("#m-pick");
   pick.onclick = async () => {
-    bd.querySelectorAll("button").forEach(button => button.disabled = true);
+    bd.querySelectorAll("button").forEach((button) => (button.disabled = true));
     try {
       const result = await window.api.selectFile();
       if (!bd.isConnected) return;
@@ -3353,19 +3695,26 @@ function openUploadModal() {
       const { scripts, category } = result.data;
       if (scripts && (category || scripts.length > 1)) {
         close();
-        openDropChoiceModal(scripts.map(item => ({ ...item, native: true })), category);
+        openDropChoiceModal(
+          scripts.map((item) => ({ ...item, native: true })),
+          category,
+        );
         return;
       }
       native = !!scripts;
       const item = scripts ? scripts[0] : result.data;
       bd.querySelector("#m-title").value = item.name;
       bd.querySelector("#m-desc").value = item.description;
-      bd.querySelector(".modal-body p").textContent = t(native ? "upload.convert" : "drop.choice");
+      bd.querySelector(".modal-body p").textContent = t(
+        native ? "upload.convert" : "drop.choice",
+      );
       code = item.code;
     } catch (error) {
       alert(error.message);
     } finally {
-      bd.querySelectorAll("button").forEach(button => button.disabled = false);
+      bd.querySelectorAll("button").forEach(
+        (button) => (button.disabled = false),
+      );
     }
   };
   const save = async (install) => {
@@ -3378,19 +3727,24 @@ function openUploadModal() {
     const btn = bd.querySelector(install ? "#m-save" : "#m-save-only");
     const label = btn.textContent;
     bd.setAttribute("aria-busy", "true");
-    bd.querySelectorAll("button").forEach(button => button.disabled = true);
+    bd.querySelectorAll("button").forEach((button) => (button.disabled = true));
     btn.innerHTML = `<span class="loading">${escapeHtml(t("action.saving"))}</span>`;
-    const r = await window.api.saveScript(title, desc, code, install, native).catch(error => ({error:error.message}));
+    const r = await window.api
+      .saveScript(title, desc, code, install, native)
+      .catch((error) => ({ error: error.message }));
     if (!r || !r.success) {
       alert(r?.exists ? t("upload.exists") : r?.error || t("common.error"));
       bd.removeAttribute("aria-busy");
       btn.textContent = label;
-      bd.querySelectorAll("button").forEach(button => button.disabled = false);
+      bd.querySelectorAll("button").forEach(
+        (button) => (button.disabled = false),
+      );
       return;
     }
     close();
     if (install && !r.pushed) alert(t("upload.offline"));
-    if (["local","favorites","updates"].includes(state.nav)) return renderScreen();
+    if (["local", "favorites", "updates"].includes(state.nav))
+      return renderScreen();
   };
   bd.querySelector("#m-save").onclick = () => save(true);
   bd.querySelector("#m-save-only").onclick = () => save(false);
@@ -3467,7 +3821,9 @@ function openRenameLocalModal(script) {
   const close = () => bd.remove();
   const updatePreview = () => {
     const next = scriptFilenameFromInput(input.value);
-    preview.textContent = next ? t("rename.preview", { name: next }) : t("rename.invalid");
+    preview.textContent = next
+      ? t("rename.preview", { name: next })
+      : t("rename.invalid");
     okBtn.disabled = !next || next === script.file;
   };
 
@@ -3505,7 +3861,9 @@ function openRenameLocalModal(script) {
 
 // ---------- Nav count helper ----------
 function updateNavCount(id, count) {
-  const entry = NAV_SECTIONS.flatMap(section => section.items).find(item => item.id === id);
+  const entry = NAV_SECTIONS.flatMap((section) => section.items).find(
+    (item) => item.id === id,
+  );
   if (entry) entry.count = count;
   const item = document.querySelector(`.nav-item[data-nav="${id}"]`);
   if (!item) return;
@@ -3564,7 +3922,9 @@ async function renderEditor(root) {
   screen.append(controls);
 
   const runBtn = screen.querySelector("#ed-run");
-  runBtn.querySelector("#ed-run-ico").appendChild(Ico("terminal", { size: 12 }));
+  runBtn
+    .querySelector("#ed-run-ico")
+    .appendChild(Ico("play", { size: 12 }));
   runBtn.onclick = () => {
     if (!activeEditor) return;
     openRunModal({
@@ -3597,10 +3957,17 @@ async function renderEditor(root) {
   const editorSettings = editorSettingsResult?.success
     ? editorSettingsResult.data
     : { indentStyle: "spaces", tabSize: 2 };
-  ace.config.set("basePath", new URL("node_modules/ace-builds/src-min-noconflict/", document.baseURI).href);
+  ace.config.set(
+    "basePath",
+    new URL("node_modules/ace-builds/src-min-noconflict/", document.baseURI)
+      .href,
+  );
   activeEditor = ace.edit(host, {
     mode: "ace/mode/javascript",
-    theme: "ace/theme/tomorrow_night",
+    theme:
+      document.documentElement.dataset.appearance === "light"
+        ? "ace/theme/tomorrow"
+        : "ace/theme/tomorrow_night",
     tabSize: editorSettings.tabSize,
     useSoftTabs: editorSettings.indentStyle === "spaces",
     fontSize: Workspace.editorSize(),
@@ -3630,7 +3997,11 @@ async function renderEditor(root) {
 
   const attachReload = (reloadBtn) => {
     reloadBtn.onclick = async () => {
-      if (state.editorDirty && !confirm("Discard unsaved changes and reload this script from disk?")) return;
+      if (
+        state.editorDirty &&
+        !confirm("Discard unsaved changes and reload this script from disk?")
+      )
+        return;
       const bufferBeforeRead = activeEditor.getValue();
       reloadBtn.disabled = true;
       reloadBtn.textContent = "Reloading…";
@@ -3641,8 +4012,13 @@ async function renderEditor(root) {
           alert("Reload failed: " + (result?.error || "Could not read file"));
           return;
         }
-        if (activeEditor.getValue() !== bufferBeforeRead &&
-            !confirm("The editor changed while reloading. Discard those changes and use the file from disk?")) return;
+        if (
+          activeEditor.getValue() !== bufferBeforeRead &&
+          !confirm(
+            "The editor changed while reloading. Discard those changes and use the file from disk?",
+          )
+        )
+          return;
         activeEditor.setValue(result.data.code || "", -1);
         markDirty(false);
       } catch (error) {
@@ -3685,8 +4061,9 @@ async function renderEditor(root) {
     saveBtn.innerHTML = '<span class="loading">Saving</span>';
     saveBtn.disabled = true;
     saving = true;
-    const r = await window.api.saveLocalScript(targetFilename, code, state.editorIsNew)
-      .catch(error => ({success:false,error:error.message}));
+    const r = await window.api
+      .saveLocalScript(targetFilename, code, state.editorIsNew)
+      .catch((error) => ({ success: false, error: error.message }));
     saving = false;
     if (!screen.isConnected) return;
     if (!r || !r.success) {
@@ -3729,11 +4106,15 @@ async function renderEditor(root) {
 // ---------- Code Editor (Development) screen ----------
 async function loadEditorLibrary() {
   const base = "node_modules/ace-builds/src-min-noconflict/";
-  if (!await loadLibrary(base + "ace.js")) return;
+  if (!(await loadLibrary(base + "ace.js"))) return;
   // Resolve both modules before creating an editor that may be closed immediately.
-  await Promise.all(["mode-javascript.js", "theme-tomorrow_night.js"].map(file =>
-    loadLibrary(base + file)
-  ));
+  const theme =
+    document.documentElement.dataset.appearance === "light"
+      ? "theme-tomorrow.js"
+      : "theme-tomorrow_night.js";
+  await Promise.all(
+    ["mode-javascript.js", theme].map((file) => loadLibrary(base + file)),
+  );
 }
 
 async function renderDevelop(root) {
@@ -3751,7 +4132,10 @@ async function renderDevelop(root) {
   create.prepend(Ico("plus", { size: 13 }));
   create.onclick = openNewScriptInEditor;
   const pane = panel.querySelector(".editor-pane");
-  const input = Workspace.search(t("local.searchPlaceholder"), state.editorQuery);
+  const input = Workspace.search(
+    t("local.searchPlaceholder"),
+    state.editorQuery,
+  );
   const [local] = await Promise.all([
     window.api.listLocalScripts(),
     loadEditorLibrary(),
@@ -3764,7 +4148,8 @@ async function renderDevelop(root) {
     return;
   }
   if (state.nav === "develop") {
-    const initial = local.data.find(it => it.file === state.editorFile) || local.data[0];
+    const initial =
+      local.data.find((it) => it.file === state.editorFile) || local.data[0];
     if (!initial) {
       pane.textContent = t("editor.description");
       return;

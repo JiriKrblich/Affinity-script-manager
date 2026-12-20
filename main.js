@@ -10,12 +10,19 @@ const { MODULES, compareSnapshots, affectedCalls } = require("./api-monitor");
 const { APP_LANGUAGES, initialAppLanguage } = require("./language");
 const { parseAffinity, MAX_ARCHIVE } = require("./affinity-import");
 const { markScriptAvailability } = require("./community-availability");
-const { topicNames, markdownForSnapshot, searchSnapshot } = require("./sdk-docs");
+const {
+  topicNames,
+  markdownForSnapshot,
+  searchSnapshot,
+} = require("./sdk-docs");
 
 const SERVER_URLS = ["http://[::1]:6767/sse", "http://127.0.0.1:6767/sse"];
 const DEFAULT_REPO =
   "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
-const { createDistribution, writeCommunityScript } = require("./community-distribution");
+const {
+  createDistribution,
+  writeCommunityScript,
+} = require("./community-distribution");
 const distribution = createDistribution(DEFAULT_REPO, fetchFresh);
 const COMMUNITY_ISSUES_URL =
   "https://github.com/JiriKrblich/Affinity-Community-Scripts/issues/new";
@@ -34,7 +41,8 @@ ipcMain.on("app-version-sync", (e) => {
 });
 
 function createMainWindow() {
-  return new BrowserWindow({
+  const window = new BrowserWindow({
+    show: false,
     width: 1320,
     height: 860,
     title: "Script Manager for Affinity",
@@ -53,6 +61,8 @@ function createMainWindow() {
       contextIsolation: true,
     },
   });
+  window.once("ready-to-show", () => window.show());
+  return window;
 }
 
 // --- Helper Functions ---
@@ -89,13 +99,15 @@ function parseCsvTextContent(result) {
   ];
 }
 
-const apiSnapshotsDir = () => path.join(app.getPath("userData"), "docs_versions");
+const apiSnapshotsDir = () =>
+  path.join(app.getPath("userData"), "docs_versions");
 let apiSyncPromise = null;
 let activeAffinityVersion = null;
 
 async function affinityVersion() {
   const result = await callTool(client, "execute_script", {
-    script: "const { Application } = require('/application.js'); console.log(Application.shortVersion);",
+    script:
+      "const { Application } = require('/application.js'); console.log(Application.shortVersion);",
   });
   const version = getTextContent(result).trim();
   if (result.isError || !/^\d+(?:\.\d+){1,4}$/.test(version))
@@ -105,28 +117,51 @@ async function affinityVersion() {
 
 async function storedApiSnapshots() {
   let names;
-  try { names = await fs.readdir(apiSnapshotsDir()); }
-  catch (error) { if (error.code === "ENOENT") return []; throw error; }
+  try {
+    names = await fs.readdir(apiSnapshotsDir());
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
   const snapshots = [];
   for (const name of names.filter((n) => /^\d+(?:\.\d+){1,4}\.json$/.test(n))) {
     try {
-      const snapshot = JSON.parse(await fs.readFile(path.join(apiSnapshotsDir(), name), "utf8"));
-      if (typeof snapshot.version === "string" && typeof snapshot.capturedAt === "string" &&
-          snapshot.modules && MODULES.every((m) => typeof snapshot.modules[m] === "string"))
+      const snapshot = JSON.parse(
+        await fs.readFile(path.join(apiSnapshotsDir(), name), "utf8"),
+      );
+      if (
+        typeof snapshot.version === "string" &&
+        typeof snapshot.capturedAt === "string" &&
+        snapshot.modules &&
+        MODULES.every((m) => typeof snapshot.modules[m] === "string")
+      )
         snapshots.push(snapshot);
-    } catch (error) { console.warn("[API monitor] Ignoring unreadable snapshot:", name, error.message); }
+    } catch (error) {
+      console.warn(
+        "[API monitor] Ignoring unreadable snapshot:",
+        name,
+        error.message,
+      );
+    }
   }
   return snapshots.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
 }
 
-const sdkDocsCachePath = () => path.join(app.getPath("userData"), "sdk_docs_snapshot.json");
+const sdkDocsCachePath = () =>
+  path.join(app.getPath("userData"), "sdk_docs_snapshot.json");
 let sdkDocsPromise = null;
 
 async function cachedSdkDocs() {
   try {
     const data = JSON.parse(await fs.readFile(sdkDocsCachePath(), "utf8"));
-    if (typeof data.version === "string" && Array.isArray(data.topics) &&
-        data.topics.every((topic) => typeof topic.title === "string" && typeof topic.content === "string"))
+    if (
+      typeof data.version === "string" &&
+      Array.isArray(data.topics) &&
+      data.topics.every(
+        (topic) =>
+          typeof topic.title === "string" && typeof topic.content === "string",
+      )
+    )
       return data;
   } catch {}
   return null;
@@ -137,8 +172,9 @@ async function completeSdkDocsSnapshot() {
   sdkDocsPromise = (async () => {
     const cached = await cachedSdkDocs();
     let version;
-    try { version = await affinityVersion(); }
-    catch (error) {
+    try {
+      version = await affinityVersion();
+    } catch (error) {
       if (cached) return { snapshot: cached, cached: true };
       throw error;
     }
@@ -152,7 +188,11 @@ async function completeSdkDocsSnapshot() {
         let lastError;
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const result = await callTool(client, "read_sdk_documentation_topic", { filename: name });
+            const result = await callTool(
+              client,
+              "read_sdk_documentation_topic",
+              { filename: name },
+            );
             content = getTextContent(result);
             if (!content || /^error[:\s]/i.test(content.trim()))
               throw new Error(content || "Empty response");
@@ -162,12 +202,21 @@ async function completeSdkDocsSnapshot() {
           }
         }
         if (!content || /^error[:\s]/i.test(content.trim()))
-          throw new Error(`Could not read ${name} from Affinity: ${lastError?.message || "Unknown error"}`);
+          throw new Error(
+            `Could not read ${name} from Affinity: ${lastError?.message || "Unknown error"}`,
+          );
         topics.push({ title: name, content });
         if (win && !win.isDestroyed())
-          win.webContents.send("sdk-docs-progress", { done: topics.length, total: names.length });
+          win.webContents.send("sdk-docs-progress", {
+            done: topics.length,
+            total: names.length,
+          });
       }
-      const snapshot = { version, capturedAt: new Date().toISOString(), topics };
+      const snapshot = {
+        version,
+        capturedAt: new Date().toISOString(),
+        topics,
+      };
       const target = sdkDocsCachePath();
       const temporary = `${target}.tmp`;
       await fs.writeFile(temporary, JSON.stringify(snapshot), "utf8");
@@ -177,7 +226,9 @@ async function completeSdkDocsSnapshot() {
       if (cached) return { snapshot: cached, cached: true };
       throw error;
     }
-  })().finally(() => { sdkDocsPromise = null; });
+  })().finally(() => {
+    sdkDocsPromise = null;
+  });
   return sdkDocsPromise;
 }
 
@@ -193,10 +244,14 @@ async function syncApiMonitor() {
     const list = await callTool(client, "list_sdk_documentation", {});
     const available = new Set(parseCsvTextContent(list));
     if (!MODULES.every((name) => available.has(name)))
-      throw new Error("Affinity did not provide all JSLib modules needed for comparison.");
+      throw new Error(
+        "Affinity did not provide all JSLib modules needed for comparison.",
+      );
     const modules = {};
     for (const name of MODULES) {
-      const result = await callTool(client, "read_sdk_documentation_topic", { filename: name });
+      const result = await callTool(client, "read_sdk_documentation_topic", {
+        filename: name,
+      });
       const content = getTextContent(result);
       if (result.isError || !content || /^error[:\s]/i.test(content.trim()))
         throw new Error(`Could not read ${name} from Affinity.`);
@@ -204,7 +259,9 @@ async function syncApiMonitor() {
     }
     const previous = existing[0] || null;
     const snapshot = {
-      version, capturedAt: new Date().toISOString(), modules,
+      version,
+      capturedAt: new Date().toISOString(),
+      modules,
       previousVersion: previous?.version || null,
       changes: previous ? compareSnapshots(previous, { modules }) : [],
     };
@@ -214,21 +271,30 @@ async function syncApiMonitor() {
     await fs.writeFile(temporary, JSON.stringify(snapshot), "utf8");
     await fs.rename(temporary, target);
     activeAffinityVersion = version;
-    for (const old of [...existing, snapshot].sort((a, b) => b.capturedAt.localeCompare(a.capturedAt)).slice(3))
-      await fs.rm(path.join(apiSnapshotsDir(), `${old.version}.json`), { force: true });
+    for (const old of [...existing, snapshot]
+      .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))
+      .slice(3))
+      await fs.rm(path.join(apiSnapshotsDir(), `${old.version}.json`), {
+        force: true,
+      });
     return version;
-  })().finally(() => { apiSyncPromise = null; });
+  })().finally(() => {
+    apiSyncPromise = null;
+  });
   return apiSyncPromise;
 }
 
 async function apiMonitorStatus() {
   const snapshots = await storedApiSnapshots();
-  const current = snapshots.find((s) => s.version === activeAffinityVersion) || snapshots[0];
+  const current =
+    snapshots.find((s) => s.version === activeAffinityVersion) || snapshots[0];
   const previous = snapshots.find((s) => s.version !== current?.version);
   return {
     currentVersion: current?.version || null,
     previousVersion: current?.previousVersion || previous?.version || null,
-    changes: current?.changes || (current && previous ? compareSnapshots(previous, current) : []),
+    changes:
+      current?.changes ||
+      (current && previous ? compareSnapshots(previous, current) : []),
   };
 }
 
@@ -262,7 +328,10 @@ const scriptAvailabilityCache = new Map();
 async function communityScriptExists(url) {
   const cached = scriptAvailabilityCache.get(url);
   if (cached && cached.expires > Date.now()) return cached.exists;
-  let response = await fetchFresh(url, { method: "HEAD", signal: AbortSignal.timeout(6000) });
+  let response = await fetchFresh(url, {
+    method: "HEAD",
+    signal: AbortSignal.timeout(6000),
+  });
   // Some custom repositories reject HEAD even though GET works.
   if (response.status === 405 || response.status === 501) {
     response = await fetchFresh(url, {
@@ -272,7 +341,11 @@ async function communityScriptExists(url) {
     await response.body?.cancel();
   }
   const exists = response.status !== 404 && response.status !== 410;
-  if (exists) scriptAvailabilityCache.set(url, { exists, expires: Date.now() + 5 * 60_000 });
+  if (exists)
+    scriptAvailabilityCache.set(url, {
+      exists,
+      expires: Date.now() + 5 * 60_000,
+    });
   return exists;
 }
 
@@ -281,16 +354,25 @@ function githubScriptLocation(script) {
     throw new Error("This script has no registry ID.");
   const url = new URL(script.download_url);
   if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com")
-    throw new Error("Version history is available for GitHub-hosted scripts only.");
+    throw new Error(
+      "Version history is available for GitHub-hosted scripts only.",
+    );
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts.length < 4 || !url.pathname.endsWith(".js"))
     throw new Error("Invalid GitHub script URL.");
   const [owner, repo, ref, ...rest] = parts;
-  const branchParts = ref === "refs" && rest[0] === "heads" ? rest.slice(1) : rest;
-  const fileParts = ref === "refs" && rest[0] === "heads" ? branchParts.slice(1) : rest;
+  const branchParts =
+    ref === "refs" && rest[0] === "heads" ? rest.slice(1) : rest;
+  const fileParts =
+    ref === "refs" && rest[0] === "heads" ? branchParts.slice(1) : rest;
   const branch = ref === "refs" && rest[0] === "heads" ? branchParts[0] : ref;
-  if (!owner || !repo || !branch || !fileParts.length ||
-      [owner, repo, branch, ...fileParts].some((p) => p === "." || p === ".."))
+  if (
+    !owner ||
+    !repo ||
+    !branch ||
+    !fileParts.length ||
+    [owner, repo, branch, ...fileParts].some((p) => p === "." || p === "..")
+  )
     throw new Error("Invalid GitHub script URL.");
   return { owner, repo, branch, filePath: fileParts.join("/") };
 }
@@ -298,19 +380,34 @@ function githubScriptLocation(script) {
 async function githubScriptCommits(script) {
   const location = githubScriptLocation(script);
   const { owner, repo, branch, filePath } = location;
-  const api = new URL(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits`);
+  const api = new URL(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits`,
+  );
   api.searchParams.set("sha", branch);
   api.searchParams.set("path", filePath);
   api.searchParams.set("per_page", "10");
-  const response = await fetch(api, { headers: { Accept: "application/vnd.github+json" } });
-  if (!response.ok) throw new Error(response.status === 403 ? "GitHub request limit reached. Try again later." : `GitHub history unavailable (HTTP ${response.status}).`);
+  const response = await fetch(api, {
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!response.ok)
+    throw new Error(
+      response.status === 403
+        ? "GitHub request limit reached. Try again later."
+        : `GitHub history unavailable (HTTP ${response.status}).`,
+    );
   const commits = await response.json();
-  if (!Array.isArray(commits)) throw new Error("Invalid GitHub history response.");
-  return { location, commits: commits.filter((c) => /^[a-f0-9]{40}$/.test(c.sha)).map((c) => ({
-    sha: c.sha,
-    date: c.commit?.committer?.date || c.commit?.author?.date || "",
-    message: (c.commit?.message || "").split("\n")[0],
-  })) };
+  if (!Array.isArray(commits))
+    throw new Error("Invalid GitHub history response.");
+  return {
+    location,
+    commits: commits
+      .filter((c) => /^[a-f0-9]{40}$/.test(c.sha))
+      .map((c) => ({
+        sha: c.sha,
+        date: c.commit?.committer?.date || c.commit?.author?.date || "",
+        message: (c.commit?.message || "").split("\n")[0],
+      })),
+  };
 }
 
 // Build a GitHub "new issue" URL whose body mirrors the community repo's
@@ -394,7 +491,10 @@ function assertLocalScriptFilename(filename) {
   if (!filename || typeof filename !== "string") {
     throw new Error("Missing script filename.");
   }
-  if (path.basename(filename) !== filename || path.extname(filename) !== ".js") {
+  if (
+    path.basename(filename) !== filename ||
+    path.extname(filename) !== ".js"
+  ) {
     throw new Error("Invalid script filename.");
   }
   return filename;
@@ -437,7 +537,10 @@ function parseScriptMetadata(code, fallbackName = "") {
 }
 
 function metadataValue(value) {
-  return String(value || "").replace(/[\r\n\u2028\u2029]+/g, " ").replaceAll("*/", "* /").trim();
+  return String(value || "")
+    .replace(/[\r\n\u2028\u2029]+/g, " ")
+    .replaceAll("*/", "* /")
+    .trim();
 }
 
 function upsertMetadataHeader(code, metadata) {
@@ -482,7 +585,13 @@ const MCP_IDLE_RECONNECT_MS = 5 * 60 * 1000;
 // a real error instead of falling through with a stale client.
 async function ensureMcpConnected() {
   if (mcpConnectPromise) return mcpConnectPromise;
-  if (mcpConnected && client && transport && Date.now() - mcpLastActivity < MCP_IDLE_RECONNECT_MS) return;
+  if (
+    mcpConnected &&
+    client &&
+    transport &&
+    Date.now() - mcpLastActivity < MCP_IDLE_RECONNECT_MS
+  )
+    return;
   mcpConnectPromise = (async () => {
     try {
       mcpConnected = false;
@@ -496,22 +605,32 @@ async function ensureMcpConnected() {
       let lastError;
       let connected = false;
       for (const url of SERVER_URLS) {
-        const candidate = new Client({ name: "script-mgr-ui", version: "1.0.0" });
+        const candidate = new Client({
+          name: "script-mgr-ui",
+          version: "1.0.0",
+        });
         const candidateTransport = new SSEClientTransport(new URL(url));
         try {
           await candidate.connect(candidateTransport);
           client = candidate;
           transport = candidateTransport;
-          candidate.onclose = () => { if (client === candidate) mcpConnected = false; };
-          candidate.onerror = () => { if (client === candidate) mcpConnected = false; };
+          candidate.onclose = () => {
+            if (client === candidate) mcpConnected = false;
+          };
+          candidate.onerror = () => {
+            if (client === candidate) mcpConnected = false;
+          };
           connected = true;
           break;
         } catch (error) {
           lastError = error;
-          try { await candidateTransport.close(); } catch {}
+          try {
+            await candidateTransport.close();
+          } catch {}
         }
       }
-      if (!connected) throw lastError || new Error("Affinity MCP is unavailable.");
+      if (!connected)
+        throw lastError || new Error("Affinity MCP is unavailable.");
       // Affinity's MCP requires reading the preamble doc once per session before other
       // SDK-doc tools will return real data — otherwise list_sdk_documentation etc. respond
       // with an "ERROR: Listing failed" payload. Prime it best-effort.
@@ -549,21 +668,33 @@ function isRecoverableMcpSessionError(error) {
 }
 
 function canRetryMcpTool(name, error) {
-  if (!["save_script_to_library", "execute_script", "add_sdk_hint", "report_sdk_issue"].includes(name)) return true;
+  if (
+    ![
+      "save_script_to_library",
+      "execute_script",
+      "add_sdk_hint",
+      "report_sdk_issue",
+    ].includes(name)
+  )
+    return true;
   // Repeating a write or script execution after an uncertain transport failure can duplicate effects.
-  return /session not initialized|session not found|not connected|http 404/i.test(error.message || "");
+  return /session not initialized|session not found|not connected|http 404/i.test(
+    error.message || "",
+  );
 }
 
 async function callTool(_clientIgnored, name, args) {
   await ensureMcpConnected();
-  const request = () => client.request(
-    { method: "tools/call", params: { name, arguments: args } },
-    CallToolResultSchema,
-  );
+  const request = () =>
+    client.request(
+      { method: "tools/call", params: { name, arguments: args } },
+      CallToolResultSchema,
+    );
   try {
     const result = await request();
     mcpLastActivity = Date.now();
-    if (result.isError) throw new Error(getTextContent(result) || `${name} failed in Affinity.`);
+    if (result.isError)
+      throw new Error(getTextContent(result) || `${name} failed in Affinity.`);
     return result;
   } catch (err) {
     // If the session dropped (bridge restarted, etc.), reconnect once and retry.
@@ -573,7 +704,10 @@ async function callTool(_clientIgnored, name, args) {
       await ensureMcpConnected();
       const result = await request();
       mcpLastActivity = Date.now();
-      if (result.isError) throw new Error(getTextContent(result) || `${name} failed in Affinity.`);
+      if (result.isError)
+        throw new Error(
+          getTextContent(result) || `${name} failed in Affinity.`,
+        );
       return result;
     }
     throw err;
@@ -622,20 +756,29 @@ async function getConfig() {
     needsSave = true;
   }
   if (!APP_LANGUAGES.includes(config.language)) {
-    config.language = config.language == null
-      ? initialAppLanguage(app.getPreferredSystemLanguages()[0]) : "en";
+    config.language =
+      config.language == null
+        ? initialAppLanguage(app.getPreferredSystemLanguages()[0])
+        : "en";
     needsSave = true;
   }
   if (!["spaces", "tabs"].includes(config.editorIndentStyle)) {
     config.editorIndentStyle = "spaces";
     needsSave = true;
   }
-  if (!Number.isInteger(config.editorTabSize) || config.editorTabSize < 1 || config.editorTabSize > 8) {
+  if (
+    !Number.isInteger(config.editorTabSize) ||
+    config.editorTabSize < 1 ||
+    config.editorTabSize > 8
+  ) {
     config.editorTabSize = 2;
     needsSave = true;
   }
-  if (config.scriptsDirectory !== null &&
-      (typeof config.scriptsDirectory !== "string" || !path.isAbsolute(config.scriptsDirectory))) {
+  if (
+    config.scriptsDirectory !== null &&
+    (typeof config.scriptsDirectory !== "string" ||
+      !path.isAbsolute(config.scriptsDirectory))
+  ) {
     config.scriptsDirectory = null;
     needsSave = true;
   }
@@ -643,7 +786,13 @@ async function getConfig() {
     config.watchedFolders = [];
     needsSave = true;
   }
-  config.watchedFolders = [...new Set(config.watchedFolders.filter((p) => typeof p === "string" && path.isAbsolute(p)))];
+  config.watchedFolders = [
+    ...new Set(
+      config.watchedFolders.filter(
+        (p) => typeof p === "string" && path.isAbsolute(p),
+      ),
+    ),
+  ];
 
   if (needsSave) await saveConfig(config);
   return config;
@@ -654,7 +803,10 @@ async function saveConfig(config) {
 }
 
 function sameDirectory(a, b) {
-  const normalize = (p) => process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p);
+  const normalize = (p) =>
+    process.platform === "win32"
+      ? path.resolve(p).toLowerCase()
+      : path.resolve(p);
   return normalize(a) === normalize(b);
 }
 
@@ -665,23 +817,31 @@ async function scriptFiles(directory) {
 }
 
 async function folderChangePlan(target) {
-  if (typeof target !== "string" || !path.isAbsolute(target)) throw new Error("Choose an absolute folder path.");
+  if (typeof target !== "string" || !path.isAbsolute(target))
+    throw new Error("Choose an absolute folder path.");
   const stat = await fs.stat(target);
-  if (!stat.isDirectory()) throw new Error("The selected path is not a folder.");
+  if (!stat.isDirectory())
+    throw new Error("The selected path is not a folder.");
   const source = localScriptsDir;
   const sourceReal = await fs.realpath(source).catch(() => null);
   const targetReal = await fs.realpath(target);
   let sourceFiles = [];
   let sourceError = null;
-  try { sourceFiles = await scriptFiles(source); }
-  catch (error) { sourceError = error.message; }
+  try {
+    sourceFiles = await scriptFiles(source);
+  } catch (error) {
+    sourceError = error.message;
+  }
   const targetFiles = await scriptFiles(target);
-  const key = (name) => process.platform === "win32" ? name.toLowerCase() : name;
+  const key = (name) =>
+    process.platform === "win32" ? name.toLowerCase() : name;
   const targetNames = new Set(targetFiles.map(key));
   return {
     source,
     target,
-    same: sameDirectory(source, target) || (sourceReal && sameDirectory(sourceReal, targetReal)),
+    same:
+      sameDirectory(source, target) ||
+      (sourceReal && sameDirectory(sourceReal, targetReal)),
     sourceCount: sourceFiles.length,
     sourceError,
     targetCount: targetFiles.length,
@@ -692,7 +852,8 @@ async function folderChangePlan(target) {
 async function moveScriptsToFolder(source, target, choices) {
   const sourceFiles = await scriptFiles(source);
   const targetFiles = await scriptFiles(target);
-  const key = (name) => process.platform === "win32" ? name.toLowerCase() : name;
+  const key = (name) =>
+    process.platform === "win32" ? name.toLowerCase() : name;
   const occupied = new Set(targetFiles.map(key));
   const operations = [];
   const skipped = [];
@@ -701,12 +862,16 @@ async function moveScriptsToFolder(source, target, choices) {
     let existing = occupied.has(key(name));
     if (existing) {
       const choice = choices?.[name];
-      if (choice === "keep") { skipped.push(name); continue; }
+      if (choice === "keep") {
+        skipped.push(name);
+        continue;
+      }
       if (choice === "rename") {
         const stem = path.parse(name).name;
         let suffix = 1;
-        do { destination = `${stem}-imported-${suffix++}.js`; }
-        while (occupied.has(key(destination)));
+        do {
+          destination = `${stem}-imported-${suffix++}.js`;
+        } while (occupied.has(key(destination)));
         existing = false;
       } else if (choice !== "replace") {
         throw new Error(`Choose how to handle duplicate ${name}.`);
@@ -720,15 +885,22 @@ async function moveScriptsToFolder(source, target, choices) {
   const completed = [];
   try {
     for (let i = 0; i < operations.length; i++) {
-      await fs.copyFile(path.join(source, operations[i].name), path.join(staging, `new-${i}`));
+      await fs.copyFile(
+        path.join(source, operations[i].name),
+        path.join(staging, `new-${i}`),
+      );
     }
     for (let i = 0; i < operations.length; i++) {
       const op = operations[i];
       const destination = path.join(target, op.destination);
       const backup = path.join(staging, `old-${i}`);
       if (!op.replace) {
-        try { await fs.access(destination); throw new Error(`Destination changed during move: ${op.destination}`); }
-        catch (error) { if (error.code !== "ENOENT") throw error; }
+        try {
+          await fs.access(destination);
+          throw new Error(`Destination changed during move: ${op.destination}`);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
       }
       if (op.replace) await fs.rename(destination, backup);
       try {
@@ -740,7 +912,8 @@ async function moveScriptsToFolder(source, target, choices) {
       completed.push({ destination, backup: op.replace ? backup : null });
     }
     return {
-      moved: operations.map((op) => op.name), skipped,
+      moved: operations.map((op) => op.name),
+      skipped,
       async rollback() {
         for (const item of completed.reverse()) {
           await fs.unlink(item.destination);
@@ -755,9 +928,14 @@ async function moveScriptsToFolder(source, target, choices) {
           try {
             const original = await fs.readFile(path.join(source, op.name));
             const copied = await fs.readFile(path.join(target, op.destination));
-            if (!original.equals(copied)) { leftBehind.push(op.name); continue; }
+            if (!original.equals(copied)) {
+              leftBehind.push(op.name);
+              continue;
+            }
             await fs.unlink(path.join(source, op.name));
-          } catch { leftBehind.push(op.name); }
+          } catch {
+            leftBehind.push(op.name);
+          }
         }
         return leftBehind;
       },
@@ -765,7 +943,8 @@ async function moveScriptsToFolder(source, target, choices) {
   } catch (error) {
     for (const item of completed.reverse()) {
       await fs.unlink(item.destination).catch(() => {});
-      if (item.backup) await fs.rename(item.backup, item.destination).catch(() => {});
+      if (item.backup)
+        await fs.rename(item.backup, item.destination).catch(() => {});
     }
     await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
     throw error;
@@ -776,7 +955,11 @@ async function hasDuplicateScriptTitle(currentPath, title) {
   const normalized = String(title || "").toLowerCase();
   for (const directory of new Set([localScriptsDir, ...watchedScriptsDirs])) {
     let files;
-    try { files = await scriptFiles(directory); } catch { continue; }
+    try {
+      files = await scriptFiles(directory);
+    } catch {
+      continue;
+    }
     for (const file of files) {
       const full = path.join(directory, file);
       if (full === currentPath) continue;
@@ -805,7 +988,8 @@ async function createScriptFile(full, code) {
     const until = Date.now() + 3000;
     suppressWatchUntil.set(full, until);
     setTimeout(() => {
-      if (suppressWatchUntil.get(full) === until) suppressWatchUntil.delete(full);
+      if (suppressWatchUntil.get(full) === until)
+        suppressWatchUntil.delete(full);
     }, 3100).unref();
   }
   await handle.close();
@@ -831,7 +1015,8 @@ async function startWatcher(directory, signal) {
       // install dot in My Scripts.
       try {
         if (Date.now() < (suppressWatchUntil.get(full) || 0)) {
-          if (win && !win.isDestroyed()) win.webContents.send("local-scripts-changed");
+          if (win && !win.isDestroyed())
+            win.webContents.send("local-scripts-changed");
           return;
         }
         const listResult = await callTool(client, "list_library_scripts", {});
@@ -841,8 +1026,11 @@ async function startWatcher(directory, signal) {
         const code = await fs.readFile(full, "utf8");
         const metadata = parseScriptMetadata(code, path.parse(filename).name);
         const stem = path.parse(filename).name.toLowerCase();
-        if ((titles.includes(stem) || titles.includes(metadata.name.toLowerCase())) &&
-            !(await hasDuplicateScriptTitle(full, metadata.name))) {
+        if (
+          (titles.includes(stem) ||
+            titles.includes(metadata.name.toLowerCase())) &&
+          !(await hasDuplicateScriptTitle(full, metadata.name))
+        ) {
           await callTool(client, "save_script_to_library", {
             title: metadata.name || path.parse(filename).name,
             description: metadata.description,
@@ -883,10 +1071,12 @@ async function startWatcher(directory, signal) {
         for (const filename of files) {
           const stat = await fs.stat(path.join(directory, filename));
           const marker = `${stat.mtimeMs}:${stat.size}`;
-          if (seen.has(filename) && seen.get(filename) !== marker) debounced(filename);
+          if (seen.has(filename) && seen.get(filename) !== marker)
+            debounced(filename);
           seen.set(filename, marker);
         }
-        for (const filename of seen.keys()) if (!present.has(filename)) seen.delete(filename);
+        for (const filename of seen.keys())
+          if (!present.has(filename)) seen.delete(filename);
       } catch {}
       await new Promise((resolve) => setTimeout(resolve, 3000));
     }
@@ -930,23 +1120,38 @@ app.whenReady().then(async () => {
     const started = Date.now();
     try {
       const result = await callTool(client, "execute_script", {
-        script: "const { Environment } = require('/environment.js'); const { Application } = require('/application.js'); console.log(JSON.stringify({ permissions: Environment.permissions, roots: Environment.fileSystemRoots, desktopPath: Application.userDesktopPath }));",
+        script:
+          "const { Environment } = require('/environment.js'); const { Application } = require('/application.js'); console.log(JSON.stringify({ permissions: Environment.permissions, roots: Environment.fileSystemRoots, desktopPath: Application.userDesktopPath }));",
       });
       const output = getTextContent(result).trim();
       const data = JSON.parse(output.split(/\r?\n/).at(-1));
-      if (!data || typeof data.permissions !== "object" || !Array.isArray(data.roots))
+      if (
+        !data ||
+        typeof data.permissions !== "object" ||
+        !Array.isArray(data.roots)
+      )
         throw new Error("Affinity returned incomplete permission information.");
       const desktop = path.resolve(String(data.desktopPath || ""));
-      const desktopAllowed = !!data.permissions.fileSystem && !!data.desktopPath && data.roots.some((root) => {
-        const relative = path.relative(path.resolve(String(root)), desktop);
-        return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-      });
-      return { success: true, data: {
-        ...data,
-        desktopAllowed,
-        latencyMs: Date.now() - started,
-        serverVersion: client.getServerVersion()?.version || null,
-      } };
+      const desktopAllowed =
+        !!data.permissions.fileSystem &&
+        !!data.desktopPath &&
+        data.roots.some((root) => {
+          const relative = path.relative(path.resolve(String(root)), desktop);
+          return (
+            relative !== ".." &&
+            !relative.startsWith(`..${path.sep}`) &&
+            !path.isAbsolute(relative)
+          );
+        });
+      return {
+        success: true,
+        data: {
+          ...data,
+          desktopAllowed,
+          latencyMs: Date.now() - started,
+          serverVersion: client.getServerVersion()?.version || null,
+        },
+      };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -954,116 +1159,180 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("get-script-folders", async () => ({
     success: true,
-    data: { primary: localScriptsDir, default: defaultScriptsDir, watched: watchedScriptsDirs },
+    data: {
+      primary: localScriptsDir,
+      default: defaultScriptsDir,
+      watched: watchedScriptsDirs,
+    },
   }));
 
   ipcMain.handle("open-script-folder", async (event, folder) => {
     try {
       const selected = folder || localScriptsDir;
-      if (![localScriptsDir, ...watchedScriptsDirs].some((p) => sameDirectory(p, selected)))
+      if (
+        ![localScriptsDir, ...watchedScriptsDirs].some((p) =>
+          sameDirectory(p, selected),
+        )
+      )
         throw new Error("Folder is not in the library.");
       const error = await shell.openPath(selected);
       if (error) throw new Error(error);
       return { success: true };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("choose-script-folder", async () => {
     const result = await dialog.showOpenDialog(win, {
-      properties: ["openDirectory"], defaultPath: localScriptsDir,
+      properties: ["openDirectory"],
+      defaultPath: localScriptsDir,
     });
-    return result.canceled ? { success: false, canceled: true } : { success: true, path: result.filePaths[0] };
+    return result.canceled
+      ? { success: false, canceled: true }
+      : { success: true, path: result.filePaths[0] };
   });
 
   ipcMain.handle("plan-script-folder-change", async (event, target) => {
-    try { return { success: true, data: await folderChangePlan(target) }; }
-    catch (error) { return { success: false, error: error.message }; }
+    try {
+      return { success: true, data: await folderChangePlan(target) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
-  ipcMain.handle("apply-script-folder-change", async (event, target, move, choices) => {
-    try {
-      const plan = await folderChangePlan(target);
-      if (plan.same) return { success: true, data: { ...plan, leftBehind: [] } };
-      if (move && plan.sourceError) throw new Error(`Cannot move scripts from the current folder: ${plan.sourceError}`);
-      const config = await getConfig();
-      const migration = move ? await moveScriptsToFolder(plan.source, plan.target, choices) : null;
-      config.scriptsDirectory = sameDirectory(target, defaultScriptsDir) ? null : target;
-      const oldWatched = config.watchedFolders;
-      config.watchedFolders = oldWatched.filter((p) => !sameDirectory(p, target));
-      if (((!move && plan.sourceCount) || migration?.skipped.length) && !config.watchedFolders.some((p) => sameDirectory(p, plan.source)))
-        config.watchedFolders.push(plan.source);
-      try { await saveConfig(config); }
-      catch (error) {
-        if (migration) await migration.rollback();
-        throw error;
-      }
-      localScriptsDir = target;
-      watchedScriptsDirs = config.watchedFolders;
-      restartWatchers();
-      const leftBehind = migration ? await migration.finish() : plan.sourceCount ? await scriptFiles(plan.source) : [];
-      if (leftBehind.length && !config.watchedFolders.some((p) => sameDirectory(p, plan.source))) {
-        config.watchedFolders.push(plan.source);
-        await saveConfig(config);
+  ipcMain.handle(
+    "apply-script-folder-change",
+    async (event, target, move, choices) => {
+      try {
+        const plan = await folderChangePlan(target);
+        if (plan.same)
+          return { success: true, data: { ...plan, leftBehind: [] } };
+        if (move && plan.sourceError)
+          throw new Error(
+            `Cannot move scripts from the current folder: ${plan.sourceError}`,
+          );
+        const config = await getConfig();
+        const migration = move
+          ? await moveScriptsToFolder(plan.source, plan.target, choices)
+          : null;
+        config.scriptsDirectory = sameDirectory(target, defaultScriptsDir)
+          ? null
+          : target;
+        const oldWatched = config.watchedFolders;
+        config.watchedFolders = oldWatched.filter(
+          (p) => !sameDirectory(p, target),
+        );
+        if (
+          ((!move && plan.sourceCount) || migration?.skipped.length) &&
+          !config.watchedFolders.some((p) => sameDirectory(p, plan.source))
+        )
+          config.watchedFolders.push(plan.source);
+        try {
+          await saveConfig(config);
+        } catch (error) {
+          if (migration) await migration.rollback();
+          throw error;
+        }
+        localScriptsDir = target;
         watchedScriptsDirs = config.watchedFolders;
         restartWatchers();
+        const leftBehind = migration
+          ? await migration.finish()
+          : plan.sourceCount
+            ? await scriptFiles(plan.source)
+            : [];
+        if (
+          leftBehind.length &&
+          !config.watchedFolders.some((p) => sameDirectory(p, plan.source))
+        ) {
+          config.watchedFolders.push(plan.source);
+          await saveConfig(config);
+          watchedScriptsDirs = config.watchedFolders;
+          restartWatchers();
+        }
+        win.webContents.send("local-scripts-changed");
+        return { success: true, data: { primary: target, leftBehind } };
+      } catch (error) {
+        return { success: false, error: error.message };
       }
-      win.webContents.send("local-scripts-changed");
-      return { success: true, data: { primary: target, leftBehind } };
-    } catch (error) { return { success: false, error: error.message }; }
-  });
+    },
+  );
 
   ipcMain.handle("add-watched-folder", async (event, folder) => {
     try {
-      if (typeof folder !== "string" || !path.isAbsolute(folder)) throw new Error("Invalid folder path.");
-      if (!(await fs.stat(folder)).isDirectory()) throw new Error("Selected path is not a folder.");
-      if (sameDirectory(folder, localScriptsDir) ||
-          await fs.realpath(folder) === await fs.realpath(localScriptsDir).catch(() => null))
+      if (typeof folder !== "string" || !path.isAbsolute(folder))
+        throw new Error("Invalid folder path.");
+      if (!(await fs.stat(folder)).isDirectory())
+        throw new Error("Selected path is not a folder.");
+      if (
+        sameDirectory(folder, localScriptsDir) ||
+        (await fs.realpath(folder)) ===
+          (await fs.realpath(localScriptsDir).catch(() => null))
+      )
         throw new Error("This is already the main scripts folder.");
       const config = await getConfig();
-      if (!config.watchedFolders.some((p) => sameDirectory(p, folder))) config.watchedFolders.push(folder);
+      if (!config.watchedFolders.some((p) => sameDirectory(p, folder)))
+        config.watchedFolders.push(folder);
       await saveConfig(config);
       watchedScriptsDirs = config.watchedFolders;
       restartWatchers();
       win.webContents.send("local-scripts-changed");
       return { success: true };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("remove-watched-folder", async (event, folder) => {
     try {
       const config = await getConfig();
-      config.watchedFolders = config.watchedFolders.filter((p) => !sameDirectory(p, folder));
+      config.watchedFolders = config.watchedFolders.filter(
+        (p) => !sameDirectory(p, folder),
+      );
       await saveConfig(config);
       watchedScriptsDirs = config.watchedFolders;
       restartWatchers();
       win.webContents.send("local-scripts-changed");
       return { success: true };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
-  const scanScripts = require("./script-index").createScriptIndex(parseScriptMetadata);
+  const scanScripts =
+    require("./script-index").createScriptIndex(parseScriptMetadata);
   ipcMain.handle("list-watched-scripts", async () => {
     const data = [];
     const errors = [];
     for (const folder of watchedScriptsDirs) {
       try {
-        data.push(...await scanScripts(folder, await scriptFiles(folder), true));
-      } catch (error) { errors.push({ folder, error: error.message }); }
+        data.push(
+          ...(await scanScripts(folder, await scriptFiles(folder), true)),
+        );
+      } catch (error) {
+        errors.push({ folder, error: error.message });
+      }
     }
     return { success: true, data, errors };
   });
 
   ipcMain.handle("push-watched-script", async (event, folder, filename) => {
     try {
-      if (!watchedScriptsDirs.some((p) => sameDirectory(p, folder))) throw new Error("Folder is not watched.");
+      if (!watchedScriptsDirs.some((p) => sameDirectory(p, folder)))
+        throw new Error("Folder is not watched.");
       const file = assertLocalScriptFilename(filename);
       const code = await fs.readFile(path.join(folder, file), "utf8");
       const meta = parseScriptMetadata(code, path.parse(file).name);
       await callTool(client, "save_script_to_library", {
-        title: meta.name, description: meta.description, code,
+        title: meta.name,
+        description: meta.description,
+        code,
       });
       return { success: true };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("list-local-scripts", async () => {
@@ -1099,16 +1368,26 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle("save-local-script", async (e, filename, code, createOnly = false) => {
-    try {
-      const full = path.join(localScriptsDir, assertLocalScriptFilename(filename));
-      if (createOnly) await createScriptFile(full, code);
-      else await fs.writeFile(full, code, "utf8");
-      return { success: true };
-    } catch (err) {
-      return { success: false, exists: err.code === "EEXIST", error: err.message };
-    }
-  });
+  ipcMain.handle(
+    "save-local-script",
+    async (e, filename, code, createOnly = false) => {
+      try {
+        const full = path.join(
+          localScriptsDir,
+          assertLocalScriptFilename(filename),
+        );
+        if (createOnly) await createScriptFile(full, code);
+        else await fs.writeFile(full, code, "utf8");
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          exists: err.code === "EEXIST",
+          error: err.message,
+        };
+      }
+    },
+  );
 
   ipcMain.handle("rename-local-script", async (e, filename, newName) => {
     try {
@@ -1145,22 +1424,33 @@ app.whenReady().then(async () => {
     }
   }
 
-  ipcMain.handle("decode-affinity", (_, bytes, collection) => decodeArchive(bytes, collection));
+  ipcMain.handle("decode-affinity", (_, bytes, collection) =>
+    decodeArchive(bytes, collection),
+  );
   ipcMain.handle("select-file", async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       properties: ["openFile"],
-      filters: [{ name: "Affinity / JavaScript", extensions: ["js", "afscript", "afscripts"] }],
+      filters: [
+        {
+          name: "Affinity / JavaScript",
+          extensions: ["js", "afscript", "afscripts"],
+        },
+      ],
     });
     if (canceled || !filePaths.length) return { success: false };
     const file = filePaths[0];
     const ext = path.extname(file).toLowerCase();
     if (ext === ".afscript" || ext === ".afscripts") {
-      if ((await fs.stat(file)).size > MAX_ARCHIVE) return { success: false, invalidArchive: true };
+      if ((await fs.stat(file)).size > MAX_ARCHIVE)
+        return { success: false, invalidArchive: true };
       return decodeArchive(await fs.readFile(file), ext === ".afscripts");
     }
     if (ext !== ".js") return { success: false, invalidArchive: true };
     const code = await fs.readFile(file, "utf8");
-    const { name, description } = parseScriptMetadata(code, path.parse(file).name);
+    const { name, description } = parseScriptMetadata(
+      code,
+      path.parse(file).name,
+    );
     return { success: true, data: { name, description, code } };
   });
 
@@ -1259,35 +1549,45 @@ app.whenReady().then(async () => {
   // "Add Script" — saves to disk and auto-installs into Affinity via the bridge.
   // The local save is authoritative; pushing to the bridge is best-effort so an
   // offline bridge still saves the file (reported via `pushed`/`pushError`).
-  ipcMain.handle("save-script", async (event, title, description, code, install = true, native = false) => {
-    try {
-      const safeFilename =
-        title.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
-      // Preserve the original script verbatim, including leading license comments.
-      const fields = { name: title, description };
-      const codeWithMetadata = native
-        ? upsertMetadataHeader("", fields) + code
-        : upsertMetadataHeader(code, fields);
-      await createScriptFile(path.join(localScriptsDir, safeFilename), codeWithMetadata);
-      if (!install) return { success: true, pushed: false };
-
-      let pushed = false;
-      let pushError = null;
+  ipcMain.handle(
+    "save-script",
+    async (event, title, description, code, install = true, native = false) => {
       try {
-        await callTool(client, "save_script_to_library", {
-          title,
-          description,
-          code: codeWithMetadata,
-        });
-        pushed = true;
-      } catch (err) {
-        pushError = err && err.message ? err.message : String(err);
+        const safeFilename =
+          title.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
+        // Preserve the original script verbatim, including leading license comments.
+        const fields = { name: title, description };
+        const codeWithMetadata = native
+          ? upsertMetadataHeader("", fields) + code
+          : upsertMetadataHeader(code, fields);
+        await createScriptFile(
+          path.join(localScriptsDir, safeFilename),
+          codeWithMetadata,
+        );
+        if (!install) return { success: true, pushed: false };
+
+        let pushed = false;
+        let pushError = null;
+        try {
+          await callTool(client, "save_script_to_library", {
+            title,
+            description,
+            code: codeWithMetadata,
+          });
+          pushed = true;
+        } catch (err) {
+          pushError = err && err.message ? err.message : String(err);
+        }
+        return { success: true, pushed, pushError };
+      } catch (error) {
+        return {
+          success: false,
+          exists: error.code === "EEXIST",
+          error: error.message,
+        };
       }
-      return { success: true, pushed, pushError };
-    } catch (error) {
-      return { success: false, exists: error.code === "EEXIST", error: error.message };
-    }
-  });
+    },
+  );
 
   ipcMain.handle("download-from-mcp", async (event, mcpTitle, localName) => {
     try {
@@ -1319,7 +1619,10 @@ app.whenReady().then(async () => {
         path.join(localScriptsDir, filename),
         "utf8",
       );
-      return { success: true, ...shareIssuePayload(code, path.parse(filename).name) };
+      return {
+        success: true,
+        ...shareIssuePayload(code, path.parse(filename).name),
+      };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1364,7 +1667,9 @@ app.whenReady().then(async () => {
       const code = getTextContent(result);
       if (!code) return { success: false, error: "Empty script." };
       const safeName =
-        String(mcpTitle).toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
+        String(mcpTitle)
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, "-") + ".js";
       const { canceled, filePath } = await dialog.showSaveDialog(win, {
         defaultPath: safeName,
       });
@@ -1438,32 +1743,39 @@ app.whenReady().then(async () => {
   // repository list always starts a fresh registry request.
   let catalog;
   ipcMain.handle("community-statistics", () => distribution.statistics());
-  ipcMain.handle("list-community-scripts", async (event, verifyFiles = false) => {
-    try {
-      const config = await getConfig();
-      const key = JSON.stringify(config.repositories);
-      if (!catalog || catalog.key !== key || Date.now() >= catalog.expires) {
-        const entry = { key, expires: Infinity };
-        catalog = entry;
-        entry.pending = loadCatalog(config).then(result => {
-          entry.expires = Date.now() + (result.errors.length ? 0 : 45000);
-          return result;
-        }).catch(error => {
-          entry.expires = 0;
-          throw error;
+  ipcMain.handle(
+    "list-community-scripts",
+    async (event, verifyFiles = false) => {
+      try {
+        const config = await getConfig();
+        const key = JSON.stringify(config.repositories);
+        if (!catalog || catalog.key !== key || Date.now() >= catalog.expires) {
+          const entry = { key, expires: Infinity };
+          catalog = entry;
+          entry.pending = loadCatalog(config)
+            .then((result) => {
+              entry.expires = Date.now() + (result.errors.length ? 0 : 45000);
+              return result;
+            })
+            .catch((error) => {
+              entry.expires = 0;
+              throw error;
+            });
+        }
+        const entry = catalog;
+        const result = await entry.pending;
+        if (!verifyFiles) return { ...result, expires: entry.expires };
+        entry.checking ??= markScriptAvailability(result.data, (url, entry) =>
+          distribution.available(url, entry, communityScriptExists),
+        ).finally(() => {
+          entry.checking = null;
         });
+        return { ...result, data: await entry.checking };
+      } catch (error) {
+        return { success: false, error: error.message };
       }
-      const entry = catalog;
-      const result = await entry.pending;
-      if (!verifyFiles) return { ...result, expires: entry.expires };
-      entry.checking ??= markScriptAvailability(result.data, (url, entry) =>
-        distribution.available(url, entry, communityScriptExists))
-        .finally(() => { entry.checking = null; });
-      return { ...result, data: await entry.checking };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  });
+    },
+  );
 
   async function loadCatalog(config) {
     let allScripts = [];
@@ -1474,7 +1786,7 @@ app.whenReady().then(async () => {
     //   invalid-json — downloaded but the body is not valid JSON (bad syntax)
     const repoErrors = [];
 
-    const requests = config.repositories.map(async url => {
+    const requests = config.repositories.map(async (url) => {
       const featured = fetchFeaturedIds(url);
       try {
         const response = await fetchFresh(url);
@@ -1550,93 +1862,130 @@ app.whenReady().then(async () => {
     try {
       const { location, commits } = await githubScriptCommits(script);
       const { owner, repo, filePath } = location;
-      const data = await Promise.all(commits.map(async (commit) => {
-        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${commit.sha}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
-        try {
-          const response = await fetch(rawUrl);
-          if (!response.ok) return commit;
-          const code = await response.text();
-          return { ...commit, version: parseScriptMetadata(code).version };
-        } catch {
-          return commit;
-        }
-      }));
+      const data = await Promise.all(
+        commits.map(async (commit) => {
+          const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${commit.sha}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
+          try {
+            const response = await fetch(rawUrl);
+            if (!response.ok) return commit;
+            const code = await response.text();
+            return { ...commit, version: parseScriptMetadata(code).version };
+          } catch {
+            return commit;
+          }
+        }),
+      );
       return { success: true, data };
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
 
-  ipcMain.handle("save-script-revision", async (event, script, sha, action = "copy", targetFilename) => {
-    try {
-      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error("Invalid revision.");
-      if (!["copy", "install", "downgrade"].includes(action)) throw new Error("Invalid revision action.");
-      const { location, commits } = await githubScriptCommits(script);
-      if (!commits.some((commit) => commit.sha === sha))
-        throw new Error("Revision is not in this script's recent history.");
-      const { owner, repo, filePath } = location;
-      const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${sha}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
-      const response = await fetch(rawUrl);
-      if (!response.ok) throw new Error(`Cannot download revision (HTTP ${response.status}).`);
-      const code = await response.text();
-      const meta = parseScriptMetadata(code, script.name || script.id);
-      const copyCode = upsertMetadataHeader(code, { name: `${meta.name} (rev ${sha.slice(0, 7)})` });
-      const base = localScriptFilenameFromInput(script.name || script.id).replace(/\.js$/, "");
-      if (action !== "copy") {
-        const filename = action === "downgrade" ? assertLocalScriptFilename(targetFilename) : `${base}.js`;
-        const fullPath = path.join(localScriptsDir, filename);
-        const historicalCode = upsertMetadataHeader(code, {
-          name: meta.name || script.name,
-          description: meta.description || script.description,
-          author: meta.author || script.author,
+  ipcMain.handle(
+    "save-script-revision",
+    async (event, script, sha, action = "copy", targetFilename) => {
+      try {
+        if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error("Invalid revision.");
+        if (!["copy", "install", "downgrade"].includes(action))
+          throw new Error("Invalid revision action.");
+        const { location, commits } = await githubScriptCommits(script);
+        if (!commits.some((commit) => commit.sha === sha))
+          throw new Error("Revision is not in this script's recent history.");
+        const { owner, repo, filePath } = location;
+        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${sha}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
+        const response = await fetch(rawUrl);
+        if (!response.ok)
+          throw new Error(
+            `Cannot download revision (HTTP ${response.status}).`,
+          );
+        const code = await response.text();
+        const meta = parseScriptMetadata(code, script.name || script.id);
+        const copyCode = upsertMetadataHeader(code, {
+          name: `${meta.name} (rev ${sha.slice(0, 7)})`,
         });
-        if (action === "install") {
-          await fs.writeFile(fullPath, historicalCode, { encoding: "utf8", flag: "wx" });
-          try {
-            await callTool(client, "save_script_to_library", {
-              title: meta.name || script.name,
-              description: meta.description || script.description || "",
-              code: historicalCode,
+        const base = localScriptFilenameFromInput(
+          script.name || script.id,
+        ).replace(/\.js$/, "");
+        if (action !== "copy") {
+          const filename =
+            action === "downgrade"
+              ? assertLocalScriptFilename(targetFilename)
+              : `${base}.js`;
+          const fullPath = path.join(localScriptsDir, filename);
+          const historicalCode = upsertMetadataHeader(code, {
+            name: meta.name || script.name,
+            description: meta.description || script.description,
+            author: meta.author || script.author,
+          });
+          if (action === "install") {
+            await fs.writeFile(fullPath, historicalCode, {
+              encoding: "utf8",
+              flag: "wx",
             });
-            return { success: true, filename, version: meta.version, installed: true };
-          } catch (error) {
-            return { success: true, filename, version: meta.version, installed: false,
-              warning: `Saved in My Scripts, but Affinity installation failed: ${error.message}` };
+            try {
+              await callTool(client, "save_script_to_library", {
+                title: meta.name || script.name,
+                description: meta.description || script.description || "",
+                code: historicalCode,
+              });
+              return {
+                success: true,
+                filename,
+                version: meta.version,
+                installed: true,
+              };
+            } catch (error) {
+              return {
+                success: true,
+                filename,
+                version: meta.version,
+                installed: false,
+                warning: `Saved in My Scripts, but Affinity installation failed: ${error.message}`,
+              };
+            }
           }
+          const currentCode = await fs.readFile(fullPath, "utf8");
+          let backup;
+          let backedUp = false;
+          for (let attempt = 0; attempt < 100; attempt++) {
+            backup = `${base}-backup-${Date.now()}${attempt ? `-${attempt}` : ""}.js`;
+            try {
+              await fs.writeFile(
+                path.join(localScriptsDir, backup),
+                currentCode,
+                { encoding: "utf8", flag: "wx" },
+              );
+              backedUp = true;
+              break;
+            } catch (error) {
+              if (error.code !== "EEXIST") throw error;
+            }
+          }
+          if (!backedUp)
+            throw new Error("Could not back up the current script.");
+          suppressWatchUntil.set(fullPath, Date.now() + 3000);
+          await fs.writeFile(fullPath, historicalCode, "utf8");
+          return { success: true, filename, backup, version: meta.version };
         }
-        const currentCode = await fs.readFile(fullPath, "utf8");
-        let backup;
-        let backedUp = false;
+        let filename;
         for (let attempt = 0; attempt < 100; attempt++) {
-          backup = `${base}-backup-${Date.now()}${attempt ? `-${attempt}` : ""}.js`;
+          filename = `${base}-${sha.slice(0, 7)}${attempt ? `-${attempt + 1}` : ""}.js`;
           try {
-            await fs.writeFile(path.join(localScriptsDir, backup), currentCode, { encoding: "utf8", flag: "wx" });
-            backedUp = true;
-            break;
+            await fs.writeFile(path.join(localScriptsDir, filename), copyCode, {
+              encoding: "utf8",
+              flag: "wx",
+            });
+            return { success: true, filename, version: meta.version };
           } catch (error) {
             if (error.code !== "EEXIST") throw error;
           }
         }
-        if (!backedUp) throw new Error("Could not back up the current script.");
-        suppressWatchUntil.set(fullPath, Date.now() + 3000);
-        await fs.writeFile(fullPath, historicalCode, "utf8");
-        return { success: true, filename, backup, version: meta.version };
+        throw new Error("Could not create a unique local filename.");
+      } catch (error) {
+        return { success: false, error: error.message };
       }
-      let filename;
-      for (let attempt = 0; attempt < 100; attempt++) {
-        filename = `${base}-${sha.slice(0, 7)}${attempt ? `-${attempt + 1}` : ""}.js`;
-        try {
-          await fs.writeFile(path.join(localScriptsDir, filename), copyCode, { encoding: "utf8", flag: "wx" });
-          return { success: true, filename, version: meta.version };
-        } catch (error) {
-          if (error.code !== "EEXIST") throw error;
-        }
-      }
-      throw new Error("Could not create a unique local filename.");
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  });
+    },
+  );
 
   // Unified favorites — keyed by script stem, shared across My Scripts + Community.
   ipcMain.handle("get-favorites", async () => {
@@ -1688,7 +2037,13 @@ app.whenReady().then(async () => {
   ipcMain.handle("get-editor-settings", async () => {
     try {
       const config = await getConfig();
-      return { success: true, data: { indentStyle: config.editorIndentStyle, tabSize: config.editorTabSize } };
+      return {
+        success: true,
+        data: {
+          indentStyle: config.editorIndentStyle,
+          tabSize: config.editorTabSize,
+        },
+      };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1696,18 +2051,29 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("get-locale", async (event, language) => {
     try {
-      if (typeof language !== "string" || !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(language))
+      if (
+        typeof language !== "string" ||
+        !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(language)
+      )
         throw new Error("Invalid language code.");
       const readMessages = async (code) => {
-        const content = await fs.readFile(path.join(__dirname, "locales", `${code}.json`), "utf8");
+        const content = await fs.readFile(
+          path.join(__dirname, "locales", `${code}.json`),
+          "utf8",
+        );
         const messages = JSON.parse(content);
-        if (!messages || typeof messages !== "object" || Array.isArray(messages) ||
-            Object.values(messages).some((value) => typeof value !== "string"))
+        if (
+          !messages ||
+          typeof messages !== "object" ||
+          Array.isArray(messages) ||
+          Object.values(messages).some((value) => typeof value !== "string")
+        )
           throw new Error(`Invalid ${code} language dictionary.`);
         return messages;
       };
       const [english, translated] = await Promise.all([
-        readMessages("en"), language === "en" ? {} : readMessages(language),
+        readMessages("en"),
+        language === "en" ? {} : readMessages(language),
       ]);
       return { success: true, data: { ...english, ...translated } };
     } catch (error) {
@@ -1719,28 +2085,44 @@ app.whenReady().then(async () => {
     try {
       const config = await getConfig();
       return { success: true, data: config.language };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("set-app-language", async (event, language) => {
     try {
-      if (!APP_LANGUAGES.includes(language)) throw new Error("Unsupported language.");
+      if (!APP_LANGUAGES.includes(language))
+        throw new Error("Unsupported language.");
       const config = await getConfig();
       config.language = language;
       await saveConfig(config);
       return { success: true, data: language };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("set-editor-settings", async (event, settings) => {
     try {
-      if (!["spaces", "tabs"].includes(settings?.indentStyle) || !Number.isInteger(settings?.tabSize) || settings.tabSize < 1 || settings.tabSize > 8)
+      if (
+        !["spaces", "tabs"].includes(settings?.indentStyle) ||
+        !Number.isInteger(settings?.tabSize) ||
+        settings.tabSize < 1 ||
+        settings.tabSize > 8
+      )
         throw new Error("Invalid editor indentation settings.");
       const config = await getConfig();
       config.editorIndentStyle = settings.indentStyle;
       config.editorTabSize = settings.tabSize;
       await saveConfig(config);
-      return { success: true, data: { indentStyle: config.editorIndentStyle, tabSize: config.editorTabSize } };
+      return {
+        success: true,
+        data: {
+          indentStyle: config.editorIndentStyle,
+          tabSize: config.editorTabSize,
+        },
+      };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1763,7 +2145,10 @@ app.whenReady().then(async () => {
         const safeName =
           filename.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
 
-        await writeCommunityScript(path.join(localScriptsDir, safeName), codeWithMetadata);
+        await writeCommunityScript(
+          path.join(localScriptsDir, safeName),
+          codeWithMetadata,
+        );
 
         try {
           await callTool(client, "save_script_to_library", {
@@ -1799,7 +2184,10 @@ app.whenReady().then(async () => {
         const codeWithMetadata = upsertMetadataHeader(code, finalMetadata);
         const safeName =
           filename.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
-        await writeCommunityScript(path.join(localScriptsDir, safeName), codeWithMetadata);
+        await writeCommunityScript(
+          path.join(localScriptsDir, safeName),
+          codeWithMetadata,
+        );
         return { success: true };
       } catch (error) {
         return { success: false, error: error.message };
@@ -1821,23 +2209,34 @@ app.whenReady().then(async () => {
   ipcMain.handle("fetch-docs", async () => {
     try {
       const listResult = await callTool(client, "list_sdk_documentation", {});
-      return { success: true, data: topicNames(listResult).map((title) => ({ title })) };
+      return {
+        success: true,
+        data: topicNames(listResult).map((title) => ({ title })),
+      };
     } catch (error) {
       const cached = await cachedSdkDocs();
-      if (cached) return {
-        success: true, data: cached.topics.map(({ title }) => ({ title })),
-        cached: true, version: cached.version,
-      };
+      if (cached)
+        return {
+          success: true,
+          data: cached.topics.map(({ title }) => ({ title })),
+          cached: true,
+          version: cached.version,
+        };
       return { success: false, error: error.message };
     }
   });
 
   ipcMain.handle("read-doc-topic", async (event, filename) => {
     try {
-      if (typeof filename !== "string" || !/^[a-zA-Z0-9/_-]+\.(js|json)$/.test(filename) ||
-          filename.split("/").includes(".."))
+      if (
+        typeof filename !== "string" ||
+        !/^[a-zA-Z0-9/_-]+\.(js|json)$/.test(filename) ||
+        filename.split("/").includes("..")
+      )
         throw new Error("Invalid documentation topic.");
-      const result = await callTool(client, "read_sdk_documentation_topic", { filename });
+      const result = await callTool(client, "read_sdk_documentation_topic", {
+        filename,
+      });
       const content = getTextContent(result);
       if (result.isError || !content || /^error[:\s]/i.test(content.trim()))
         throw new Error(`Affinity could not load ${filename}.`);
@@ -1845,7 +2244,13 @@ app.whenReady().then(async () => {
     } catch (error) {
       const cached = await cachedSdkDocs();
       const topic = cached?.topics.find((item) => item.title === filename);
-      if (topic) return { success: true, data: topic.content, cached: true, version: cached.version };
+      if (topic)
+        return {
+          success: true,
+          data: topic.content,
+          cached: true,
+          version: cached.version,
+        };
       return { success: false, error: error.message };
     }
   });
@@ -1853,9 +2258,14 @@ app.whenReady().then(async () => {
   ipcMain.handle("search-docs", async (event, query) => {
     try {
       const { snapshot, cached } = await completeSdkDocsSnapshot();
-      return { success: true, data: {
-        results: searchSnapshot(snapshot, query), version: snapshot.version, cached,
-      } };
+      return {
+        success: true,
+        data: {
+          results: searchSnapshot(snapshot, query),
+          version: snapshot.version,
+          cached,
+        },
+      };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1871,43 +2281,59 @@ app.whenReady().then(async () => {
       });
       if (canceled || !filePath) return { success: true, canceled: true };
       await fs.writeFile(filePath, markdownForSnapshot(snapshot), "utf8");
-      return { success: true, data: { filePath, version: snapshot.version, cached } };
+      return {
+        success: true,
+        data: { filePath, version: snapshot.version, cached },
+      };
     } catch (error) {
       return { success: false, error: error.message };
     }
   });
 
   ipcMain.handle("get-api-monitor", async () => {
-    try { return { success: true, data: await apiMonitorStatus() }; }
-    catch (error) { return { success: false, error: error.message }; }
+    try {
+      return { success: true, data: await apiMonitorStatus() };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("sync-api-monitor", async () => {
     try {
       await syncApiMonitor();
       return { success: true, data: await apiMonitorStatus() };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   ipcMain.handle("scan-api-compatibility", async () => {
     try {
       const { changes } = await apiMonitorStatus();
-      if (!changes.length) return { success: true, data: { scripts: [], failed: 0 } };
+      if (!changes.length)
+        return { success: true, data: { scripts: [], failed: 0 } };
       const list = await callTool(client, "list_library_scripts", {});
       const listText = getTextContent(list).trim();
-      const titles = !listText || listText === "{}" ? [] : parseCsvTextContent(list);
+      const titles =
+        !listText || listText === "{}" ? [] : parseCsvTextContent(list);
       const scripts = [];
       let failed = 0;
       for (const title of titles) {
         try {
-          const result = await callTool(client, "read_library_script", { title });
+          const result = await callTool(client, "read_library_script", {
+            title,
+          });
           if (result.isError) throw new Error("Could not read script.");
           const calls = affectedCalls(getTextContent(result), changes);
           if (calls.length) scripts.push({ title, calls });
-        } catch { failed++; }
+        } catch {
+          failed++;
+        }
       }
       return { success: true, data: { scripts, failed } };
-    } catch (error) { return { success: false, error: error.message }; }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
 
   async function checkForUpdates(isManualCheck = false) {
@@ -1966,8 +2392,13 @@ app.whenReady().then(async () => {
   win.webContents.once("did-finish-load", () => checkForUpdates(false));
 
   // A version check is cheap when a snapshot already exists; new versions trigger the JSLib capture.
-  setTimeout(() => syncApiMonitor().catch((error) =>
-    console.warn("[API monitor] Sync deferred:", error.message)), 5000);
+  setTimeout(
+    () =>
+      syncApiMonitor().catch((error) =>
+        console.warn("[API monitor] Sync deferred:", error.message),
+      ),
+    5000,
+  );
 
   win.loadFile("index.html");
 });

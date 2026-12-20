@@ -1,58 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title data-i18n="app.title">Script Manager for Affinity</title>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="workspace.css">
-</head>
-<body>
-  <div class="app-frame">
-    <div class="app-body">
-      <aside class="sidebar">
-        <div class="brand-lockup">
-          <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label="Toggle sidebar"></button>
-        </div>
-
-        <nav class="nav" id="nav"></nav>
-
-      </aside>
-      <div class="workspace">
-        <header class="topbar">
-          <h1 id="page-title"></h1>
-          <div id="page-search"></div>
-          <div class="top-actions">
-            <div id="page-tools"></div>
-            <button class="brand-update" id="btn-brand-update" hidden></button>
-            <button class="icon-btn" id="btn-brand-gh" title="Script Manager on GitHub"></button>
-            <button class="accent-btn compact" id="btn-open-upload">
-              <span id="ico-upload"></span><span data-i18n="app.addScript">Add Script</span>
-            </button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title data-i18n="app.title">Script Manager for Affinity</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="workspace.css" />
+  </head>
+  <body>
+    <div class="app-frame">
+      <div class="app-body">
+        <aside class="sidebar">
+          <div class="brand-lockup">
+            <button
+              class="icon-btn btn-sidebar-toggle"
+              id="btn-sidebar-toggle"
+              aria-label="Toggle sidebar"
+            ></button>
           </div>
-        </header>
-        <div class="work-area">
-          <main class="main" id="main"></main>
-          <aside id="inspector" hidden></aside>
+
+          <nav class="nav" id="nav"></nav>
+        </aside>
+        <div class="workspace">
+          <header class="topbar">
+            <h1 id="page-title"></h1>
+            <div id="page-search"></div>
+            <div class="top-actions">
+              <div id="page-tools"></div>
+              <button
+                class="brand-update"
+                id="btn-brand-update"
+                hidden
+              ></button>
+              <button
+                class="icon-btn"
+                id="btn-brand-gh"
+                title="Script Manager on GitHub"
+              ></button>
+              <button class="accent-btn compact" id="btn-open-upload">
+                <span id="ico-upload"></span
+                ><span data-i18n="app.addScript">Add Script</span>
+              </button>
+            </div>
+          </header>
+          <div class="work-area">
+            <main class="main" id="main"></main>
+            <aside id="inspector" hidden></aside>
+          </div>
+          <footer class="statusbar">
+            <button id="bridge-status"></button>
+            <span id="brand-version"></span>
+          </footer>
         </div>
-        <footer class="statusbar">
-          <button id="bridge-status"></button>
-          <span id="brand-version"></span>
-        </footer>
+      </div>
+
+      <div class="drag-overlay" id="drag-overlay" hidden>
+        <div class="drag-overlay-inner">
+          <span class="drag-overlay-ico" id="drag-overlay-ico"></span>
+          <div class="drag-overlay-title">
+            <span class="drop-dot-js">.js · .afscript · .afscripts</span>
+          </div>
+          <div class="drag-overlay-sub" data-i18n="drop.choice"></div>
+        </div>
       </div>
     </div>
 
-    <div class="drag-overlay" id="drag-overlay" hidden>
-      <div class="drag-overlay-inner">
-        <span class="drag-overlay-ico" id="drag-overlay-ico"></span>
-        <div class="drag-overlay-title"><span class="drop-dot-js">.js · .afscript · .afscripts</span></div>
-        <div class="drag-overlay-sub" data-i18n="drop.choice"></div>
-      </div>
-    </div>
-  </div>
-
-  <script src="icons.js" defer></script>
-  <script src="workspace.js" defer></script>
-  <script src="renderer.js" defer></script>
-</body>
+    <script src="icons.js" defer></script>
+    <script src="workspace.js" defer></script>
+    <script src="renderer.js" defer></script>
+  </body>
 </html>

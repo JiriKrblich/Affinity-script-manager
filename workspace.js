@@ -4,6 +4,11 @@ const Workspace = (() => {
   const preference = (key, fallback) =>
     localStorage.getItem("workspace." + key) ?? fallback;
   const store = (key, value) => localStorage.setItem("workspace." + key, value);
+  function applyAppearance(value) {
+    document.documentElement.dataset.appearance =
+      value === "light" ? "light" : "dark";
+  }
+  applyAppearance(preference("appearance", "dark"));
   const starts = {
     local: "nav.myScripts",
     favorites: "community.favorites",
@@ -47,7 +52,10 @@ const Workspace = (() => {
   function initialize() {
     document.body.dataset.tone = preference("tone", "Midnight");
     const isMac = document.body.classList.contains("platform-darwin");
-    document.body.dataset.glass = preference("liquidGlass", isMac ? "yes" : "no");
+    document.body.dataset.glass = preference(
+      "liquidGlass",
+      isMac ? "yes" : "no",
+    );
     byId("brand-version").textContent = "v" + window.appVersion;
     byId("bridge-status").textContent = t("nav.affinityStatus");
     byId("bridge-status").onclick = () => navigate("affinity-status");
@@ -127,7 +135,7 @@ const Workspace = (() => {
   }
   function views(parent, page) {
     const bar = element("div", "view-buttons");
-    const options = { list: "list", grid: "grid", compact: "list" };
+    const options = { list: "list", grid: "grid", compact: "compact" };
     const apply = (value) => {
       document.body.dataset.view = value;
       for (const node of bar.children)
@@ -139,10 +147,6 @@ const Workspace = (() => {
         apply(value);
       });
       node.dataset.mode = value;
-      if (value === "compact")
-        node
-          .querySelector("path")
-          ?.setAttribute("d", "M2 3h12M2 6.3h12M2 9.7h12M2 13h12");
       bar.append(node);
     }
     apply(document.body.dataset.view);
@@ -157,19 +161,29 @@ const Workspace = (() => {
       line.append(control);
       card.append(line);
     }
-    const tones = ["Midnight", "Ink", "Slate", "Graphite", "Charcoal"];
-    row(
-      "ui.tone",
-      select(
-        t("ui.tone"),
-        Object.fromEntries(tones.map((k) => [k, k])),
-        document.body.dataset.tone,
-        (v) => {
-          document.body.dataset.tone = v;
-          store("tone", v);
-        },
-      ),
+    const appearance = select(
+      t("ui.appearance"),
+      { dark: t("ui.dark"), light: t("ui.light") },
+      document.documentElement.dataset.appearance,
+      (value) => {
+        applyAppearance(value);
+        store("appearance", value);
+      },
     );
+    appearance.id = "setting-appearance";
+    row("ui.appearance", appearance);
+    const tones = ["Midnight", "Ink", "Slate", "Graphite", "Charcoal"];
+    const tone = select(
+      t("ui.tone"),
+      Object.fromEntries(tones.map((k) => [k, k])),
+      document.body.dataset.tone,
+      (v) => {
+        document.body.dataset.tone = v;
+        store("tone", v);
+      },
+    );
+    tone.id = "setting-tone";
+    row("ui.tone", tone);
     row(
       "ui.start",
       select(
@@ -188,9 +202,10 @@ const Workspace = (() => {
       toggle.type = "checkbox";
       toggle.setAttribute("role", "switch");
       toggle.id = "setting-" + key;
-      toggle.checked = key === "liquidGlass"
-        ? document.body.dataset.glass === "yes"
-        : preference(key, "yes") === "yes";
+      toggle.checked =
+        key === "liquidGlass"
+          ? document.body.dataset.glass === "yes"
+          : preference(key, "yes") === "yes";
       toggle.onchange = () => {
         const value = toggle.checked ? "yes" : "no";
         store(key, value);
@@ -295,7 +310,11 @@ const Workspace = (() => {
     const parent = byId("page-tools");
     const group = element("div", "filter-group");
     parent.append(group);
-    if (category) group.append(category);
+    if (category) {
+      const field = element("div", "category-field");
+      field.append(category, Ico("chevronD", { size: 14 }));
+      group.append(field);
+    }
     const panel = element("div", "");
     const trigger = toolMenu(
       group,
@@ -420,6 +439,7 @@ const Workspace = (() => {
     nameCell,
     actions,
     update,
+    updateAction,
     community,
   }) {
     row.classList.add("library-row");
@@ -450,16 +470,21 @@ const Workspace = (() => {
       if (!result?.success) return alert(result?.error || t("common.error"));
       openRunModal({ name: it.name, code: result.data.code });
     };
-    const updateAction = () => row.querySelector(".tag-clickable").click();
-    const quick =
-      state.nav === "updates"
-        ? button(t("community.update"), "download", updateAction)
-        : button(
-            t(active ? "action.run" : "community.install"),
-            active ? "terminal" : "download",
-            active ? run : install,
-          );
-    quick.disabled = !online && state.nav !== "updates";
+    const shortcuts = element("div", "library-actions");
+    const quick = button(
+      t(active ? "action.run" : "community.install"),
+      active ? "play" : "install",
+      active ? run : install,
+    );
+    quick.disabled = !online;
+    if (state.nav !== "updates") shortcuts.append(quick);
+    if (update) {
+      const label = t("community.update") + " · v" + update.version;
+      const upgrade = button(label, "update", updateAction);
+      upgrade.className = "accent-btn compact update row-update";
+      upgrade.append(element("span", "", "v" + update.version));
+      shortcuts.append(upgrade);
+    }
     const meta = element("div", "script-meta");
     if (it.version) meta.append(element("span", "", "v" + it.version));
     meta.append(element("span", active ? "installed" : "", status));
@@ -471,7 +496,7 @@ const Workspace = (() => {
           [community.category, community.author].filter(Boolean).join(" · ") ||
           description.textContent;
     }
-    row.replaceChildren(art, nameCell, meta, quick);
+    row.replaceChildren(art, nameCell, meta, shortcuts);
     function inspect() {
       clearInspector();
       closed.delete(state.nav);
@@ -489,7 +514,7 @@ const Workspace = (() => {
       const controls = element("div", "detail-controls");
       const primary = button(
         t(active ? "action.run" : "community.install"),
-        active ? "terminal" : "download",
+        active ? "play" : "install",
         active ? run : install,
         "accent-btn compact",
       );
@@ -516,9 +541,9 @@ const Workspace = (() => {
         panel.append(
           button(
             t("community.update") + " · v" + update.version,
-            "download",
+            "update",
             updateAction,
-            "accent-btn compact script-update",
+            "accent-btn compact update script-update",
           ),
         );
       const details = element("dl", "file-details");
