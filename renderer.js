@@ -196,7 +196,9 @@ function navigate(id) {
   renderScreen();
 }
 
+let communityStatsTimer;
 async function renderScreen() {
+  clearInterval(communityStatsTimer);
   const main = document.getElementById("main");
   // Tear down any prior Ace instance so it doesn't leak or double-mount.
   if (activeEditor) {
@@ -2578,11 +2580,11 @@ async function renderCommunity(root) {
   function showCount(card, script) {
     const item = stats.get(script);
     if (!item || !card) return;
-    const count = document.createElement("span");
+    const count = card.querySelector(".community-downloads") || document.createElement("span");
     count.className = "community-downloads";
     count.title = summary(item);
     count.setAttribute("aria-label", count.title);
-    count.append(Ico("download", {size: 13}), number.format(item.downloads));
+    count.replaceChildren(Ico("download", {size: 13}), number.format(item.downloads));
     card.querySelector(".author").prepend(count);
   }
   const cards = new WeakMap();
@@ -2763,7 +2765,7 @@ async function renderCommunity(root) {
   renderCategories();
   paint();
 
-  const statsReady = (async () => {
+  async function refreshCounts() {
     const entries = await window.api.communityStatistics?.();
     if (!screen.isConnected || !entries?.length) return;
     const index = new Map(entries.map(item => [item.id, item]));
@@ -2771,11 +2773,17 @@ async function renderCommunity(root) {
       const item = index.get(script.id);
       if (!item || item.source !== script._source || item.url !== script.download_url ||
           item.version !== script.version) continue;
+      const prior = stats.get(script);
+      if (prior && summary(prior) === summary(item)) continue;
       stats.set(script, item);
       showCount(cards.get(script)?.card, script);
     }
     if (byDownloads()) paint();
-  })().catch(error => console.warn("Statistics unavailable", error));
+  }
+  const updateCounts = () => refreshCounts().catch(error => console.warn("Statistics unavailable", error));
+  const statsReady = updateCounts();
+  // Check for new snapshots while Community stays open, respecting the index cache.
+  communityStatsTimer = setInterval(updateCounts, 15 * 60 * 1000);
 
   // Registry validation is synchronous. Network availability probes run after first paint.
   if (res?.success && scripts.length) {
