@@ -1,0 +1,50 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
+const {createDistribution, parseIndex} = require("../community-distribution");
+const url = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/test.js";
+const metadata = {id:"test",version:"1",source:"official"};
+const item = {...metadata,url,sha256:createHash("sha256").update("ok").digest("hex"),
+  downloads:12,week:2,month:7,tag:"scripts-"+"a".repeat(40)};
+const manifest = {schema:1,entries:[item]};
+
+function fixture(status=200,body="ok",fallback="ok") {
+  const calls = [];
+  const api = createDistribution("official", async raw=>{
+    calls.push(raw);
+    return new Response(fallback);
+  }, async path=>{
+    calls.push(path);
+    return path.endsWith(".json") ? Response.json(manifest) : new Response(body,{status});
+  });
+  return {calls,api};
+}
+test("one index request, no release access until download",async()=>{
+  const {calls,api} = fixture();
+  await Promise.all([api.refresh(),api.statistics()]);
+  assert.equal(calls.length,1);
+  assert.equal((await api.statistics())[0].week,2);
+  assert.equal(await api.read(url,metadata),"ok");
+  assert.equal(calls.length,2);
+  assert.equal(calls[1],"https://github.com/JiriKrblich/Affinity-Community-Scripts/releases/download/"+item.tag+"/test-v1.js");
+});
+test("failed release transport permits only an identical raw copy",async()=>{
+  assert.equal(await fixture(503).api.read(url,metadata),"ok");
+  await assert.rejects(fixture(503,"","bad").api.read(url,metadata),/checksum/);
+  const {calls,api}=fixture(200,"bad");
+  await assert.rejects(api.read(url,metadata),/checksum/);
+  assert.equal(calls.length,2);
+});
+test("reject stale versions, mismatched paths, ambiguous entries and injected tags",async()=>{
+  const {calls,api}=fixture();
+  await assert.rejects(api.read(url,{...metadata,version:"2"}));
+  await assert.rejects(api.read(url+"x",metadata));
+  assert.equal(calls.length,1);
+  assert.throws(()=>parseIndex({schema:1,entries:[item,item]}));
+  assert.throws(()=>parseIndex({schema:1,entries:[{...item,tag:"../../other"}]}));
+});
+test("custom catalogs retain direct downloads",async()=>{
+  const {calls,api}=fixture();
+  await api.read(url,{...metadata,source:"custom"});
+  assert.deepEqual(calls,[url]);
+});

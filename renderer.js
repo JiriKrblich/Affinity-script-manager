@@ -77,6 +77,8 @@ function formatContributors(contributors) {
 
 function communityScriptMetadata(script) {
   return {
+    id: script.id,
+    source: script._source,
     name: script.name || "",
     description: script.description || "",
     version: script.version || "",

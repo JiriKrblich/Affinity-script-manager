@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('api', {
   toggleFavorite: (stem) => ipcRenderer.invoke('toggle-favorite', stem),
 
   // --- Komunitní Marketplace ---
+  communityStatistics: () => ipcRenderer.invoke('community-statistics'),
   listCommunityScripts: (verifyFiles = false) => ipcRenderer.invoke('list-community-scripts', verifyFiles),
   listScriptHistory: (script) => ipcRenderer.invoke('list-script-history', script),
   saveScriptRevision: (script, sha, action, filename) => ipcRenderer.invoke('save-script-revision', script, sha, action, filename),

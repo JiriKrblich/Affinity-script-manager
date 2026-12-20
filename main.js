@@ -15,6 +15,7 @@ const { topicNames, markdownForSnapshot, searchSnapshot } = require("./sdk-docs"
 const SERVER_URLS = ["http://[::1]:6767/sse", "http://127.0.0.1:6767/sse"];
 const DEFAULT_REPO =
   "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
+const distribution = require("./community-distribution").createDistribution(DEFAULT_REPO, fetchFresh);
 const COMMUNITY_ISSUES_URL =
   "https://github.com/JiriKrblich/Affinity-Community-Scripts/issues/new";
 
@@ -235,6 +236,21 @@ async function apiMonitorStatus() {
 // reopened. Bust the edge cache with a unique query param + no-cache headers so we
 // always pull the latest. Callers keep the clean URL for anything else (asset
 // resolution, _source), passing it here only at the fetch call site.
+async function writeCommunityScript(target, code) {
+  const temp = target + "." + require("node:crypto").randomUUID() + ".tmp";
+  await fs.writeFile(temp, code, { flag: "wx" });
+  try {
+    try {
+      await fs.copyFile(target, target + ".bak");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    await fs.rename(temp, target);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
+
 async function fetchFresh(url, options = {}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const sep = url.includes("?") ? "&" : "?";
@@ -1435,6 +1451,7 @@ app.whenReady().then(async () => {
   // Share in-flight requests across screens. Reopening the app or changing the
   // repository list always starts a fresh registry request.
   let catalog;
+  ipcMain.handle("community-statistics", () => distribution.statistics());
   ipcMain.handle("list-community-scripts", async (event, verifyFiles = false) => {
     try {
       const config = await getConfig();
@@ -1481,6 +1498,7 @@ app.whenReady().then(async () => {
     });
     for (const [index, url] of config.repositories.entries()) {
       const isDefault = url === DEFAULT_REPO;
+      if (isDefault) void distribution.refresh();
 
       const { response, featured, error: err } = await requests[index];
       if (err) {
@@ -1745,10 +1763,7 @@ app.whenReady().then(async () => {
     "download-community-script",
     async (event, downloadUrl, filename, metadata = {}) => {
       try {
-        const response = await fetchFresh(downloadUrl);
-        if (!response.ok)
-          throw new Error("Error downloading file from server.");
-        const code = await response.text();
+        const code = await distribution.read(downloadUrl, metadata);
         const downloadedMetadata = parseScriptMetadata(code, filename);
         const finalMetadata = {
           ...downloadedMetadata,
@@ -1761,11 +1776,7 @@ app.whenReady().then(async () => {
         const safeName =
           filename.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
 
-        await fs.writeFile(
-          path.join(localScriptsDir, safeName),
-          codeWithMetadata,
-          "utf8",
-        );
+        await writeCommunityScript(path.join(localScriptsDir, safeName), codeWithMetadata);
 
         try {
           await callTool(client, "save_script_to_library", {
@@ -1789,10 +1800,7 @@ app.whenReady().then(async () => {
     "save-community-script",
     async (event, downloadUrl, filename, metadata = {}) => {
       try {
-        const response = await fetchFresh(downloadUrl);
-        if (!response.ok)
-          throw new Error("Error downloading file from server.");
-        const code = await response.text();
+        const code = await distribution.read(downloadUrl, metadata);
         const downloadedMetadata = parseScriptMetadata(code, filename);
         const finalMetadata = {
           ...downloadedMetadata,
@@ -1804,11 +1812,7 @@ app.whenReady().then(async () => {
         const codeWithMetadata = upsertMetadataHeader(code, finalMetadata);
         const safeName =
           filename.toLowerCase().replace(/[^a-z0-9_-]/g, "-") + ".js";
-        await fs.writeFile(
-          path.join(localScriptsDir, safeName),
-          codeWithMetadata,
-          "utf8",
-        );
+        await writeCommunityScript(path.join(localScriptsDir, safeName), codeWithMetadata);
         return { success: true };
       } catch (error) {
         return { success: false, error: error.message };
