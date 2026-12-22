@@ -12,6 +12,9 @@ pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
         "official" => open::that("https://sdk.affinity.studio/"),
         "mcp" => open::that("https://github.com/Stolgeth/mcp.af"),
         "guide" => open::that("https://bolloplayer.github.io/affinity-mcp-setup/"),
+        "release" => {
+            open::that("https://github.com/JiriKrblich/Affinity-script-manager/releases/latest")
+        }
         "manager" | "github" => {
             open::that("https://github.com/JiriKrblich/Affinity-script-manager")
         }

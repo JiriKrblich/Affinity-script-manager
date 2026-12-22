@@ -75,7 +75,7 @@ pub async fn community_catalog(
     service.0.lock().await.load(repos, refresh).await
 }
 
-fn client() -> Result<Client, String> {
+pub(crate) fn client() -> Result<Client, String> {
     Client::builder()
         .https_only(true)
         .user_agent(concat!(
@@ -101,7 +101,7 @@ async fn bytes(mut response: Response, limit: usize) -> Result<Vec<u8>, String> 
     }
     Ok(buffer)
 }
-async fn json_file(http: &Client, url: &str) -> Result<Vec<u8>, RepoError> {
+pub(crate) async fn json_file(http: &Client, url: &str) -> Result<Vec<u8>, RepoError> {
     let error = |reason: &str, detail: String| RepoError {
         source: url.to_string(),
         reason: reason.into(),

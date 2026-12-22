@@ -7,6 +7,7 @@ mod files;
 mod folders;
 mod local;
 mod profiles;
+mod release;
 mod share;
 mod transfer;
 use asm_affinity::Bridge;
@@ -49,6 +50,7 @@ fn main() {
         .manage(Bridge::default())
         .manage(share::SystemClipboard::default())
         .invoke_handler(tauri::generate_handler![
+            release::check_updates,
             folders::main_folder,
             folders::plan_folder,
             folders::apply_folder,
