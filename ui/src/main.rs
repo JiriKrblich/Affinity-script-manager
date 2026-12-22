@@ -603,7 +603,7 @@ fn App() -> impl IntoView {
                           {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
                         </button>
                       </div>
-                      <div class="editor-host"><editor::Editor code dirty busy prefs=w.prefs/></div>
+                      <div class="editor-host"><editor::Editor w code dirty busy/></div>
                       {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                       <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
                     </div>

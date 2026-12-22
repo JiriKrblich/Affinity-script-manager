@@ -46,3 +46,15 @@
 .editor-host .rust-editor { height: 100%; }
 .editor-workspace .editor-pane { min-height: 0; }
 .nav-item:disabled { opacity: .56; cursor: default; }
+.code-surface { display: flex; flex-direction: column; height: 100%; }
+.code-find:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 6px 12px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.code-find input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); }
+.code-hit { background: #eaae3966; outline: 1px solid #eaae39; border-radius: 2px; }
