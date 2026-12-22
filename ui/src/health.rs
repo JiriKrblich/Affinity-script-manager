@@ -38,8 +38,7 @@ fn row(label: String, value: String, badge: Option<bool>) -> impl IntoView {
 pub fn Status(
     w: Workspace,
     query: RwSignal<String>,
-    connected: RwSignal<bool>,
-    status: RwSignal<crate::BridgeStatus>,
+    health_result: Callback<Result<(), String>>,
 ) -> impl IntoView {
     let result = RwSignal::new(None::<Result<Health, String>>);
     let entries = RwSignal::new(Vec::<Entry>::new());
@@ -61,8 +60,7 @@ pub fn Status(
             if result.is_disposed() {
                 return;
             }
-            connected.set(reply.is_ok());
-            status.set(crate::BridgeStatus::Health(reply.is_ok()));
+            health_result.run(reply.as_ref().map(|_| ()).map_err(Clone::clone));
             match &reply {
                 Ok(health) => {
                     log(

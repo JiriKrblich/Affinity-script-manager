@@ -53,8 +53,7 @@ async fn message(text: String, confirm: bool) -> bool {
 enum BridgeStatus {
     Checking,
     Library(usize),
-    Health(bool),
-    Error(String),
+    Disconnected(String),
 }
 
 impl BridgeStatus {
@@ -62,9 +61,7 @@ impl BridgeStatus {
         let detail = match self {
             Self::Checking => return w.t("affinityStatus.checking"),
             Self::Library(count) => w.t("ui.scriptCount").replace("{count}", &count.to_string()),
-            Self::Health(true) => w.t("affinityStatus.connected"),
-            Self::Health(false) => w.t("affinityStatus.disconnected"),
-            Self::Error(error) => return error.clone(),
+            Self::Disconnected(_) => w.t("affinityStatus.disconnected"),
         };
         format!("Affinity · {detail}")
     }
@@ -175,7 +172,9 @@ fn App() -> impl IntoView {
             };
             match call(command, json!({"name":name})).await {
                 Ok(keys) => favorites.set(keys),
-                Err(e) => status.set(BridgeStatus::Error(e)),
+                Err(e) => {
+                    message(e, false).await;
+                }
             }
             pending.set(false);
         });
@@ -203,7 +202,7 @@ fn App() -> impl IntoView {
         let question = dirty.get().then(|| w.t("editor.discard"));
         spawn_local(async move {
             if let Err(e) = call::<()>("protect_editor", json!({"question":question})).await {
-                status.set(BridgeStatus::Error(e));
+                message(e, false).await;
             }
         });
     });
@@ -275,25 +274,43 @@ fn App() -> impl IntoView {
     };
     let refresh_local = move || scan_files(false);
     refresh_local();
+    // A health check can finish while an earlier library request is in flight.
+    // Only the newest request may publish titles or change the footer.
+    let generation = RwSignal::new(0_u64);
+    let disconnect = move |error: String| {
+        scripts.set(Vec::new());
+        connected.set(false);
+        connecting.set(false);
+        status.set(BridgeStatus::Disconnected(error));
+    };
     let refresh = move || {
+        let request = generation.get_untracked().wrapping_add(1);
+        generation.set(request);
         connecting.set(true);
         status.set(BridgeStatus::Checking);
         spawn_local(async move {
-            match call::<Vec<String>>("library", json!({})).await {
+            let reply = call::<Vec<String>>("library", json!({})).await;
+            if generation.get_untracked() != request {
+                return;
+            }
+            match reply {
                 Ok(list) => {
                     connected.set(true);
                     status.set(BridgeStatus::Library(list.len()));
                     scripts.set(list);
+                    connecting.set(false);
                 }
-                Err(e) => {
-                    scripts.set(vec![]);
-                    connected.set(false);
-                    status.set(BridgeStatus::Error(e))
-                }
+                Err(error) => disconnect(error),
             }
-            connecting.set(false);
         });
     };
+    let health_result = Callback::new(move |result: Result<(), String>| match result {
+        Ok(()) => refresh(),
+        Err(error) => {
+            generation.update(|value| *value = value.wrapping_add(1));
+            disconnect(error);
+        }
+    });
     refresh();
     let new_file = move |_| {
         if busy.get_untracked() {
@@ -533,7 +550,7 @@ fn App() -> impl IntoView {
     let open = Callback::new(move |target: &'static str| {
         spawn_local(async move {
             if let Err(e) = call::<()>("open_target", json!({"target":target})).await {
-                status.set(BridgeStatus::Error(e));
+                message(e, false).await;
             }
         })
     });
@@ -639,7 +656,7 @@ fn App() -> impl IntoView {
               <div class="work-area">
                <Show when=move||page.get()=="community"><community::Panel w b_actions=community_actions b=browser query starred toggle=update_favorites/></Show>
                <Show when=move ||page.get()=="app-settings"><settings::Panel browser watched workspace=w dirty query/></Show>
-               <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
+               <Show when=move ||page.get()=="affinity-status"><health::Status w query health_result/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
                <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
@@ -695,7 +712,10 @@ fn App() -> impl IntoView {
                 </main>
                </Show>
               </div>
-              <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.with(|state|state.label(w))}</button><button id="brand-version" title=move||w.t("release.check") disabled=move||checking.get() on:click=move |_|check_release(true)>
+              <footer class="statusbar"><button id="bridge-status" title=move ||status.with(|state|match state {
+                BridgeStatus::Disconnected(error) => error.clone(),
+                _ => w.t("nav.affinityStatus"),
+              }) on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.with(|state|state.label(w))}</button><button id="brand-version" title=move||w.t("release.check") disabled=move||checking.get() on:click=move |_|check_release(true)>
                 <span aria-live="polite">{move||match feedback.get(){""=>String::new(),key=>format!("{} · ",w.t(key))}}</span>
                 "v" {env!("CARGO_PKG_VERSION")}{move||checking.get().then_some(" …")}
               </button></footer>
