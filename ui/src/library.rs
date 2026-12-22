@@ -294,7 +294,8 @@ pub fn Library(
                     </div>
                   }
                }/>
-               <Show when=move||!remote.with(Vec::is_empty)>
+              </div>
+              <Show when=move||!remote.with(Vec::is_empty)>
                  <h3>{move||w.t("nav.community")}</h3>
                  {move||remote.get().into_iter().map(|(name,image)|{
                      let target=name.clone();
@@ -302,8 +303,7 @@ pub fn Library(
                         <Preview image size=16/>{name}{icon("chevronR",14)}
                      </button>}
                  }).collect_view()}
-               </Show>
-              </div>
+              </Show>
               </div>}>
                 <crate::watched::Table differences w watched query inventory connected busy install request_run/>
               </Show>
