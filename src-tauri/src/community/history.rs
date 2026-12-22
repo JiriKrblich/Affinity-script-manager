@@ -228,6 +228,28 @@ pub async fn save_revision(
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "requires captured GitHub history and script bytes"]
+    fn github_snapshot() {
+        let bytes = std::fs::read(std::env::var_os("ASM_HISTORY_RESPONSE").unwrap()).unwrap();
+        let data =
+            std::fs::read_to_string(std::env::var_os("ASM_REVISION_SOURCE").unwrap()).unwrap();
+        let recent = commits(&bytes).unwrap();
+        assert!((1..=10).contains(&recent.len()));
+        let rev = &recent[0];
+        let entry = Entry {
+            name: "Markdown import to text frame".into(),
+            ..Default::default()
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = Library::open(tmp.path()).unwrap();
+        let (receipt, code) =
+            write(&lib, &entry, &rev.sha, RevisionAction::Copy, &data, None).unwrap();
+        assert!(receipt.file.ends_with(&format!("-{}.js", &rev.sha[..7])));
+        assert!(code.ends_with(&data));
+        assert_eq!(lib.read(&receipt.file).unwrap(), code);
+        assert!(receipt.installation.is_none());
+    }
+    #[test]
     fn copies_restore_and_conflicts() {
         let tmp = tempfile::tempdir().unwrap();
         let lib = Library::open(tmp.path()).unwrap();
