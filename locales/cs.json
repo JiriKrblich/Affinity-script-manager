@@ -5,6 +5,7 @@
   "editor.next": "Další výskyt",
   "editor.closeFind": "Zavřít hledání",
   "sync.changed": "Místní skript se liší od kopie v Affinity. Před instalací smaž starou kopii v Affinity.",
+  "release.prompt": "Je dostupná verze v{version}. Otevřít stránku pro stažení?",
   "release.check": "Zkontrolovat aktualizace",
   "release.current": "Aplikace je aktuální",
   "release.update": "Aktualizovat na",

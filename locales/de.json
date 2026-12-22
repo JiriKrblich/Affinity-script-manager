@@ -5,6 +5,7 @@
   "editor.next": "Nächster Treffer",
   "editor.closeFind": "Suche schließen",
   "sync.changed": "Die lokale Version weicht ab. Entferne vor der Neuinstallation die alte Kopie in Affinity.",
+  "release.prompt": "Version v{version} ist verfügbar. Downloadseite öffnen?",
   "release.check": "Nach Updates suchen",
   "release.current": "Die App ist aktuell",
   "release.update": "Aktualisieren auf",

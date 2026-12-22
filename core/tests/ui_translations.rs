@@ -49,3 +49,15 @@ fn english_covers_ui_keys() {
         "Missing or empty English translations: {missing:?}"
     );
 }
+
+#[test]
+fn release_prompt_names_the_version_in_every_language() {
+    for (locale, json) in CATALOGS {
+        let translations: BTreeMap<String, String> = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            translations["release.prompt"].matches("{version}").count(),
+            1,
+            "{locale}"
+        );
+    }
+}

@@ -29,6 +29,10 @@ cargo clippy --locked --workspace --exclude asm-ui --all-targets -- -D warnings
 
 The packaging tests inspect the generated web directory after Trunk finishes. Other ignored tests require local fixtures, network access or a running Affinity instance.
 
+## Release version
+
+Set `workspace.package.version` in the root Cargo.toml and refresh Cargo.lock. Both the UI and the native package inherit this version. Use a matching stable GitHub tag such as `v2.0.0` for public releases. The app compares stable versions and opens the repository’s latest release page after confirmation. It does not construct an installer URL or parse filenames. Attach the DMG, NSIS installers and AppImages with distinct platform and architecture names. Existing Electron clients also open the release page.
+
 ## Installers
 
 Run `bash build.sh --plan all` for the host-specific command list. Install missing Rust targets with `rustup target add` first.

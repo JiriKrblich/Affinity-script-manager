@@ -92,6 +92,13 @@ fn App() -> impl IntoView {
             w.open.set(false);
         }
     });
+    let open = Callback::new(move |target: &'static str| {
+        spawn_local(async move {
+            if let Err(e) = call::<()>("open_target", json!({"target":target})).await {
+                message(e, false).await;
+            }
+        })
+    });
     let upgrade = RwSignal::new(None::<String>);
     let checking = RwSignal::new(false);
     let feedback = RwSignal::new("");
@@ -107,7 +114,14 @@ fn App() -> impl IntoView {
                     if manual && version.is_none() {
                         feedback.set("release.current");
                     }
-                    upgrade.set(version);
+                    upgrade.set(version.clone());
+                    if let Some(version) = version {
+                        let question =
+                            untrack(|| w.t("release.prompt")).replace("{version}", &version);
+                        if message(question, true).await {
+                            open.run("release");
+                        }
+                    }
                 }
                 Err(_) if manual => feedback.set("ui.unavailable"),
                 Err(_) => {}
@@ -547,13 +561,6 @@ fn App() -> impl IntoView {
         }
     });
     let count = Memo::new(move |_| local_files.with(Vec::len));
-    let open = Callback::new(move |target: &'static str| {
-        spawn_local(async move {
-            if let Err(e) = call::<()>("open_target", json!({"target":target})).await {
-                message(e, false).await;
-            }
-        })
-    });
     let navigate = Callback::new(move |id: &'static str| match id {
         "issues" => open.run(id),
 

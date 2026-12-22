@@ -5,6 +5,7 @@
   "editor.next": "다음 항목",
   "editor.closeFind": "검색 닫기",
   "sync.changed": "로컬 버전이 다릅니다. 다시 설치하기 전에 Affinity에서 이전 버전을 삭제하세요.",
+  "release.prompt": "새 버전 v{version}을 사용할 수 있습니다. 다운로드 페이지를 여시겠습니까?",
   "release.check": "업데이트 확인",
   "release.current": "최신 버전입니다",
   "release.update": "업데이트",

@@ -5,6 +5,7 @@
   "editor.next": "次の一致",
   "editor.closeFind": "検索を閉じる",
   "sync.changed": "ローカル版と異なります。再インストールする前に Affinity で古いコピーを削除してください。",
+  "release.prompt": "バージョン v{version} が利用可能です。ダウンロードページを開きますか？",
   "release.check": "更新を確認",
   "release.current": "最新版です",
   "release.update": "更新先",

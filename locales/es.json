@@ -5,6 +5,7 @@
   "editor.next": "Siguiente coincidencia",
   "editor.closeFind": "Cerrar búsqueda",
   "sync.changed": "La copia local es diferente. Elimina la copia anterior en Affinity antes de reinstalar.",
+  "release.prompt": "La versión v{version} está disponible. ¿Abrir la página de descarga?",
   "release.check": "Buscar actualizaciones",
   "release.current": "Aplicación actualizada",
   "release.update": "Actualizar a",
