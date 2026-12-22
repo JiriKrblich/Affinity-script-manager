@@ -251,8 +251,17 @@ mod tests {
         let s = cache::load(&path).unwrap();
         assert!(s.valid());
         assert!(!s.search("nodes.js").is_empty());
-        assert!(s.markdown().starts_with("# Affinity SDK 3.1.0\n"));
-        assert!(s.markdown().contains("## nodes.js"));
+        let source: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path.join("sdk_docs_snapshot.json")).unwrap())
+                .unwrap();
+        let version = source["version"].as_str().unwrap();
+        assert_eq!(s.version, version);
+        let markdown = s.markdown();
+        assert_eq!(
+            markdown.lines().next().unwrap(),
+            format!("# Affinity SDK {version}")
+        );
+        assert!(markdown.contains("## nodes.js"));
         println!("{} · {} topics", s.version, s.topics.len());
     }
     #[test]
