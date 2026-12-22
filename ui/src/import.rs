@@ -23,7 +23,7 @@ impl Import {
             || !self.result.with(Vec::is_empty)
             || !self.error.with(String::is_empty)
     }
-    pub fn setup(self, busy: RwSignal<bool>, confirm: RwSignal<bool>) -> Callback<bool> {
+    pub fn setup(self, busy: RwSignal<bool>, confirm: Memo<bool>) -> Callback<bool> {
         let pick = Callback::new(move |dropped: bool| {
             if busy.get_untracked() || confirm.get_untracked() || untrack(|| self.active()) {
                 return;

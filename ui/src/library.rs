@@ -18,6 +18,7 @@ pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Resu
 
 #[component]
 pub fn Library(
+    request_run: Callback<crate::run::Target>,
     edited_file: Memo<Option<String>>,
     dirty: RwSignal<bool>,
     file_changed: Callback<(String, Option<String>)>,
@@ -42,6 +43,13 @@ pub fn Library(
     refresh: Callback<bool>,
     busy: RwSignal<bool>,
 ) -> impl IntoView {
+    let run_script = Callback::new(move |script: Script| {
+        request_run.run(if local.get_untracked() {
+            crate::run::Target::Disk(script)
+        } else {
+            crate::run::Target::Affinity(script.file)
+        });
+    });
     let install = Callback::new(move |script: Script| {
         if busy.get_untracked() || !confirm_install(w, &script.info.name) {
             return;
@@ -155,6 +163,8 @@ pub fn Library(
                           <button class="icon-btn" title=move ||w.t("community.install") disabled=move ||busy.get()||!connected.get()
                             on:click=move |e|{e.stop_propagation();install.run(item.get_value());}>{icon("install",15)}</button>
                         </Show>
+                        <button class="icon-btn" disabled=move ||busy.get()||!connected.get() title=move ||w.t("community.runWithoutInstall")
+                          on:click=move |ev|{ev.stop_propagation();run_script.run(item.get_value());}>{icon("play",15)}</button>
                         <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
                           on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button>
                       </div>
@@ -163,7 +173,7 @@ pub fn Library(
                }/>
               </div>
               </div>}>
-                <crate::watched::Table w watched query inventory connected busy install/>
+                <crate::watched::Table w watched query inventory connected busy install request_run/>
               </Show>
             </div>
           </div>
@@ -178,14 +188,15 @@ pub fn Library(
                 view!{<p>{s.info.description}</p><p>{s.info.author} " " {s.info.version}</p><p>{s.file}</p><p>{format!("{:.1} KiB · {}",s.size as f64/1024.,String::from(date))}</p>}
             })}
             {move ||choice.get().filter(|_|!local.get()).map(|s|view!{<crate::transfer::RemoteDetails w title=s.file/>})}
-            <div class="detail-controls">
+            <div class="detail-controls" style="flex-wrap:wrap">
              <Show when=move ||!local.get()>
                 <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(s)=choice.get_untracked(){download.set(Some(s.file))}>{icon("download",15)}{move ||w.t("download.toLibrary")}</button>
              </Show>
              <Show when=move ||local.get()&&choice.with(|s|s.as_ref().is_some_and(|s|inventory.with(|inv|!inv.includes(s))))>
                 <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(s)=choice.get_untracked(){install.run(s)}>{move ||w.t("community.install")}</button>
              </Show>
-             <button class="accent-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("nav.codeEditor")}</button>
+             <button class="accent-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(file)=choice.get_untracked(){run_script.run(file)}>{icon("play",15)}{move ||w.t("action.run")}</button>
+             <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get_untracked(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("action.edit")}</button>
             </div>
             <Show when=move ||local.get()>
               <div class="detail-more">

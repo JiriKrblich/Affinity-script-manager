@@ -9,6 +9,7 @@ mod library;
 mod mutation;
 mod nav;
 mod resources;
+mod run;
 use icons::icon;
 mod editor;
 mod import;
@@ -65,7 +66,14 @@ fn App() -> impl IntoView {
     let selected = RwSignal::new(String::new());
     let dirty = RwSignal::new(false);
     let busy = RwSignal::new(false);
-    let confirm = RwSignal::new(false);
+    let target = RwSignal::new(None::<run::Target>);
+    let confirm = Memo::new(move |_| target.with(Option::is_some));
+    let request_run = Callback::new(move |script: run::Target| {
+        if !busy.get_untracked() && !confirm.get_untracked() {
+            target.set(Some(script));
+        }
+    });
+    let close_run = Callback::new(move |()| target.set(None));
     let output = RwSignal::new(String::new());
     let preview = RwSignal::new(None::<String>);
     let render = move |_| {
@@ -272,7 +280,7 @@ fn App() -> impl IntoView {
         });
     };
     let keys = move |ev: leptos::ev::KeyboardEvent| {
-        if untrack(|| import.active()) {
+        if confirm.get_untracked() || untrack(|| import.active()) {
             return;
         }
         if (ev.meta_key() || ev.ctrl_key())
@@ -294,20 +302,6 @@ fn App() -> impl IntoView {
             ev.prevent_default();
             save();
         }
-    };
-    let run = move |_| {
-        confirm.set(false);
-        preview.set(None);
-        busy.set(true);
-        let source = code.get_untracked();
-        spawn_local(async move {
-            output.set(match call::<String>("run", json!({"code":source})).await {
-                Ok(s) if s.is_empty() => "Done".into(),
-                Ok(s) => s,
-                Err(e) => e,
-            });
-            busy.set(false);
-        });
     };
     let watched = watched::Watched::default();
     watched.refresh();
@@ -450,7 +444,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">
@@ -475,7 +469,7 @@ fn App() -> impl IntoView {
                           <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|filename.set(event_target_value(&ev))/>
                         </div>
                         <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>{move ||w.t("ui.preview")}</button>
-                        <button class="gh-btn compact" id="ed-run" disabled=move ||busy.get()||code.with(String::is_empty) on:click=move |_|confirm.set(true)>{icon("play",13)}{move ||w.t("action.run")}</button>
+                        <button class="gh-btn compact" id="ed-run" disabled=move ||busy.get()||code.with(String::is_empty) on:click=move |_|request_run.run(run::Target::Editor(filename.get_untracked(),code.get_untracked()))>{icon("play",13)}{move ||w.t("action.run")}</button>
                         <button class="accent-btn compact" id="ed-save" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
                           {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
                         </button>
@@ -493,14 +487,7 @@ fn App() -> impl IntoView {
             </div>
           </div>
           <import::Dialog w import busy edit refresh=refresh_tab may_replace=allow_edit/>
-          <Show when=move ||confirm.get()>
-            <div class="modal-backdrop"><div class="modal" role="dialog">
-              <h2>"Run the current code in Affinity?"</h2>
-              <p>"Only run code you trust. It can change your open document."</p>
-              <div class="modal-actions"><button class="gh-btn" on:click=move |_|confirm.set(false)>{move ||w.t("action.cancel")}</button>
-              <button class="accent-btn" on:click=run>{move ||w.t("action.run")}</button></div>
-            </div></div>
-          </Show>
+          {move ||target.get().map(|target|view!{<run::Dialog w target busy close=close_run editor_output=output editor_preview=preview/>})}
         </div>
     }
 }

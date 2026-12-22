@@ -63,6 +63,7 @@ pub fn Controls(w: Workspace, watched: Watched) -> impl IntoView {
 
 #[component]
 pub fn Table(
+    request_run: Callback<crate::run::Target>,
     w: Workspace,
     watched: Watched,
     query: RwSignal<String>,
@@ -103,7 +104,9 @@ pub fn Table(
                <div class="row-name">{s.info.name}<div class="row-desc">{s.info.description}</div></div>
                <span>{move ||String::from(js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(modified as f64)).to_locale_date_string(&w.prefs.with(|p|p.language.clone()),&wasm_bindgen::JsValue::UNDEFINED))}</span>
                <span>{format!("{:.1} KiB",s.size as f64/1024.)}</span>
-               <span class="detail-link" title=path.clone()>{path.clone()}</span>
+               <div style="display:flex;align-items:center;min-width:0;gap:6px"><span class="detail-link" title=path.clone()>{path.clone()}</span>
+               <button class="icon-btn" title=move ||w.t("community.runWithoutInstall") disabled=move ||busy.get()||!connected.get()
+                on:click=move |_|request_run.run(crate::run::Target::Disk(target.get_value()))>{crate::icons::icon("play",15)}</button></div>
              </div>}
           }/>
         </div>
