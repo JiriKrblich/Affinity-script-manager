@@ -1,4 +1,5 @@
 pub mod filter;
+pub mod history;
 pub mod updates;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
