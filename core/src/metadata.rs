@@ -25,6 +25,15 @@ pub fn stem(name: &str) -> String {
         .collect()
 }
 
+pub fn renamed_file(input: &str) -> Option<String> {
+    let normalized = stem(input.trim());
+    let base = normalized.trim_matches('-');
+    if base.is_empty() || base.len() > 252 {
+        return None;
+    }
+    Some(format!("{base}.js"))
+}
+
 pub fn parse(code: &str, file: &str) -> Metadata {
     let fallback = file.strip_suffix(".js").unwrap_or(file);
     let header = code

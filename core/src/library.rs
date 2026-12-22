@@ -135,3 +135,150 @@ mod tests {
         );
     }
 }
+
+fn move_exclusive(old: &Path, new: &Path) -> io::Result<()> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        renameat_with(CWD, old, CWD, new, RenameFlags::NOREPLACE)?;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        fs::hard_link(old, new)?;
+        if let Err(e) = fs::remove_file(old) {
+            fs::remove_file(new)?;
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+impl Library {
+    fn checked_file(&self, item: &crate::metadata::Script) -> io::Result<PathBuf> {
+        let mut index = crate::index::Index::default();
+        let current = index.scan(self, std::slice::from_ref(&item.file), false)?;
+        if current.first() != Some(item) {
+            return Err(io::Error::other(
+                "File changed on disk. Reload the library.",
+            ));
+        }
+        Ok(self.0.join(&item.file))
+    }
+
+    pub fn rename(
+        &self,
+        profile: &Path,
+        item: &crate::metadata::Script,
+        input: &str,
+    ) -> io::Result<String> {
+        use crate::metadata::{renamed_file, stem};
+        let next = renamed_file(input).ok_or_else(|| io::Error::other("Invalid filename"))?;
+        validate(&next)?;
+        let old = self.checked_file(item)?;
+        if item.file == next {
+            return Ok(next);
+        }
+        let new = self.0.join(&next);
+        let old_key = stem(&item.file);
+        let new_key = stem(&next);
+        let shared = self
+            .list()?
+            .iter()
+            .any(|name| name != &item.file && stem(name) == old_key);
+        move_exclusive(&old, &new)?;
+        let update = || -> io::Result<()> {
+            if old_key == new_key || !crate::profile::favorites(profile)?.contains(&old_key) {
+                return Ok(());
+            }
+            crate::profile::update_configuration(profile, |config| {
+                let mut keys: Vec<String> =
+                    serde_json::from_value(config["favoriteScripts"].clone())?;
+                if keys.contains(&old_key) {
+                    if !shared {
+                        keys.retain(|key| key != &old_key);
+                    }
+                    if !keys.contains(&new_key) {
+                        keys.push(new_key);
+                    }
+                    config["favoriteScripts"] = serde_json::json!(keys);
+                }
+                Ok(())
+            })
+        };
+        if let Err(error) = update() {
+            move_exclusive(&new, &old).map_err(|e| {
+                io::Error::other(format!("{error}. Cannot restore original filename: {e}"))
+            })?;
+            return Err(error);
+        }
+        Ok(next)
+    }
+
+    pub fn remove(
+        &self,
+        item: &crate::metadata::Script,
+        trash: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<()> {
+        trash(&self.checked_file(item)?)
+    }
+}
+
+#[cfg(test)]
+mod mutation_tests {
+    use super::*;
+    use crate::{index::Index, metadata::Script, profile};
+    fn script(lib: &Library, name: &str) -> Script {
+        Index::default()
+            .scan(lib, &[name.into()], false)
+            .unwrap()
+            .remove(0)
+    }
+    #[test]
+    fn rename_preserves_content_and_favorite() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        lib.save("one.js", "// source", None).unwrap();
+        profile::toggle(dir.path(), "one.js").unwrap();
+        let item = script(&lib, "one.js");
+        let file = lib.rename(dir.path(), &item, "  Grid Tool.JS ").unwrap();
+        assert_eq!(file, "grid-tool.js");
+        assert_eq!(lib.read(&file).unwrap(), "// source");
+        assert_eq!(lib.list().unwrap(), [file]);
+        assert_eq!(profile::favorites(dir.path()).unwrap(), ["grid-tool"]);
+    }
+    #[test]
+    fn collision_and_configuration_failure_do_not_lose_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        lib.save("one.js", "first", None).unwrap();
+        lib.save("two.js", "second", None).unwrap();
+        let item = script(&lib, "one.js");
+        for bad in ["two", "---", "CON", "../two.js"] {
+            assert!(lib.rename(dir.path(), &item, bad).is_err());
+        }
+        fs::write(dir.path().join("config.json"), "{").unwrap();
+        assert!(lib.rename(dir.path(), &item, "renamed").is_err());
+        assert_eq!(lib.list().unwrap(), ["one.js", "two.js"]);
+        assert_eq!(lib.read("one.js").unwrap(), "first");
+        assert_eq!(lib.read("two.js").unwrap(), "second");
+    }
+    #[test]
+    fn stale_file_and_failed_trash_are_preserved() {
+        let d = tempfile::tempdir().unwrap();
+        let lib = Library::open(d.path()).unwrap();
+        lib.save("one.js", "old", None).unwrap();
+        let old = script(&lib, "one.js");
+        lib.save("one.js", "edited", Some("old")).unwrap();
+        assert!(lib.remove(&old, |_| panic!("stale file")).is_err());
+        assert!(lib.rename(d.path(), &old, "next").is_err());
+        let item = script(&lib, "one.js");
+        assert!(
+            lib.remove(&item, |_| Err(io::Error::other("no trash")))
+                .is_err()
+        );
+        assert_eq!(lib.read("one.js").unwrap(), "edited");
+        let backup = d.path().join("recycle");
+        lib.remove(&item, |p| fs::rename(p, &backup)).unwrap();
+        assert!(lib.list().unwrap().is_empty());
+        assert_eq!(fs::read_to_string(backup).unwrap(), "edited");
+    }
+}

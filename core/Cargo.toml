@@ -13,3 +13,6 @@ crc32fast = "1"
 sha2 = "0.10"
 zstd = "0.13"
 tempfile = "3"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1", features = ["fs"] }

@@ -9,6 +9,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 open = "5"
 rfd = "0.15"
+trash = "5"
 sys-locale = "0.3"
 asm-core.workspace = true
 serde.workspace = true

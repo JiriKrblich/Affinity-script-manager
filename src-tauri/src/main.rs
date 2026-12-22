@@ -67,6 +67,8 @@ fn main() {
             local::local_files,
             local::install_script,
             local::local_read,
+            local::rename_local,
+            local::trash_local,
             local::local_save
         ])
         .run(tauri::generate_context!())

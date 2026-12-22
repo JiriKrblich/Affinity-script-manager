@@ -112,6 +112,30 @@ pub async fn install_script(
     bridge.install(&file, &source).await
 }
 
+#[tauri::command]
+pub async fn rename_local(app: AppHandle, item: Script, name: String) -> Result<String, String> {
+    let root = crate::profiles::active(&app)?;
+    with_library(app, move |library| library.rename(&root, &item, &name)).await
+}
+#[tauri::command]
+pub async fn trash_local(app: AppHandle, item: Script) -> Result<(), String> {
+    with_library(app, move |library| {
+        library.remove(&item, |path| {
+            #[cfg(target_os = "macos")]
+            let context = {
+                use trash::macos::{DeleteMethod, TrashContextExtMacos};
+                let mut ctx = trash::TrashContext::new();
+                ctx.set_delete_method(DeleteMethod::NsFileManager);
+                ctx
+            };
+            #[cfg(not(target_os = "macos"))]
+            let context = trash::TrashContext::new();
+            context.delete(path).map_err(std::io::Error::other)
+        })
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
