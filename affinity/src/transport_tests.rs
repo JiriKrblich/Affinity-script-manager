@@ -543,10 +543,7 @@ async fn local_and_watched_installs_bind_to_the_confirmed_revision() {
                 .scripts
                 .remove(0)
         } else {
-            index
-                .scan(&lib, &lib.list().unwrap(), false)
-                .unwrap()
-                .remove(0)
+            index.local_listing(&lib).unwrap().remove(0)
         };
         let read = || match &item.folder {
             Some(path) => native::read_script(profile.path(), std::path::Path::new(path), file),

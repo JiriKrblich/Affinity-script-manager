@@ -198,14 +198,26 @@ mod tests {
     async fn edit_save_run_preview_reopen() {
         let temp = tempfile::tempdir().unwrap();
         let file = "test.js";
-        let initial = "console.log('before');";
+        use asm_core::review::{Review, check};
+        let initial = "console.log('asm-local-stale');";
         let edited = "console.log('asm-local-smoke');";
         let library = Library::open(temp.path()).unwrap();
         library.save(file, initial, None).unwrap();
-        let source = library.read(file).unwrap();
+        let mut index = Index::default();
+        let row = index.local_listing(&library).unwrap().remove(0);
+        let read = || library.read(&row.file).map_err(|e| e.to_string());
+        let source = read().unwrap();
+        assert_eq!(source.len(), edited.len());
         library.save(file, edited, Some(&source)).unwrap();
+        let Review::Changed(displayed) = check(&source, read()) else {
+            panic!("a same-length edit must invalidate the review");
+        };
+        let Review::Ready(confirmed) = check(&displayed, read()) else {
+            panic!("the newly reviewed revision should be ready");
+        };
+        assert_eq!(confirmed, edited);
         let bridge = Bridge::default();
-        let result = bridge.execute(&library.read(file).unwrap()).await.unwrap();
+        let result = bridge.execute(&confirmed).await.unwrap();
         assert_eq!(result.trim(), "asm-local-smoke");
         let preview = bridge.preview().await.unwrap();
         if let Some(image) = preview {
