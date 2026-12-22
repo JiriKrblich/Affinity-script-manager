@@ -5,6 +5,7 @@ pub mod language;
 pub mod api;
 pub mod community;
 pub mod docs;
+pub mod editor;
 pub mod health;
 pub mod highlight;
 pub mod import;
