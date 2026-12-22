@@ -49,14 +49,24 @@ pub mod native {
             Ok(())
         })
     }
-    pub fn read_script(root: &Path, folder: &Path, file: &str) -> io::Result<String> {
-        let allowed = paths(&profile::configuration(root)?)?
-            .into_iter()
-            .any(|dir| dir.canonicalize().is_ok_and(|p| p == folder));
-        if !allowed || !std::fs::symlink_metadata(folder)?.is_dir() {
-            return Err(io::Error::other("Folder is not watched"));
+    pub fn resolve_folder(root: &Path, folder: &Path) -> io::Result<PathBuf> {
+        for dir in paths(&profile::configuration(root)?)? {
+            // A disconnected or replaced directory must not grant access
+            // to a new symlink destination, even via its canonical name.
+            if !dir.is_absolute() || !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+                continue;
+            }
+            if let Ok(actual) = dir.canonicalize()
+                && (dir == folder || actual == folder)
+            {
+                return Ok(actual);
+            }
         }
-        Library(folder.to_owned()).read(file)
+        Err(io::Error::other("Folder is not watched or is offline"))
+    }
+
+    pub fn read_script(root: &Path, folder: &Path, file: &str) -> io::Result<String> {
+        Library(resolve_folder(root, folder)?).read(file)
     }
 
     pub fn scan(root: &Path, index: &mut Index) -> io::Result<Vec<Folder>> {
@@ -85,6 +95,31 @@ pub mod native {
     mod tests {
         use super::*;
         use std::fs;
+        #[test]
+        fn opening_requires_current_membership_and_an_existing_directory() {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let folder = root.join("watched");
+            fs::create_dir(&folder).unwrap();
+            let folder = folder.canonicalize().unwrap();
+            assert!(resolve_folder(root, &folder).is_err());
+            add(root, &folder).unwrap();
+            assert_eq!(resolve_folder(root, &folder).unwrap(), folder);
+            assert!(resolve_folder(root, root).is_err());
+            remove(root, &folder).unwrap();
+            assert!(resolve_folder(root, &folder).is_err());
+            add(root, &folder).unwrap();
+            fs::remove_dir(&folder).unwrap();
+            assert!(resolve_folder(root, &folder).is_err());
+            assert!(!folder.exists());
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink(root, &folder).unwrap();
+                assert!(resolve_folder(root, &folder).is_err());
+                assert!(resolve_folder(root, &root.canonicalize().unwrap()).is_err());
+            }
+        }
+
         #[test]
         fn read_checks_membership_and_changes() {
             let tmp = tempfile::tempdir().unwrap();

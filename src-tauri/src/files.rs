@@ -36,10 +36,20 @@ impl Target {
 }
 
 #[tauri::command]
-pub fn open_target(app: AppHandle, target: Target) -> Result<(), String> {
+pub fn open_target(app: AppHandle, target: Target, folder: Option<PathBuf>) -> Result<(), String> {
     match target.url() {
         Some(url) => open::that(url),
-        None => open::that(crate::profiles::library_path(&app)?),
+        None => {
+            let directory = match folder {
+                Some(folder) => asm_core::watched::native::resolve_folder(
+                    &crate::profiles::active(&app)?,
+                    &folder,
+                )
+                .map_err(|e| e.to_string())?,
+                None => crate::profiles::library_path(&app)?,
+            };
+            open::that(directory)
+        }
     }
     .map_err(|e| e.to_string())
 }
