@@ -4,6 +4,7 @@ mod files;
 mod folders;
 mod local;
 mod profiles;
+mod transfer;
 use asm_affinity::Bridge;
 
 use tauri::State;
@@ -50,6 +51,9 @@ fn main() {
             files::pick_scripts,
             files::close_import,
             files::save_import,
+            transfer::remote_metadata,
+            transfer::download_script,
+            transfer::export_script,
             affinity_health,
             library,
             read_script,

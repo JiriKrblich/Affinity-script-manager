@@ -1,0 +1,157 @@
+//! A webview can request a library name, never an arbitrary export path.
+use asm_affinity::Bridge;
+use asm_core::{
+    library::Library,
+    metadata::{self, Metadata},
+};
+use std::{io, path::Path};
+use tauri::{AppHandle, State};
+
+#[tauri::command]
+pub async fn remote_metadata(bridge: State<'_, Bridge>, title: String) -> Result<Metadata, String> {
+    let source = bridge.read(&title).await?;
+    Ok(metadata::parse(&source, &title))
+}
+
+fn save_new(root: &Path, name: &str, source: &str) -> io::Result<Option<String>> {
+    let stem = metadata::stem(name.trim());
+    if stem.is_empty() || source.trim().is_empty() {
+        return Err(io::Error::other("Empty script or filename"));
+    }
+    let file = format!("{stem}.js");
+    match Library::open(root)?.save(&file, source, None) {
+        Ok(()) => Ok(Some(file)),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[tauri::command]
+pub async fn download_script(
+    app: AppHandle,
+    bridge: State<'_, Bridge>,
+    title: String,
+    name: String,
+) -> Result<Option<String>, String> {
+    let root = crate::profiles::library_path(&app)?;
+    let source = bridge.read(&title).await?;
+    tauri::async_runtime::spawn_blocking(move || save_new(&root, &name, &source))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+fn export(path: &Path, source: &str) -> io::Result<()> {
+    let expanded = path.with_extension("js");
+    let append = path.extension().is_none();
+    let path = if append { expanded.as_path() } else { path };
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("Missing directory"))?;
+    let file = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| io::Error::other("Invalid filename"))?;
+    if !dir.is_dir() {
+        return Err(io::Error::other("Directory unavailable"));
+    }
+    let lib = Library::open(dir)?;
+    if append {
+        return lib.save(file, source, None);
+    }
+    // Only the native save dialog can approve replacing an existing script.
+    let original = match lib.read(file) {
+        Ok(code) => Some(code),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    lib.save(file, source, original.as_deref())
+}
+
+#[tauri::command]
+pub async fn export_script(
+    app: AppHandle,
+    bridge: State<'_, Bridge>,
+    file: String,
+    remote: bool,
+) -> Result<bool, String> {
+    let name = if remote {
+        format!("{}.js", metadata::stem(&file))
+    } else {
+        file.clone()
+    };
+    let source = if remote {
+        bridge.read(&file).await?
+    } else {
+        crate::local::local_read(app, file).await?
+    };
+    let Some(destination) = rfd::AsyncFileDialog::new()
+        .add_filter("JavaScript", &["js"])
+        .set_file_name(name)
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    let path = destination.path().to_owned();
+    tauri::async_runtime::spawn_blocking(move || export(&path, &source))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    #[test]
+    fn download_preserves_existing_and_export_preserves_bytes() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let source = "\u{feff}// Příliš\r\nconsole.log(42);\r\n";
+        let file = save_new(dir, "Grid Tool.js", source).unwrap().unwrap();
+        assert_eq!(file, "grid-tool.js");
+        assert!(save_new(dir, "GRID TOOL", "other").unwrap().is_none());
+        assert_eq!(fs::read(dir.join(file)).unwrap(), source.as_bytes());
+        assert!(save_new(dir, ".js", source).is_err());
+        assert!(save_new(dir, "blank", " ").is_err());
+        let target = dir.join("Copy.js");
+        export(&target, "old").unwrap();
+        assert!(export(&dir.join("Copy"), "other").is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+        export(&target, source).unwrap();
+        assert_eq!(fs::read(target).unwrap(), source.as_bytes());
+        assert!(export(&dir.join("config.json"), source).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn no_symlink_overwrite() {
+        let folder = tempfile::tempdir().unwrap();
+        let target = folder.path().join("real.js");
+        let link = folder.path().join("link.js");
+        fs::write(&target, "original").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(export(&link, "changed").is_err());
+        assert!(
+            save_new(folder.path(), "link", "changed")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(fs::read_to_string(target).unwrap(), "original");
+    }
+    #[tokio::test]
+    #[ignore = "requires Affinity with a nonempty library"]
+    async fn live_download_and_export() {
+        let bridge = Bridge::default();
+        let title = bridge.titles().await.unwrap().into_iter().next().unwrap();
+        let code = bridge.read(&title).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let file = save_new(root.path(), &title, &code).unwrap().unwrap();
+        let saved = Library::open(root.path()).unwrap().read(&file).unwrap();
+        assert_eq!(saved, code);
+        let dest = tempfile::tempdir().unwrap();
+        export(&dest.path().join(&file), &saved).unwrap();
+        assert_eq!(fs::read(dest.path().join(file)).unwrap(), code.as_bytes());
+    }
+}
