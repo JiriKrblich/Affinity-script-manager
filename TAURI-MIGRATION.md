@@ -183,3 +183,9 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 - Ověřený běh sestavení Trunk a Tauri na macOS arm64. Zobrazení skutečného zdroje z Affinity se zvýrazněním používá textové uzly a synchronizovanou textovou plochu. Testy pokrývají Unicode, nedopsané řetězce a komentáře i zdroj připomínající HTML.
 - Zvýraznění je zatím lexikální. Nad 512 KiB nebo 5 000 barevnými úseky se zobrazuje prostý text. Chybí plná shoda s Ace, testy IME, hledání, nastavitelná tabulace a ukládání.
+
+### Místní pracovní postup
+
+- Vývojový profil používá `com.jirikrblich.affinityscriptmanager.dev/MyScripts`. Nepřebírá ani nemění původní knihovnu. Editor podporuje nový soubor, místní kopii, načtení, kontrolu neuložených změn při přepnutí, uložení a Cmd/Ctrl+S. Před přepsáním kontroluje, zda se obsah od otevření nezměnil.
+- `ASM_SAMPLE_DIR=… cargo test --workspace --exclude asm-ui -- --include-ignored` prošel na macOS s Affinity a oběma exporty. 15 testů včetně vytvoření izolovaného souboru, otevření, úpravy, uložení, spuštění console.log přes skutečné MCP, požadavku na náhled a dalšího otevření souboru. Tento test volá Rust služby přímo. Interaktivní uložení z WebView je třeba ještě ověřit.
+- UI se kontroluje odděleně přes `cargo clippy -p asm-ui --target wasm32-unknown-unknown -- -D warnings`. Před nativními testy v čistém checkoutu sestavit UI pomocí `(cd ui && trunk build)`.

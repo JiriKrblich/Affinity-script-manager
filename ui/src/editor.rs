@@ -43,17 +43,15 @@ pub fn Editor(
             && !ev.meta_key()
             && !ev.ctrl_key()
             && !ev.alt_key()
+            && let Some(area) = input.get_untracked()
         {
-            if let Some(area) = input.get_untracked() {
-                ev.prevent_default();
-                if let (Ok(Some(a)), Ok(Some(b))) = (area.selection_start(), area.selection_end()) {
-                    if area
-                        .set_range_text_with_start_and_end_and_mode("  ", a, b, "end")
-                        .is_ok()
-                    {
-                        update();
-                    }
-                }
+            ev.prevent_default();
+            if let (Ok(Some(a)), Ok(Some(b))) = (area.selection_start(), area.selection_end())
+                && area
+                    .set_range_text_with_start_and_end_and_mode("  ", a, b, "end")
+                    .is_ok()
+            {
+                update();
             }
         }
     };

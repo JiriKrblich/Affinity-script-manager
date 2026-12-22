@@ -13,3 +13,6 @@ serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 asm-affinity = { path = "../affinity" }
+
+[dev-dependencies]
+tempfile = "3"

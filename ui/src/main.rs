@@ -49,6 +49,19 @@ fn App() -> impl IntoView {
             busy.set(false);
         });
     };
+    let local = RwSignal::new(false);
+    let local_files = RwSignal::new(Vec::<String>::new());
+    let original = RwSignal::new(None::<String>);
+    let filename = RwSignal::new(String::new());
+    let refresh_local = move || {
+        spawn_local(async move {
+            match call("local_files", json!({})).await {
+                Ok(files) => local_files.set(files),
+                Err(e) => output.set(e),
+            }
+        })
+    };
+    refresh_local();
     let refresh = move || {
         status.set("Connecting…".into());
         spawn_local(async move {
@@ -62,19 +75,45 @@ fn App() -> impl IntoView {
         });
     };
     refresh();
-    let load = move |title: String| {
-        if busy.get_untracked()
-            || (dirty.get_untracked()
-                && !window()
+    let may_replace = move || {
+        !busy.get_untracked()
+            && (!dirty.get_untracked()
+                || window()
                     .confirm_with_message("Discard unsaved changes?")
                     .unwrap_or(false))
-        {
+    };
+    let new_file = move |_| {
+        if !may_replace() {
+            return;
+        }
+        code.set("/**\n * name: New Script\n * description: \n */\n\n".into());
+        filename.set(String::new());
+        selected.set("New Script".into());
+        original.set(None);
+        dirty.set(true);
+        output.set(String::new());
+        preview.set(None);
+    };
+    let load = move |title: String| {
+        if !may_replace() {
             return;
         }
         busy.set(true);
+        let from_disk = local.get_untracked();
         spawn_local(async move {
-            match call::<String>("read_script", json!({"title":title})).await {
+            let result = if from_disk {
+                call::<String>("local_read", json!({"file":title})).await
+            } else {
+                call::<String>("read_script", json!({"title":title})).await
+            };
+            match result {
                 Ok(source) => {
+                    original.set(from_disk.then(|| source.clone()));
+                    filename.set(if from_disk {
+                        title.clone()
+                    } else {
+                        format!("{title}.js")
+                    });
                     code.set(source);
                     selected.set(title);
                     preview.set(None);
@@ -85,6 +124,56 @@ fn App() -> impl IntoView {
             }
             busy.set(false);
         });
+    };
+    let save = move || {
+        if busy.get_untracked() {
+            return;
+        }
+        let mut file = filename.get_untracked().trim().to_owned();
+        if file.is_empty() {
+            output.set("Enter a filename first.".into());
+            return;
+        }
+        if !file.ends_with(".js") {
+            file.push_str(".js");
+        }
+        let source = code.get_untracked();
+        let base = if file == selected.get_untracked() {
+            original.get_untracked()
+        } else {
+            None
+        };
+        busy.set(true);
+        spawn_local(async move {
+            match call::<()>(
+                "local_save",
+                json!({"file":file,"code":source,"original":base}),
+            )
+            .await
+            {
+                Ok(()) => {
+                    original.set(Some(source));
+                    filename.set(file.clone());
+                    selected.set(file);
+                    dirty.set(false);
+                    output.set("Saved to My Scripts".into());
+                    local.set(true);
+                    query.set(String::new());
+                    refresh_local();
+                }
+                Err(e) => output.set(e),
+            }
+            busy.set(false);
+        });
+    };
+    let keys = move |ev: leptos::ev::KeyboardEvent| {
+        if (ev.meta_key() || ev.ctrl_key())
+            && ev.key().eq_ignore_ascii_case("s")
+            && !confirm.get_untracked()
+        {
+            ev.prevent_default();
+            save();
+        }
     };
     let run = move |_| {
         confirm.set(false);
@@ -102,24 +191,31 @@ fn App() -> impl IntoView {
     };
     let filtered = move || {
         let q = query.get().to_lowercase();
-        scripts
-            .get()
-            .into_iter()
-            .filter(|s| s.to_lowercase().contains(&q))
-            .collect::<Vec<_>>()
+        (if local.get() {
+            local_files.get()
+        } else {
+            scripts.get()
+        })
+        .into_iter()
+        .filter(|s| s.to_lowercase().contains(&q))
+        .collect::<Vec<_>>()
     };
     view! {
-        <div class="app-frame">
+        <div class="app-frame" on:keydown=keys>
           <div class="app-body">
             <aside class="sidebar">
               <div class="brand-lockup" data-tauri-drag-region=""></div>
-              <nav class="nav"><button class="nav-item active" on:click=move |_|refresh()>"Affinity"</button></nav>
+              <nav class="nav">
+                <button class="nav-item" class:active=move ||local.get() on:click=move |_|{local.set(true);refresh_local();}>"My Scripts"</button>
+                <button class="nav-item" class:active=move ||!local.get() on:click=move |_|{local.set(false);refresh();}>"Affinity"</button>
+              </nav>
             </aside>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title">"My Scripts"</h1>
-                <div id="page-search"><input type="search" placeholder="Search scripts" on:input=move |ev|query.set(event_target_value(&ev))/></div>
+                <div id="page-search"><input type="search" placeholder="Search scripts" prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/></div>
                 <div class="top-actions">
+                  <button class="gh-btn compact" on:click=new_file>"New Script"</button>
                   <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>"Preview"</button>
                   <button class="accent-btn compact" disabled=move ||busy.get()||code.get().is_empty() on:click=move |_|confirm.set(true)>"Run in Affinity"</button></div>
               </header>
@@ -135,6 +231,13 @@ fn App() -> impl IntoView {
                 </main>
                 <aside id="inspector" style="width:60%;display:flex;flex-direction:column;gap:12px">
                  <h2>{move ||selected.get()} {move ||if dirty.get(){" •"}else{""}}</h2>
+                 <div class="save-bar">
+                   <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get()
+                     disabled=move ||busy.get() on:input=move |ev|filename.set(event_target_value(&ev))/>
+                   <button class="accent-btn compact" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
+                      {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){"Save"}else{"Save local copy"}}
+                   </button>
+                 </div>
                  <editor::Editor code dirty busy/>
                  {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                  <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>

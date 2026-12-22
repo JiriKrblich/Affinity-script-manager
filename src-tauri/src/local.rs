@@ -1,0 +1,72 @@
+use asm_core::library::Library;
+use tauri::{AppHandle, Manager};
+
+async fn with_library<T: Send + 'static>(
+    app: AppHandle,
+    task: impl FnOnce(&Library) -> std::io::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    let path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("MyScripts");
+    tauri::async_runtime::spawn_blocking(move || {
+        Library::open(&path)
+            .and_then(|lib| task(&lib))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn local_files(app: AppHandle) -> Result<Vec<String>, String> {
+    with_library(app, Library::list).await
+}
+
+#[tauri::command]
+pub async fn local_read(app: AppHandle, file: String) -> Result<String, String> {
+    with_library(app, move |library| library.read(&file)).await
+}
+
+#[tauri::command]
+pub async fn local_save(
+    app: AppHandle,
+    file: String,
+    code: String,
+    original: Option<String>,
+) -> Result<(), String> {
+    with_library(app, move |library| {
+        library.save(&file, &code, original.as_deref())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use asm_affinity::Bridge;
+
+    #[tokio::test]
+    #[ignore = "requires Affinity MCP and uses a temporary library"]
+    async fn edit_save_run_preview_reopen() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = "test.js";
+        let initial = "console.log('before');";
+        let edited = "console.log('asm-local-smoke');";
+        let library = Library::open(temp.path()).unwrap();
+        library.save(file, initial, None).unwrap();
+        let source = library.read(file).unwrap();
+        library.save(file, edited, Some(&source)).unwrap();
+        let bridge = Bridge::default();
+        let result = bridge.execute(&library.read(file).unwrap()).await.unwrap();
+        assert_eq!(result.trim(), "asm-local-smoke");
+        let preview = bridge.preview().await.unwrap();
+        if let Some(image) = preview {
+            assert!(image.starts_with("data:image/"));
+        }
+        drop(library);
+        let reopened = Library::open(temp.path()).unwrap();
+        assert_eq!(reopened.read(file).unwrap(), edited);
+    }
+}

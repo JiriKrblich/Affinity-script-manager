@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod local;
 use asm_affinity::Bridge;
 
 use tauri::State;
@@ -27,7 +28,15 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 fn main() {
     tauri::Builder::default()
         .manage(Bridge::default())
-        .invoke_handler(tauri::generate_handler![library, read_script, run, preview])
+        .invoke_handler(tauri::generate_handler![
+            library,
+            read_script,
+            run,
+            preview,
+            local::local_files,
+            local::local_read,
+            local::local_save
+        ])
         .run(tauri::generate_context!())
         .expect("failed to start Script Manager");
 }

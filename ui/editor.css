@@ -40,3 +40,14 @@
 .rust-editor .literal { color: light-dark(#965400,#ffbf78); }
 .rust-editor .string { color: light-dark(#366809,#ade28d); }
 .rust-editor .comment { color: var(--text-faint); }
+.save-bar { display: flex; align-items: center; gap: 8px; }
+.save-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding-inline: 12px;
+  background: var(--bg-app);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--pill);
+}
