@@ -129,6 +129,69 @@ pub fn newline(source: &str, a: u32, b: u32, unit: &str) -> Option<Edit> {
     })
 }
 
+/// Toggle line comments as one edit. Browser selection offsets count UTF-16
+/// units, while Rust slices use byte offsets.
+pub fn toggle_comment(source: &str, a: u32, b: u32) -> Option<Edit> {
+    let start = byte_at(source, a)?;
+    let end = byte_at(source, b)?;
+    let selected = source.get(start..end)?;
+    let from = source[..start].rfind('\n').map_or(0, |i| i + 1);
+    let to = if selected.ends_with('\n') {
+        end - 1
+    } else {
+        end + source[end..].find('\n').unwrap_or(source.len() - end)
+    };
+    let block = &source[from..to];
+    let (begin, finish) = selection(source, from..to);
+    let multiline = block.contains('\n');
+    let body = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
+    let uncomment = block.split('\n').all(|line| {
+        let text = &line[body(line)..];
+        (multiline && text.is_empty()) || text.starts_with("//")
+    });
+    let mut replacement = String::new();
+    let mut offsets = [a, b];
+    let mut position = begin;
+    for (number, line) in block.split('\n').enumerate() {
+        if number > 0 {
+            replacement.push('\n');
+            position += 1;
+        }
+        let (prefix, text) = line.split_at(body(line));
+        replacement.push_str(prefix);
+        position += prefix.len() as u32;
+        if multiline && text.is_empty() {
+            continue;
+        }
+        let rest = if uncomment {
+            let removed = if text.starts_with("// ") { 3 } else { 2 };
+            for offset in &mut offsets {
+                if *offset > position {
+                    *offset = offset.saturating_sub(removed).max(position);
+                }
+            }
+            &text[removed as usize..]
+        } else {
+            for offset in &mut offsets {
+                if *offset >= position {
+                    *offset += 3;
+                }
+            }
+            replacement.push_str("// ");
+            position += 3;
+            text
+        };
+        replacement.push_str(rest);
+        position += rest.encode_utf16().count() as u32;
+    }
+    (replacement != block).then_some(Edit {
+        start: begin,
+        end: finish,
+        replacement,
+        selection: (offsets[0], offsets[1]),
+    })
+}
+
 pub fn indent(
     source: &str,
     a: u32,
@@ -264,6 +327,31 @@ mod tests {
         assert_eq!(newline("  foo", 5, 5, "  ").unwrap().replacement, "\n  ");
         assert!(newline("foo", 3, 3, "  ").is_none());
         assert!(newline("🐈", 1, 1, "  ").is_none());
+    }
+
+    #[test]
+    fn comment_selection_preserves_unicode_indentation_and_next_line() {
+        let src = "🐈\n  x\n\n\t// y\nz";
+        let edit = toggle_comment(src, 5, 14).unwrap();
+        assert_eq!((edit.start, edit.end), (3, 13));
+        assert_eq!(edit.replacement, "  // x\n\n\t// // y");
+        assert_eq!(edit.selection, (8, 20));
+        let undo = toggle_comment("🐈\n  // x\n\n\t// // y\nz", 8, 20).unwrap();
+        assert_eq!(undo.replacement, "  x\n\n\t// y");
+        assert_eq!(undo.selection, (5, 14));
+        assert!(toggle_comment(src, 1, 2).is_none());
+    }
+
+    #[test]
+    fn comment_cursor_and_compact_comments() {
+        let edit = toggle_comment("  🐈", 4, 4).unwrap();
+        assert_eq!(edit.replacement, "  // 🐈");
+        assert_eq!(edit.selection, (7, 7));
+        let edit = toggle_comment("  //x", 3, 3).unwrap();
+        assert_eq!(edit.replacement, "  x");
+        assert_eq!(edit.selection, (2, 2));
+        assert_eq!(toggle_comment("", 0, 0).unwrap().replacement, "// ");
+        assert!(toggle_comment(" \n\t", 0, 3).is_none());
     }
 
     #[test]

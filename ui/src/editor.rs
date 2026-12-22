@@ -1,5 +1,5 @@
 use crate::{icons::icon, settings::Workspace};
-use asm_core::editor::{find, indent, newline, selected, selection};
+use asm_core::editor::{find, indent, newline, selected, selection, toggle_comment};
 use leptos::{html, prelude::*};
 
 #[component]
@@ -139,9 +139,11 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             close();
             return;
         }
-        if (ev.key() == "Tab" || (ev.key() == "Enter" && !ev.shift_key()))
-            && !ev.meta_key()
-            && !ev.ctrl_key()
+        let command = ev.meta_key() || ev.ctrl_key();
+        let comment = command && (ev.key() == "/" || ev.code() == "Slash");
+        let plain_edit =
+            !command && (ev.key() == "Tab" || (ev.key() == "Enter" && !ev.shift_key()));
+        if (comment || plain_edit)
             && !ev.alt_key()
             && let Some(area) = input.get_untracked()
             && let (Ok(Some(a)), Ok(Some(b))) = (area.selection_start(), area.selection_end())
@@ -153,7 +155,10 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
                 " ".repeat(width)
             };
             let source = area.value();
-            let edit = if ev.key() == "Enter" {
+            let edit = if comment {
+                ev.prevent_default();
+                toggle_comment(&source, a, b)
+            } else if ev.key() == "Enter" {
                 newline(&source, a, b, &unit)
             } else {
                 indent(&source, a, b, &unit, width, ev.shift_key())
