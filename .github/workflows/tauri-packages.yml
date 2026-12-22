@@ -38,7 +38,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64 xvfb xauth dbus-x11 at-spi2-core python3-pyatspi
       - name: Install Rust build tools
         run: |
           rustup default stable
@@ -56,6 +56,13 @@ jobs:
         run: cargo test --locked --workspace --exclude asm-ui
       - name: Inspect webview assets
         run: cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
+      - name: Open the packaged Linux editor
+        if: runner.os == 'Linux'
+        run: |
+          images=(target/${{ matrix.target }}/release/bundle/appimage/*.AppImage)
+          [[ ${#images[@]} == 1 && -f "${images[0]}" ]] || exit 1
+          chmod +x "${images[0]}"
+          timeout 120s dbus-run-session -- xvfb-run -a /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
       - name: Preserve test packages
         uses: actions/upload-artifact@v4
         with:

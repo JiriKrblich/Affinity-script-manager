@@ -39,3 +39,5 @@ Run `bash build.sh --plan all` for the host-specific command list. Install missi
 Find bundles under `target/<target>/release/bundle/`. The optional `--debug` flag after the architecture selects a debug native binary. The packaging workflow is manual and stores test artifacts for seven days. It does not publish releases.
 
 For local macOS checks use an ad hoc identity (`APPLE_SIGNING_IDENTITY=-`) without notarization credentials. Public distribution still requires Developer ID signing, notarization and verification on a separate Mac. The Tauri build enables the hardened runtime and uses no Electron-specific runtime entitlements.
+
+Both Linux runners open the AppImage in extraction mode under Xvfb with a temporary profile. The AT-SPI test activates Code Editor and checks that WebKit exposes an editable JavaScript field. This check does not exercise FUSE mounting or desktop integration.
