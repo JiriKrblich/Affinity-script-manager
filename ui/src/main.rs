@@ -188,6 +188,14 @@ fn App() -> impl IntoView {
                 .is_none_or(|s| filename.with(|name| code.with(|text| s.differs(name, text))))
         })
     });
+    Effect::new(move |_| {
+        let question = dirty.get().then(|| w.t("editor.discard"));
+        spawn_local(async move {
+            if let Err(e) = call::<()>("protect_editor", json!({"question":question})).await {
+                status.set(e);
+            }
+        });
+    });
     let edited_file = Memo::new(move |_| {
         saved_source.with(|saved| {
             saved

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
+mod close;
 mod community;
 mod docs;
 mod files;
@@ -41,7 +42,7 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-async fn message(window: tauri::Window, text: String, confirm: bool) -> bool {
+async fn message(window: tauri::WebviewWindow, text: String, confirm: bool) -> bool {
     use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
     let buttons = if confirm {
         MessageButtons::OkCancel
@@ -61,7 +62,15 @@ async fn message(window: tauri::Window, text: String, confirm: bool) -> bool {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(close::menu).on_menu_event(|app, event| {
+        if event.id().as_ref() == close::QUIT {
+            app.exit(0);
+        }
+    });
+    builder
+        .manage(close::Guard::default())
         .manage(watch::Monitor::default())
         .manage(community::Service::default())
         .manage(api::Monitor::default())
@@ -73,6 +82,7 @@ fn main() {
         .manage(share::SystemClipboard::default())
         .invoke_handler(tauri::generate_handler![
             message,
+            close::protect_editor,
             watch::scripts_changed,
             release::check_updates,
             folders::main_folder,
@@ -122,6 +132,7 @@ fn main() {
             local::trash_local,
             local::local_save
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start Script Manager");
+        .build(tauri::generate_context!())
+        .expect("failed to start Script Manager")
+        .run(close::handle);
 }
