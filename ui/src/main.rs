@@ -1,3 +1,13 @@
+mod icons;
+mod library;
+mod nav;
+use icons::icon;
+#[derive(Clone, serde::Deserialize)]
+struct Draft {
+    name: String,
+    code: String,
+}
+
 mod editor;
 mod settings;
 use leptos::prelude::*;
@@ -29,6 +39,10 @@ use serde::Serialize;
 #[component]
 fn App() -> impl IntoView {
     let w = settings::Workspace::init();
+    let page = RwSignal::new("local");
+    let search = NodeRef::<leptos::html::Input>::new();
+    let drafts = RwSignal::new(Vec::<Draft>::new());
+    let connected = RwSignal::new(false);
     let scripts = RwSignal::new(Vec::<String>::new());
     let query = RwSignal::new(String::new());
     let status = RwSignal::new(String::new());
@@ -69,10 +83,14 @@ fn App() -> impl IntoView {
         spawn_local(async move {
             match call::<Vec<String>>("library", json!({})).await {
                 Ok(list) => {
+                    connected.set(true);
                     status.set(format!("Affinity · {} scripts", list.len()));
                     scripts.set(list);
                 }
-                Err(e) => status.set(e),
+                Err(e) => {
+                    connected.set(false);
+                    status.set(e)
+                }
             }
         });
     };
@@ -88,6 +106,7 @@ fn App() -> impl IntoView {
         if !may_replace() {
             return;
         }
+        page.set("develop");
         code.set("/**\n * name: New Script\n * description: \n */\n\n".into());
         filename.set(String::new());
         selected.set("New Script".into());
@@ -116,6 +135,7 @@ fn App() -> impl IntoView {
                     } else {
                         format!("{title}.js")
                     });
+                    page.set("develop");
                     code.set(source);
                     selected.set(title);
                     preview.set(None);
@@ -170,6 +190,17 @@ fn App() -> impl IntoView {
     };
     let keys = move |ev: leptos::ev::KeyboardEvent| {
         if (ev.meta_key() || ev.ctrl_key())
+            && ev.key().eq_ignore_ascii_case("k")
+            && !w.open.get_untracked()
+        {
+            ev.prevent_default();
+            if let Some(node) = search.get_untracked() {
+                let _ = node.focus();
+                node.select();
+            }
+        }
+        if page.get_untracked() == "develop"
+            && (ev.meta_key() || ev.ctrl_key())
             && ev.key().eq_ignore_ascii_case("s")
             && !confirm.get_untracked()
             && !w.open.get_untracked()
@@ -192,7 +223,7 @@ fn App() -> impl IntoView {
             busy.set(false);
         });
     };
-    let filtered = move || {
+    let filtered = Memo::new(move |_| {
         let q = query.get().to_lowercase();
         (if local.get() {
             local_files.get()
@@ -202,54 +233,139 @@ fn App() -> impl IntoView {
         .into_iter()
         .filter(|s| s.to_lowercase().contains(&q))
         .collect::<Vec<_>>()
+    });
+    let count = Memo::new(move |_| local_files.with(Vec::len));
+    let open = Callback::new(move |target: &'static str| {
+        spawn_local(async move {
+            if let Err(e) = call::<()>("open_target", json!({"target":target})).await {
+                status.set(e);
+            }
+        })
+    });
+    let navigate = Callback::new(move |id: &'static str| match id {
+        "issues" => open.run(id),
+        "app-settings" => w.open.set(true),
+        _ => {
+            query.set(String::new());
+            page.set(id);
+        }
+    });
+    let refresh_tab =
+        Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
+    let load = Callback::new(load);
+    let use_draft = move |draft: Draft| {
+        filename.set(draft.name.clone());
+        selected.set(draft.name);
+        code.set(draft.code);
+        original.set(None);
+        dirty.set(true);
+        page.set("develop");
+        drafts.set(vec![]);
+        output.set(String::new());
+        preview.set(None);
     };
+    let add = move |_| {
+        if !may_replace() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            match call::<Vec<Draft>>("pick_scripts", json!({})).await {
+                Ok(mut files) if files.len() == 1 => use_draft(files.remove(0)),
+                Ok(files) => drafts.set(files),
+                Err(e) => status.set(e),
+            }
+            busy.set(false);
+        });
+    };
+    Effect::new(move |_| {
+        let body = document().body().unwrap();
+        let _ = body.set_attribute("data-page", page.get());
+        let _ = body.set_attribute("data-view", &w.prefs.with(|p| p.local_view.clone()));
+    });
+    let is_mac = window()
+        .navigator()
+        .user_agent()
+        .unwrap_or_default()
+        .contains("Macintosh");
+    if is_mac {
+        document().body().unwrap().set_class_name("platform-darwin");
+    }
     view! {
         <div class="app-frame" on:keydown=keys>
           <div class="app-body">
-            <aside class="sidebar">
-              <div class="brand-lockup" data-tauri-drag-region=""></div>
-              <nav class="nav">
-                <button class="nav-item" class:active=move ||local.get() on:click=move |_|{local.set(true);refresh_local();}>{move ||w.t("nav.myScripts")}</button>
-                <button class="nav-item" class:active=move ||!local.get() on:click=move |_|{local.set(false);refresh();}>"Affinity"</button>
-                <button class="nav-item" disabled=move ||busy.get() on:click=move |_|w.open.set(true)>{move ||w.t("nav.appSettings")}</button>
-              </nav>
-            </aside>
+            <nav::Sidebar w page navigate count/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
-                <h1 id="page-title">{move ||w.t("nav.myScripts")}</h1>
-                <div id="page-search"><input type="search" placeholder=move ||w.t("local.searchPlaceholder") prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/></div>
+                <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
+                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t("local.searchPlaceholder") prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
-                  <button class="gh-btn compact" on:click=new_file>{move ||w.t("editor.newScript")}</button>
-                  <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>{move ||w.t("ui.preview")}</button>
-                  <button class="accent-btn compact" disabled=move ||busy.get()||code.get().is_empty() on:click=move |_|confirm.set(true)>{move ||w.t("action.run")}</button></div>
+                  <div id="page-tools">
+                    <Show when=move ||page.get()=="local">
+                    <div class="filter-group"><div class="view-buttons">
+                     {["list","grid","compact"].into_iter().map(|mode|view!{
+                       <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
+                        aria-pressed=move ||w.prefs.with(|p|(p.local_view==mode).to_string())
+                        on:click=move |_|w.persist(|p|p.local_view=mode.into())>{icon(mode,15)}</button>
+                     }).collect_view()}
+                    </div></div></Show>
+                  </div>
+                  <button class="icon-btn" id="btn-brand-gh" title="GitHub" on:click=move |_|open.run("github")>{icon("github",15)}</button>
+                  <button class="accent-btn compact" id="btn-open-upload" disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
+                </div>
               </header>
               <div class="work-area">
-                <main class="main">
-                 <div class="screen">
-                   <For each=filtered
-                    key=|s|s.clone() children=move |title| {
-                        let label=title.clone();
-                        view!{<button class="file-choice" on:click=move |_|load(title.clone())>{label}</button>}
-                    }/>
+               <Show when=move ||page.get()=="local"><library::Library w local files=filtered local_files scripts load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||page.get()=="develop">
+                <main class="main" id="main">
+                 <div class="editor-workspace">
+                  <div class="editor-library">
+                    <button class="accent-btn compact" id="btn-new-script" on:click=new_file>{icon("plus",13)}{move ||w.t("editor.newScript")}</button>
+                    <div id="editor-tools">
+                      <button class="gh-btn compact" on:click=move |_|{local.set(!local.get_untracked());refresh_tab.run(local.get_untracked());}>{move ||if local.get(){w.t("nav.myScripts")}else{"Affinity".to_owned()}} " " {icon("chevronD",12)}</button>
+                      <span>{move ||filtered.with(Vec::len)}</span>
+                    </div>
+                    <div id="dev-local">
+                     <For each=move ||filtered.get() key=|s|s.clone() children=move |title| {
+                        let name=StoredValue::new(title);
+                        view!{<button class="file-choice" class:selected=move ||selected.get()==name.get_value() on:click=move |_|load.run(name.get_value())><span class="script-art">{icon("code",16)}</span>{name.get_value()}</button>}
+                     }/>
+                    </div>
+                  </div>
+                  <div class="editor-pane">
+                    <div class="editor-screen">
+                      <div class="editor-header">
+                        <button class="gh-btn compact" id="ed-back" title=move ||w.t("nav.myScripts") on:click=move |_|navigate.run("local")>{icon("back",15)}</button>
+                        <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
+                          <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|filename.set(event_target_value(&ev))/>
+                        </div>
+                        <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>{move ||w.t("ui.preview")}</button>
+                        <button class="gh-btn compact" id="ed-run" disabled=move ||busy.get()||code.with(String::is_empty) on:click=move |_|confirm.set(true)>{icon("play",13)}{move ||w.t("action.run")}</button>
+                        <button class="accent-btn compact" id="ed-save" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
+                          {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
+                        </button>
+                      </div>
+                      <div class="editor-host"><editor::Editor code dirty busy prefs=w.prefs/></div>
+                      {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
+                      <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
+                    </div>
+                  </div>
                  </div>
                 </main>
-                <aside id="inspector" style="width:60%;display:flex;flex-direction:column;gap:12px">
-                 <h2>{move ||selected.get()} {move ||if dirty.get(){" •"}else{""}}</h2>
-                 <div class="save-bar">
-                   <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get()
-                     disabled=move ||busy.get() on:input=move |ev|filename.set(event_target_value(&ev))/>
-                   <button class="accent-btn compact" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
-                      {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
-                   </button>
-                 </div>
-                 <editor::Editor code dirty busy prefs=w.prefs/>
-                 {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
-                 <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
-                </aside>
+               </Show>
               </div>
-              <footer class="statusbar">{move ||status.get()}</footer>
+              <footer class="statusbar"><span id="bridge-status" data-connected=move ||connected.get().to_string()>{move ||status.get()}</span><span id="brand-version">"v" {env!("CARGO_PKG_VERSION")}</span></footer>
             </div>
           </div>
+          <Show when=move ||!drafts.with(Vec::is_empty)>
+            <div class="modal-backdrop"><div class="modal">
+              <h2>{move ||w.t("app.addScript")}</h2>
+              <div style="overflow:auto;max-height:55vh">
+              {move ||drafts.get().into_iter().map(|d|view!{<button class="file-choice" on:click=move |_|use_draft(d.clone())>{d.name.clone()}</button>}).collect_view()}
+              </div>
+              <button class="gh-btn" on:click=move |_|drafts.set(vec![])>{move ||w.t("action.cancel")}</button>
+            </div></div>
+          </Show>
           <Show when=move ||w.open.get()><settings::Panel workspace=w dirty/></Show>
           <Show when=move ||confirm.get()>
             <div class="modal-backdrop"><div class="modal" role="dialog">

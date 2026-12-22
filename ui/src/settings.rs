@@ -73,6 +73,18 @@ impl Workspace {
         self.labels.set(Dictionary::new(&pref.language));
         self.prefs.set(pref);
     }
+    pub fn persist(self, change: impl FnOnce(&mut Preferences)) {
+        self.prefs.update(change);
+        let preferences = self.prefs.get_untracked();
+        self.settings
+            .update(|s| s.preferences = preferences.clone());
+        spawn_local(async move {
+            if let Err(e) = call::<()>("save_settings", json!({"preferences":preferences})).await {
+                self.error.set(e);
+                self.open.set(true);
+            }
+        });
+    }
     pub fn t(self, key: &str) -> String {
         self.labels.with(|d| d.get(key).to_owned())
     }

@@ -83,3 +83,6 @@
 .pref-content h2 { margin: 0 0 6px; }
 .pref-content [role="alert"]:empty { display: none; }
 .pref-content select { border-radius: var(--pill); padding-inline: 10px; }
+.editor-host .rust-editor { height: 100%; }
+.editor-workspace .editor-pane { min-height: 0; }
+.nav-item:disabled { opacity: .56; cursor: default; }
