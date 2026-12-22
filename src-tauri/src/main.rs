@@ -49,6 +49,7 @@ fn main() {
             community::repositories,
             community::change_repository,
             community::community_catalog,
+            community::download::community_script,
             profiles::settings,
             profiles::save_settings,
             profiles::switch_profile,

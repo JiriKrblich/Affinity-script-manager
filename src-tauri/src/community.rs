@@ -1,3 +1,4 @@
+pub mod download;
 use asm_core::{
     community::{
         Catalog, DEFAULT_REPO, Entry, Problem, RepoError,

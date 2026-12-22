@@ -384,6 +384,11 @@ fn App() -> impl IntoView {
     });
     let refresh_tab =
         Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
+    let community_actions = community::Actions {
+        busy,
+        refresh: refresh_tab,
+        request_run,
+    };
     let load = Callback::new(load);
     let edit = Callback::new(move |(name, source): (String, String)| {
         filename.set(name.clone());
@@ -446,7 +451,7 @@ fn App() -> impl IntoView {
                 </div>
               </header>
               <div class="work-area">
-               <Show when=move||page.get()=="community"><community::Panel w b=browser query starred files=local_files toggle=update_favorites/></Show>
+               <Show when=move||page.get()=="community"><community::Panel w b_actions=community_actions b=browser query starred files=local_files toggle=update_favorites/></Show>
                <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>

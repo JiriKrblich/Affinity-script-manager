@@ -12,6 +12,7 @@ pub enum Target {
     Disk(Script),
     Affinity(String),
     Editor(String, String),
+    Community(String, String),
 }
 impl Target {
     async fn read(&self) -> Result<String, String> {
@@ -24,7 +25,7 @@ impl Target {
                 .await
             }
             Self::Affinity(title) => call("read_script", json!({"title":title})).await,
-            Self::Editor(_, code) => Ok(code.clone()),
+            Self::Community(_, code) | Self::Editor(_, code) => Ok(code.clone()),
         }
     }
 }
@@ -40,7 +41,9 @@ pub fn Dialog(
 ) -> impl IntoView {
     let title = match &target {
         Target::Disk(item) => item.file.clone(),
-        Target::Affinity(title) | Target::Editor(title, _) => title.clone(),
+        Target::Community(title, _) | Target::Affinity(title) | Target::Editor(title, _) => {
+            title.clone()
+        }
     };
     let editor = matches!(target, Target::Editor(..));
     let target = StoredValue::new(target);

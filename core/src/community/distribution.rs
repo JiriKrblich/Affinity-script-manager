@@ -28,7 +28,7 @@ struct Pin {
     sha256: String,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Asset {
     version: String,
     url: String,

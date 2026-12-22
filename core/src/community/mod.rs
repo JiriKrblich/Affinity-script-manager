@@ -2,6 +2,25 @@ pub mod filter;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Action {
+    Save,
+    Install,
+    Run,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Receipt {
+    Review {
+        title: String,
+        code: String,
+    },
+    Local {
+        file: String,
+        installation: Option<Result<bool, String>>,
+    },
+}
+
 pub const DEFAULT_REPO: &str = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq, Eq)]
