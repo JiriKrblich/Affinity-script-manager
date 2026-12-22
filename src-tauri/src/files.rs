@@ -7,7 +7,12 @@ use tauri::AppHandle;
 pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
     match target.as_str() {
         "issues" => open::that("https://github.com/JiriKrblich/Affinity-script-manager/issues"),
-        "github" => open::that("https://github.com/JiriKrblich/Affinity-script-manager"),
+        "official" => open::that("https://sdk.affinity.studio/"),
+        "mcp" => open::that("https://github.com/Stolgeth/mcp.af"),
+        "guide" => open::that("https://bolloplayer.github.io/affinity-mcp-setup/"),
+        "manager" | "github" => {
+            open::that("https://github.com/JiriKrblich/Affinity-script-manager")
+        }
         "folder" => open::that(crate::profiles::library_path(&app)?),
         _ => return Err("Unknown destination".into()),
     }

@@ -1,6 +1,7 @@
 mod icons;
 mod library;
 mod nav;
+mod resources;
 use icons::icon;
 #[derive(Clone, serde::Deserialize)]
 struct Draft {
@@ -39,7 +40,11 @@ use serde::Serialize;
 #[component]
 fn App() -> impl IntoView {
     let w = settings::Workspace::init();
-    let page = RwSignal::new("local");
+    let page = RwSignal::new(match window().location().hash().as_deref() {
+        Ok("#resources") => "resources",
+        Ok("#develop") => "develop",
+        _ => "local",
+    });
     let search = NodeRef::<leptos::html::Input>::new();
     let drafts = RwSignal::new(Vec::<Draft>::new());
     let connected = RwSignal::new(false);
@@ -298,7 +303,7 @@ fn App() -> impl IntoView {
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
-                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t("local.searchPlaceholder") prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
+                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t(if page.get()=="resources"{"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||page.get()=="local">
@@ -315,6 +320,7 @@ fn App() -> impl IntoView {
                 </div>
               </header>
               <div class="work-area">
+               <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
                <Show when=move ||page.get()=="local"><library::Library w local files=filtered local_files scripts load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
