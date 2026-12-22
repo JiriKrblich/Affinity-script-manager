@@ -23,7 +23,7 @@ fn regular(path: &Path) -> io::Result<()> {
     }
     Ok(())
 }
-fn read_json(path: &Path) -> io::Result<Value> {
+pub fn read_json(path: &Path) -> io::Result<Value> {
     regular(path)?;
     serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)
 }
@@ -172,18 +172,35 @@ fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
     Ok((primary.is_some(), missing))
 }
 
+#[derive(Deserialize)]
+pub struct ImportedProfile {
+    pub source: PathBuf,
+    pub report: Report,
+}
+
+pub fn imported_profile(dest: &Path) -> io::Result<ImportedProfile> {
+    if !fs::symlink_metadata(dest)?.is_dir() {
+        return Err(invalid("Expected an imported profile directory"));
+    }
+    let marker = read_json(&dest.join(MARKER))?;
+    serde_json::from_value(marker).map_err(io::Error::other)
+}
+
 pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
     if dest.try_exists()? {
-        let marker = read_json(&dest.join(MARKER))?;
-        if marker["source"] != json!(source) {
+        let marker = imported_profile(dest)?;
+        if marker.source != source {
             return Err(invalid("Different profile already imported"));
         }
-        return Ok(serde_json::from_value(marker["report"].clone())?);
+        return Ok(marker.report);
     }
     if !fs::symlink_metadata(source)?.is_dir() {
         return Err(invalid("Invalid Electron profile"));
     }
-    let mut conf = read_json(&source.join("config.json"))?;
+    let config = source.join("config.json");
+    regular(&config)?;
+    let original = fs::read(&config)?;
+    let mut conf = serde_json::from_slice(&original)?;
     let (custom_folder, missing_folders) = normalize_config(&mut conf)?;
     let export_path = source.join(EXPORT);
     let has_workspace = export_path.try_exists()?;
@@ -214,10 +231,7 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
         regular(&sdk)?;
         fs::copy(&sdk, root.join("sdk_docs_snapshot.json"))?;
     }
-    fs::copy(
-        source.join("config.json"),
-        root.join("config.electron.json"),
-    )?;
+    fs::write(root.join("config.electron.json"), &original)?;
     atomic_json(&root.join("config.json"), &conf)?;
     save_preferences(root, &pref)?;
     let report = Report {
@@ -231,6 +245,12 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
         &root.join(MARKER),
         &json!({"source":source,"report":report}),
     )?;
+    regular(&config)?;
+    if fs::read(&config)? != original {
+        return Err(invalid(
+            "Electron settings changed during import. Retry after closing Electron.",
+        ));
+    }
     fs::rename(root, dest)?;
     Ok(report)
 }
@@ -399,6 +419,36 @@ mod tests {
             read_json(&dest.join("config.json")).unwrap()["scriptsDirectory"],
             json!(offline)
         );
+    }
+    #[test]
+    fn migration_backup_matches_original_bytes() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        let original = b"{  \"language\": \"cs\" }\r\n";
+        fs::write(src.join("config.json"), original).unwrap();
+        migrate(&src, &dest, "en").unwrap();
+        assert_eq!(
+            fs::read(dest.join("config.electron.json")).unwrap(),
+            original
+        );
+        assert_eq!(imported_profile(&dest).unwrap().report.scripts, 1);
+        fs::write(dest.join(MARKER), "{}").unwrap();
+        assert!(imported_profile(&dest).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn reject_redirected_import_and_marker() {
+        use std::os::unix::fs::symlink;
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        migrate(&src, &dest, "en").unwrap();
+        let link = d.path().join("link");
+        symlink(&dest, &link).unwrap();
+        assert!(migrate(&src, &link, "en").is_err());
+        let saved = dest.join("saved");
+        fs::rename(dest.join(MARKER), &saved).unwrap();
+        symlink(saved, dest.join(MARKER)).unwrap();
+        assert!(imported_profile(&dest).is_err());
     }
     #[test]
     fn do_not_replace_an_existing_unmarked_profile() {

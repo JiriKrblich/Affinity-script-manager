@@ -4,7 +4,7 @@ use asm_core::{
 };
 use serde::Serialize;
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 use tauri::{AppHandle, Manager};
@@ -24,25 +24,26 @@ fn imported(base: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(base.join(format!("import-{index}")))
 }
 fn current(base: &Path) -> Result<String, String> {
-    match fs::read(base.join(ACTIVE)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+    match profile::read_json(&base.join(ACTIVE)) {
+        Ok(value) => serde_json::from_value(value).map_err(|e| e.to_string()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(DEFAULT.into()),
         Err(e) => Err(e.to_string()),
     }
 }
-fn resolve(base: &Path, name: &str) -> Result<PathBuf, String> {
+fn resolve(base: &Path, name: &str) -> Result<(PathBuf, Option<Report>), String> {
     if name == DEFAULT {
-        return Ok(base.to_owned());
+        return Ok((base.to_owned(), None));
     }
     let path = imported(base, name)?;
-    if !path.join("migration-v1.json").is_file() {
-        return Err("Missing imported profile".into());
+    let marker = profile::imported_profile(&path).map_err(|e| e.to_string())?;
+    if marker.source.file_name() != Some(name.as_ref()) {
+        return Err("Unexpected imported profile source".into());
     }
-    Ok(path)
+    Ok((path, Some(marker.report)))
 }
 pub fn active(app: &AppHandle) -> Result<PathBuf, String> {
     let base = root(app)?;
-    resolve(&base, &current(&base)?)
+    resolve(&base, &current(&base)?).map(|(path, _)| path)
 }
 pub fn library_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = active(app)?;
@@ -51,9 +52,7 @@ pub fn library_path(app: &AppHandle) -> Result<PathBuf, String> {
         .try_exists()
         .map_err(|e| e.to_string())?
     {
-        let config: serde_json::Value =
-            serde_json::from_slice(&fs::read(dir.join("config.json")).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
+        let config = profile::read_json(&dir.join("config.json")).map_err(|e| e.to_string())?;
         if let Some(path) = config["scriptsDirectory"].as_str() {
             let folder = PathBuf::from(path);
             if !folder.is_absolute() || !folder.is_dir() {
@@ -75,7 +74,7 @@ fn locale() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "en".into())
 }
 fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
-    let dir = resolve(base, &name)?;
+    let (dir, report) = resolve(base, &name)?;
     let preferences = profile::preferences(&dir, &locale()).map_err(|e| e.to_string())?;
     let mut profiles = vec![DEFAULT.to_owned()];
     for source in SOURCES {
@@ -85,15 +84,6 @@ fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String
             profiles.push(source.into());
         }
     }
-    let report = if name == DEFAULT {
-        None
-    } else {
-        let marker: serde_json::Value = serde_json::from_slice(
-            &fs::read(dir.join("migration-v1.json")).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        Some(serde_json::from_value(marker["report"].clone()).map_err(|e| e.to_string())?)
-    };
     Ok(Settings {
         preferences,
         active: name,
@@ -127,7 +117,7 @@ fn save(base: &Path, expected: &str, preferences: &Preferences) -> Result<(), St
     if current(base)? != expected {
         return Err("Active profile changed. Reopen settings.".into());
     }
-    profile::save_preferences(&resolve(base, expected)?, preferences).map_err(|e| e.to_string())
+    profile::save_preferences(&resolve(base, expected)?.0, preferences).map_err(|e| e.to_string())
 }
 fn switch(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
     if name != DEFAULT {
@@ -151,6 +141,25 @@ pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    #[test]
+    fn wrong_source_cannot_receive_settings() {
+        let d = tempfile::tempdir().unwrap();
+        let base = d.path().join("test-tauri");
+        let legacy = d.path().join(".config");
+        let source = legacy.join(SOURCES[0]);
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("config.json"), "{}").unwrap();
+        let settings = switch(&base, &legacy, SOURCES[0].into()).unwrap();
+        let dir = imported(&base, SOURCES[0]).unwrap();
+        let marker = dir.join("migration-v1.json");
+        let mut data = profile::read_json(&marker).unwrap();
+        data["source"] = serde_json::json!(legacy.join(SOURCES[1]));
+        profile::atomic_json(&marker, &data).unwrap();
+        assert!(save(&base, SOURCES[0], &settings.preferences).is_err());
+        assert!(describe(&base, &legacy, SOURCES[0].into()).is_err());
+        assert!(switch(&base, &legacy, DEFAULT.into()).is_ok());
+    }
     #[test]
     fn switch_and_return() {
         let d = tempfile::tempdir().unwrap();
