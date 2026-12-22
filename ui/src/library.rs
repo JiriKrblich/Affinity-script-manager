@@ -121,7 +121,9 @@ pub fn Library(
                 .or_else(|| items.first().cloned())
         })
     });
-    let details = RwSignal::new(w.prefs.with_untracked(|p| p.details));
+    let default_details = Memo::new(move |_| w.prefs.with(|p| p.details));
+    let details = RwSignal::new(default_details.get_untracked());
+    Effect::new(move |_| details.set(default_details.get()));
     view! {
         {move ||mutation.get().map(|(item,remove)|view!{<crate::mutation::Dialog w item remove busy close=cancel_mutation changed/>})}
         {move ||download.get().map(|title|view!{<crate::transfer::Download w title busy close=close_download saved=downloaded/>})}

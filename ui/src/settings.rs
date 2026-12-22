@@ -30,6 +30,7 @@ pub struct Workspace {
     pub open: RwSignal<bool>,
     pub repositories_requested: RwSignal<bool>,
     settings: RwSignal<Settings>,
+    saving: RwSignal<bool>,
     error: RwSignal<String>,
     labels: RwSignal<Dictionary>,
 }
@@ -42,6 +43,7 @@ impl Workspace {
             open: RwSignal::new(false),
             repositories_requested: RwSignal::new(false),
             settings: RwSignal::new(Settings::default()),
+            saving: RwSignal::new(false),
             error: RwSignal::new(String::new()),
             labels: RwSignal::new(Dictionary::new("en")),
         };
@@ -85,14 +87,37 @@ impl Workspace {
             return;
         }
         self.prefs.update(change);
-        let preferences = self.prefs.get_untracked();
-        self.settings
-            .update(|s| s.preferences = preferences.clone());
+        if self.saving.get_untracked() {
+            return;
+        }
+        self.saving.set(true);
+        self.error.set(String::new());
+        let expected = self.settings.with_untracked(|s| s.active.clone());
         spawn_local(async move {
-            if let Err(e) = call::<()>("save_settings", json!({"preferences":preferences})).await {
-                self.error.set(e);
-                self.open.set(true);
+            // Keep at most one disk write in flight. A burst of changes needs
+            // only the newest complete snapshot after the current write.
+            loop {
+                let preferences = self.prefs.get_untracked();
+                let result = call::<()>(
+                    "save_settings",
+                    json!({"preferences":preferences,"expected":expected}),
+                )
+                .await;
+                let latest = self.prefs.with_untracked(|p| *p == preferences);
+                match result {
+                    Ok(()) => self.settings.update(|s| s.preferences = preferences),
+                    Err(e) if latest => {
+                        self.apply(self.settings.with_untracked(|s| s.preferences.clone()));
+                        self.error.set(e);
+                        self.open.set(true);
+                    }
+                    Err(_) => (),
+                }
+                if latest {
+                    break;
+                }
             }
+            self.saving.set(false);
         });
     }
     pub fn t(self, key: &str) -> String {
@@ -128,7 +153,7 @@ pub fn Panel(
             .any(|key| w.t(key).to_lowercase().contains(&text))
     };
     let switch = move |_| {
-        if dirty.get_untracked() || pending.get_untracked() {
+        if dirty.get_untracked() || pending.get_untracked() || w.saving.get_untracked() {
             return;
         }
         pending.set(true);
@@ -235,7 +260,7 @@ pub fn Panel(
          <label class="option-row"><select class="view-select" aria-label="Profile" on:change=move |ev|chosen.set(event_target_value(&ev))>
            {profiles.into_iter().map(|name|{let selected=name==active;view!{<option selected=selected>{name}</option>}}).collect_view()}
          </select>
-         <button class="gh-btn compact" disabled=move ||pending.get()||dirty.get()||chosen.get()==active on:click=switch>{move ||w.t("profiles.switch")}</button></label>
+         <button class="gh-btn compact" disabled=move ||pending.get()||w.saving.get()||dirty.get()||chosen.get()==active on:click=switch>{move ||w.t("profiles.switch")}</button></label>
          {report.map(|r|view!{<small>{move ||format!("{} {} {}", w.t("profiles.summary").replace("{n}",&r.scripts.to_string()).replace("{m}",&r.missing_folders.to_string()),if r.has_workspace{String::new()}else{w.t("profiles.noExport")},if r.custom_folder{w.t("profiles.linked")}else{String::new()})}</small>})}
          {move ||dirty.get().then(||w.t("profiles.unsaved"))}
          </section>

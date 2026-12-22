@@ -112,8 +112,22 @@ pub fn settings(app: AppHandle) -> Result<Settings, String> {
     )
 }
 #[tauri::command]
-pub fn save_settings(app: AppHandle, preferences: Preferences) -> Result<(), String> {
-    profile::save_preferences(&active(&app)?, &preferences).map_err(|e| e.to_string())
+pub async fn save_settings(
+    app: AppHandle,
+    expected: String,
+    preferences: Preferences,
+) -> Result<(), String> {
+    let base = root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || save(&base, &expected, &preferences))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn save(base: &Path, expected: &str, preferences: &Preferences) -> Result<(), String> {
+    if current(base)? != expected {
+        return Err("Active profile changed. Reopen settings.".into());
+    }
+    profile::save_preferences(&resolve(base, expected)?, preferences).map_err(|e| e.to_string())
 }
 fn switch(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
     if name != DEFAULT {
@@ -155,10 +169,33 @@ mod tests {
         );
         let imported = switch(&base, &legacy, SOURCES[1].into()).unwrap();
         assert_eq!(imported.preferences.language, "cs");
+        let mut edited = imported.preferences.clone();
+        edited.language = "de".into();
+        save(&base, SOURCES[1], &edited).unwrap();
+        assert_eq!(
+            describe(&base, &legacy, current(&base).unwrap())
+                .unwrap()
+                .preferences,
+            edited
+        );
+        assert!(save(&base, DEFAULT, &edited).is_err());
         assert!(switch(&base, &legacy, "../".into()).is_err());
         assert_eq!(current(&base).unwrap(), SOURCES[1]);
         let original = switch(&base, &legacy, DEFAULT.into()).unwrap();
         assert!(original.report.is_none());
+        assert!(save(&base, SOURCES[1], &imported.preferences).is_err());
+        assert_eq!(
+            describe(&base, &legacy, DEFAULT.into())
+                .unwrap()
+                .preferences,
+            original.preferences
+        );
+        assert_eq!(
+            describe(&base, &legacy, SOURCES[1].into())
+                .unwrap()
+                .preferences,
+            edited
+        );
         assert_eq!(current(&base).unwrap(), DEFAULT);
         assert!(switch(&base, &legacy, SOURCES[1].into()).is_ok());
     }
