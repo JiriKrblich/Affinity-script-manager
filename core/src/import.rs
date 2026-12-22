@@ -8,6 +8,11 @@ pub struct Item {
     pub category: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Fields {
+    pub name: String,
+    pub description: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Outcome {
     Saved,
     Exists,
@@ -15,6 +20,7 @@ pub enum Outcome {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Report {
+    pub name: String,
     pub file: String,
     pub outcome: Outcome,
 }
@@ -32,6 +38,57 @@ pub mod native {
         path::{Path, PathBuf},
     };
 
+    fn field(s: &str) -> String {
+        s.replace(['\n', '\r', '\u{2028}', '\u{2029}'], " ")
+            .replace("*/", "* /")
+    }
+
+    fn with_header(code: &str, name: &str, description: &str) -> String {
+        let newline = if code.contains("\r\n") { "\r\n" } else { "\n" };
+        let start = code.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+        let mut out = String::with_capacity(code.len() + name.len() + description.len() + 50);
+        let mut fields = [("name", name), ("description", description)];
+        if let Some((header, body)) = start.strip_prefix("/**").and_then(|s| s.split_once("*/")) {
+            out.push_str(&code[..code.len() - start.len()]);
+            out.push_str("/**");
+            for line in header.split_inclusive('\n') {
+                let content = line.trim_start().trim_start_matches('*').trim_start();
+                if let Some((key, _)) = content.split_once(':')
+                    && let Some((label, value)) = fields
+                        .iter_mut()
+                        .find(|(k, _)| !k.is_empty() && k.eq_ignore_ascii_case(key))
+                {
+                    out.push_str(&line[..line.len() - content.len() + key.len() + 1]);
+                    out.push(' ');
+                    out.push_str(value);
+                    if line.ends_with('\n') {
+                        out.push_str(newline);
+                    }
+                    *label = "";
+                } else {
+                    out.push_str(line);
+                }
+            }
+            for (key, value) in fields {
+                if !key.is_empty() && !value.is_empty() {
+                    out.push_str(&format!("{newline} * {key}: {value}{newline} "));
+                }
+            }
+            out.push_str("*/");
+            out.push_str(body);
+        } else {
+            let bom = if code.starts_with('\u{feff}') {
+                "\u{feff}"
+            } else {
+                ""
+            };
+            out.push_str(&format!("{bom}/**{newline} * name: {name}{newline} * description: {description}{newline} */{newline}{newline}"));
+            out.push_str(&code[bom.len()..]);
+        }
+        out
+    }
+
+    #[derive(Clone)]
     struct Draft {
         item: Item,
         code: String,
@@ -62,6 +119,31 @@ pub mod native {
             }
             Ok(Self(drafts))
         }
+        pub fn edited(&self, fields: Fields) -> Result<Self, String> {
+            let [draft] = self.0.as_slice() else {
+                return Err("Editing requires one script".into());
+            };
+            let name = field(fields.name.trim());
+            let description = field(fields.description.trim());
+            if name.is_empty() || draft.code.trim().is_empty() {
+                return Err("Missing title or script".into());
+            }
+            let file = if name == draft.item.name {
+                draft.item.file.clone()
+            } else {
+                format!("{}.js", metadata::stem(&name))
+            };
+            crate::library::validate(&file).map_err(|e| e.to_string())?;
+            let mut draft = draft.clone();
+            if name != draft.item.name || description != draft.item.description {
+                draft.code = with_header(&draft.code, &name, &description);
+                draft.item.file = file;
+                draft.item.name = name;
+                draft.item.description = description;
+            }
+            Ok(Self(vec![draft]))
+        }
+
         pub fn items(&self) -> Vec<Item> {
             self.0.iter().map(|d| d.item.clone()).collect()
         }
@@ -87,6 +169,7 @@ pub mod native {
                         Err(e) => Outcome::Failed(e.to_string()),
                     };
                     Report {
+                        name: d.item.name.clone(),
                         file: d.item.file.clone(),
                         outcome,
                     }
@@ -134,10 +217,6 @@ pub mod native {
             }]);
         }
         let archive = decode(&bytes, ext == "afscripts").ok_or("Invalid Affinity archive")?;
-        let field = |s: &str| {
-            s.replace(['\n', '\r', '\u{2028}', '\u{2029}'], " ")
-                .replace("*/", "* /")
-        };
         let mut drafts = Vec::new();
         let mut size = 0;
         for s in archive.scripts {
@@ -169,6 +248,103 @@ pub mod native {
         use super::*;
         fn fixture() -> PathBuf {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/collection.afscripts")
+        }
+        #[test]
+        fn edit_single_import_preserves_code_and_licenses() {
+            let dir = tempfile::tempdir().unwrap();
+            let input = dir.path().join("Original.js");
+            let body = "\r\n// license\r\nconsole.log('č');\r\n";
+            for header in [
+                "",
+                "/**\r\n * Name: First\r\n * description: old\r\n * version: 2\r\n * author: A\r\n */",
+            ] {
+                let original = format!("\u{feff}{header}{body}");
+                fs::write(&input, &original).unwrap();
+                let batch = Batch::read(vec![input.clone()]).unwrap();
+                let batch = batch
+                    .edited(Fields {
+                        name: "New Title".into(),
+                        description: "Test */\nline".into(),
+                    })
+                    .unwrap();
+                let (file, code) = batch.draft(0).unwrap();
+                assert_eq!(file, "new-title.js");
+                assert!(code.starts_with('\u{feff}') && code.ends_with(body));
+                let meta = metadata::parse(code, file);
+                assert_eq!(meta.name, "New Title");
+                assert_eq!(meta.description, "Test * / line");
+                if !header.is_empty() {
+                    assert_eq!((meta.author.as_str(), meta.version.as_str()), ("A", "2"));
+                }
+                assert_eq!(fs::read_to_string(&input).unwrap(), original);
+                let batch = batch
+                    .edited(Fields {
+                        name: "New Title".into(),
+                        description: String::new(),
+                    })
+                    .unwrap();
+                assert_eq!(
+                    metadata::parse(batch.draft(0).unwrap().1, "new-title.js").description,
+                    ""
+                );
+            }
+        }
+        #[test]
+        fn rename_after_conflict_does_not_change_the_source_or_existing_copy() {
+            let inputs = tempfile::tempdir().unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let lib = Library::open(root.path()).unwrap();
+            let path = inputs.path().join("Script.js");
+            let code = "/** @license MIT */\nconst answer = 42;";
+            fs::write(&path, code).unwrap();
+            let original = Batch::read(vec![path.clone()]).unwrap();
+            let fields = |name: &str| Fields {
+                name: name.into(),
+                description: "added".into(),
+            };
+            assert!(original.edited(fields("   ")).is_err());
+            assert!(original.edited(fields("NUL")).is_err());
+            assert!(
+                Batch::read(vec![fixture()])
+                    .unwrap()
+                    .edited(fields("Test"))
+                    .is_err()
+            );
+            lib.save("duplicate.js", "keep", None).unwrap();
+            let first = original.edited(fields("Duplicate")).unwrap();
+            assert!(matches!(
+                first.save(&lib, &[0]).unwrap()[0].outcome,
+                Outcome::Exists
+            ));
+            let retry = original.edited(fields("My Script")).unwrap();
+            let rows = retry.save(&lib, &[0]).unwrap();
+            assert!(matches!(rows[0].outcome, Outcome::Saved));
+            let saved = lib.read(&rows[0].file).unwrap();
+            assert_eq!(rows[0].name, "My Script");
+            assert!(saved.contains("@license MIT"));
+            assert_eq!(metadata::parse(&saved, &rows[0].file).description, "added");
+            assert_eq!(lib.read("duplicate.js").unwrap(), "keep");
+            assert_eq!(fs::read_to_string(path).unwrap(), code);
+        }
+        #[test]
+        #[ignore = "requires original export in ASM_SAMPLE_DIR"]
+        fn edited_native_export_preserves_original_script_body() {
+            let dir = PathBuf::from(std::env::var_os("ASM_SAMPLE_DIR").unwrap());
+            let path = dir.join("Export JPEG with File Size Limit.afscript");
+            let bytes = fs::read(&path).unwrap();
+            let archive = decode(&bytes, false).unwrap();
+            let batch = Batch::read(vec![path.clone()]).unwrap();
+            let edited = batch
+                .edited(Fields {
+                    name: "JPEG copy".into(),
+                    description: "Test".into(),
+                })
+                .unwrap();
+            let (file, code) = edited.draft(0).unwrap();
+            assert_eq!(file, "jpeg-copy.js");
+            assert!(code.ends_with(&archive.scripts[0].code));
+            assert_eq!(metadata::parse(code, file).name, "JPEG copy");
+            assert_eq!(fs::read(path).unwrap(), bytes);
         }
         #[test]
         fn subset_order_and_duplicates() {
