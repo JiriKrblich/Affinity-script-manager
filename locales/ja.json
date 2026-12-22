@@ -1,4 +1,12 @@
 {
+  "ui.preview": "プレビュー",
+  "profiles.title": "プロファイル",
+  "profiles.switch": "切り替え",
+  "profiles.unsaved": "切り替える前にスクリプトを保存してください。",
+  "profiles.confirm": "プロファイルを切り替えますか？設定とスクリプトは一度だけコピーされます。カスタムフォルダのリンクは維持され、未保存の設定は破棄されます。",
+  "profiles.summary": "コピーしたスクリプト: {n} · オフラインフォルダ: {m}",
+  "profiles.noExport": "表示設定がないため既定値を使用しました。",
+  "profiles.linked": "カスタムフォルダをリンクしました。",
   "ui.version": "バージョン",
   "ui.size": "フォントサイズ",
   "ui.wrap": "行の折り返し",

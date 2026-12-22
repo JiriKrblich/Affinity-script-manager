@@ -1,4 +1,12 @@
 {
+  "ui.preview": "미리보기",
+  "profiles.title": "프로필",
+  "profiles.switch": "전환",
+  "profiles.unsaved": "프로필 전환 전에 스크립트를 저장하세요.",
+  "profiles.confirm": "프로필을 전환할까요? 설정과 스크립트는 한 번만 복사되며 사용자 폴더 연결은 유지됩니다. 저장하지 않은 설정은 사라집니다.",
+  "profiles.summary": "복사한 스크립트: {n} · 오프라인 폴더: {m}",
+  "profiles.noExport": "화면 설정이 없어 기본값이 적용되었습니다.",
+  "profiles.linked": "사용자 폴더 연결됨.",
   "ui.version": "버전",
   "ui.size": "글꼴 크기",
   "ui.wrap": "줄 바꿈",

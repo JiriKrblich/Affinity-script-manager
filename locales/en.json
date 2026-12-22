@@ -1,4 +1,12 @@
 {
+  "ui.preview": "Preview",
+  "profiles.title": "Profiles",
+  "profiles.switch": "Switch",
+  "profiles.unsaved": "Save your script before switching profiles.",
+  "profiles.confirm": "Switch profiles? Settings and scripts are copied once. Custom folders stay linked. Unsaved settings will be discarded.",
+  "profiles.summary": "Scripts copied: {n} · Offline folders: {m}",
+  "profiles.noExport": "Appearance and view preferences were unavailable. Defaults applied.",
+  "profiles.linked": "Custom folder linked.",
   "ui.version": "Version",
   "ui.size": "Font size",
   "ui.wrap": "Wrap lines",

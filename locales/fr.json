@@ -1,4 +1,12 @@
 {
+  "ui.preview": "Aperçu",
+  "profiles.title": "Profils",
+  "profiles.switch": "Changer",
+  "profiles.unsaved": "Enregistrez le script avant de changer de profil.",
+  "profiles.confirm": "Changer de profil ? Les réglages et scripts sont copiés une fois. Les dossiers personnalisés restent liés. Les réglages non enregistrés seront perdus.",
+  "profiles.summary": "Scripts copiés : {n} · Dossiers hors ligne : {m}",
+  "profiles.noExport": "Préférences d’affichage indisponibles. Valeurs par défaut appliquées.",
+  "profiles.linked": "Dossier personnalisé lié.",
   "ui.version": "Version",
   "ui.size": "Taille de police",
   "ui.wrap": "Retour à la ligne",

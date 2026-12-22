@@ -2,6 +2,7 @@ use leptos::{html, prelude::*};
 
 #[component]
 pub fn Editor(
+    prefs: RwSignal<asm_core::preferences::Preferences>,
     code: RwSignal<String>,
     dirty: RwSignal<bool>,
     busy: RwSignal<bool>,
@@ -46,9 +47,16 @@ pub fn Editor(
             && let Some(area) = input.get_untracked()
         {
             ev.prevent_default();
+            let indent = prefs.with_untracked(|p| {
+                if p.tabs {
+                    "\t".to_owned()
+                } else {
+                    " ".repeat(p.tab_size.into())
+                }
+            });
             if let (Ok(Some(a)), Ok(Some(b))) = (area.selection_start(), area.selection_end())
                 && area
-                    .set_range_text_with_start_and_end_and_mode("  ", a, b, "end")
+                    .set_range_text_with_start_and_end_and_mode(&indent, a, b, "end")
                     .is_ok()
             {
                 update();
@@ -56,7 +64,8 @@ pub fn Editor(
         }
     };
     view! {
-        <div class="rust-editor">
+        <div class="rust-editor" class:no-wrap=move ||prefs.with(|p|!p.wrap)
+            style=move ||prefs.with(|p|format!("--code-size:{}px;--tab-size:{}",p.size,p.tab_size))>
             <pre node_ref=backdrop aria-hidden="true">{paint}</pre>
             <textarea node_ref=input aria-label="JavaScript" spellcheck="false" autocomplete="off"
                 disabled=move ||busy.get() prop:value=move ||code.get()

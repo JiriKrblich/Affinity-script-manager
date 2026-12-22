@@ -1,4 +1,12 @@
 {
+  "ui.preview": "Náhled",
+  "profiles.title": "Profily",
+  "profiles.switch": "Přepnout",
+  "profiles.unsaved": "Před přepnutím profilu ulož skript.",
+  "profiles.confirm": "Přepnout profil? Nastavení a skripty se zkopírují jednou. Vlastní složky zůstanou propojené. Neuložené nastavení se zahodí.",
+  "profiles.summary": "Zkopírované skripty: {n} · Nedostupné složky: {m}",
+  "profiles.noExport": "Předvolby vzhledu a zobrazení nebyly dostupné. Použily se výchozí hodnoty.",
+  "profiles.linked": "Vlastní složka zůstala propojená.",
   "ui.version": "Verze",
   "ui.size": "Velikost písma",
   "ui.wrap": "Zalamovat řádky",

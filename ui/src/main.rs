@@ -1,4 +1,5 @@
 mod editor;
+mod settings;
 use leptos::prelude::*;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -27,6 +28,7 @@ use serde::Serialize;
 
 #[component]
 fn App() -> impl IntoView {
+    let w = settings::Workspace::init();
     let scripts = RwSignal::new(Vec::<String>::new());
     let query = RwSignal::new(String::new());
     let status = RwSignal::new(String::new());
@@ -170,6 +172,7 @@ fn App() -> impl IntoView {
         if (ev.meta_key() || ev.ctrl_key())
             && ev.key().eq_ignore_ascii_case("s")
             && !confirm.get_untracked()
+            && !w.open.get_untracked()
         {
             ev.prevent_default();
             save();
@@ -206,18 +209,19 @@ fn App() -> impl IntoView {
             <aside class="sidebar">
               <div class="brand-lockup" data-tauri-drag-region=""></div>
               <nav class="nav">
-                <button class="nav-item" class:active=move ||local.get() on:click=move |_|{local.set(true);refresh_local();}>"My Scripts"</button>
+                <button class="nav-item" class:active=move ||local.get() on:click=move |_|{local.set(true);refresh_local();}>{move ||w.t("nav.myScripts")}</button>
                 <button class="nav-item" class:active=move ||!local.get() on:click=move |_|{local.set(false);refresh();}>"Affinity"</button>
+                <button class="nav-item" disabled=move ||busy.get() on:click=move |_|w.open.set(true)>{move ||w.t("nav.appSettings")}</button>
               </nav>
             </aside>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
-                <h1 id="page-title">"My Scripts"</h1>
-                <div id="page-search"><input type="search" placeholder="Search scripts" prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/></div>
+                <h1 id="page-title">{move ||w.t("nav.myScripts")}</h1>
+                <div id="page-search"><input type="search" placeholder=move ||w.t("local.searchPlaceholder") prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/></div>
                 <div class="top-actions">
-                  <button class="gh-btn compact" on:click=new_file>"New Script"</button>
-                  <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>"Preview"</button>
-                  <button class="accent-btn compact" disabled=move ||busy.get()||code.get().is_empty() on:click=move |_|confirm.set(true)>"Run in Affinity"</button></div>
+                  <button class="gh-btn compact" on:click=new_file>{move ||w.t("editor.newScript")}</button>
+                  <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>{move ||w.t("ui.preview")}</button>
+                  <button class="accent-btn compact" disabled=move ||busy.get()||code.get().is_empty() on:click=move |_|confirm.set(true)>{move ||w.t("action.run")}</button></div>
               </header>
               <div class="work-area">
                 <main class="main">
@@ -235,10 +239,10 @@ fn App() -> impl IntoView {
                    <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get()
                      disabled=move ||busy.get() on:input=move |ev|filename.set(event_target_value(&ev))/>
                    <button class="accent-btn compact" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
-                      {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){"Save"}else{"Save local copy"}}
+                      {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
                    </button>
                  </div>
-                 <editor::Editor code dirty busy/>
+                 <editor::Editor code dirty busy prefs=w.prefs/>
                  {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                  <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
                 </aside>
@@ -246,12 +250,13 @@ fn App() -> impl IntoView {
               <footer class="statusbar">{move ||status.get()}</footer>
             </div>
           </div>
+          <Show when=move ||w.open.get()><settings::Panel workspace=w dirty/></Show>
           <Show when=move ||confirm.get()>
             <div class="modal-backdrop"><div class="modal" role="dialog">
               <h2>"Run the current code in Affinity?"</h2>
               <p>"Only run code you trust. It can change your open document."</p>
-              <div class="modal-actions"><button class="gh-btn" on:click=move |_|confirm.set(false)>"Cancel"</button>
-              <button class="accent-btn" on:click=run>"Run"</button></div>
+              <div class="modal-actions"><button class="gh-btn" on:click=move |_|confirm.set(false)>{move ||w.t("action.cancel")}</button>
+              <button class="accent-btn" on:click=run>{move ||w.t("action.run")}</button></div>
             </div></div>
           </Show>
         </div>

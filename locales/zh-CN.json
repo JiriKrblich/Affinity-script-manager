@@ -1,4 +1,12 @@
 {
+  "ui.preview": "预览",
+  "profiles.title": "配置文件",
+  "profiles.switch": "切换",
+  "profiles.unsaved": "请先保存脚本再切换配置文件。",
+  "profiles.confirm": "切换配置文件？设置和脚本只复制一次。自定义文件夹保持关联。未保存的设置将丢失。",
+  "profiles.summary": "已复制脚本：{n} · 离线文件夹：{m}",
+  "profiles.noExport": "缺少外观和视图设置，已应用默认值。",
+  "profiles.linked": "已关联自定义文件夹。",
   "ui.version": "版本",
   "ui.size": "字号",
   "ui.wrap": "自动换行",
