@@ -4,6 +4,8 @@ use leptos::prelude::*;
 
 #[component]
 pub fn Library(
+    watched: crate::watched::Watched,
+    query: RwSignal<String>,
     w: Workspace,
     local: RwSignal<bool>,
     files: Memo<Vec<Script>>,
@@ -26,6 +28,7 @@ pub fn Library(
     let selected = RwSignal::new(None::<String>);
     let tab = move |on_disk| {
         selected.set(None);
+        watched.active.set(false);
         local.set(on_disk);
         refresh.run(on_disk);
     };
@@ -42,13 +45,15 @@ pub fn Library(
         <main class="main" id="main">
           <div class="screen">
             <Show when=move || !saved.get()><div class="cat-tabs" id="local-tabs">
-              <button class="cat-tab" class:active=move ||local.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
-              <button class="cat-tab" disabled>{move ||w.t("local.tabWatched")}</button>
-              <button class="cat-tab" class:active=move ||!local.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
+              <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
+              <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |_|{watched.active.set(true);watched.refresh();}>{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
+              <button class="cat-tab" class:active=move ||!local.get()&&!watched.active.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
               <button class="gh-btn compact" style="margin-left:auto" on:click=move |_|open.run("folder")>{move ||w.t("settings.openFolder")}</button>
             </div>
             </Show>
             <div id="local-content">
+              <Show when=move ||watched.active.get()&&!saved.get() fallback=move ||view!{
+              <div>
               <Show when=move ||files.with(Vec::is_empty)||local_error.with(Option::is_some)>
                 <div class="empty" role="status">{move ||{
                   if let Some(error)=local_error.get(){return error;}
@@ -87,10 +92,13 @@ pub fn Library(
                   }
                }/>
               </div>
+              </div>}>
+                <crate::watched::Table w watched query inventory connected/>
+              </Show>
             </div>
           </div>
         </main>
-        <Show when=move ||details.get()&&choice.get().is_some()>
+        <Show when=move ||!watched.active.get()&&details.get()&&choice.get().is_some()>
           <aside id="inspector">
             <div class="panel-title">{move ||w.t("community.details")}<button class="icon-btn" on:click=move |_|details.set(false)>{icon("close",14)}</button></div>
             <div class="script-art">{icon("code",40)}</div>

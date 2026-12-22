@@ -6,10 +6,18 @@ use std::collections::HashSet;
 pub struct Inventory {
     pub installed: HashSet<String>,
     pub remote_only: Vec<String>,
+    aliases: HashSet<String>,
 }
 impl Inventory {
-    pub fn new(files: &[Script], titles: &[String]) -> Self {
-        let local: HashSet<_> = files.iter().flat_map(Script::aliases).collect();
+    pub fn includes(&self, script: &Script) -> bool {
+        script.aliases().iter().any(|a| self.aliases.contains(a))
+    }
+    pub fn new(files: &[Script], titles: &[String], watched: &[crate::watched::Folder]) -> Self {
+        let local: HashSet<_> = files
+            .iter()
+            .chain(watched.iter().flat_map(|d| d.scripts.iter()))
+            .flat_map(Script::aliases)
+            .collect();
         let mut aliases = HashSet::new();
         let mut remote_only = Vec::new();
         for title in titles {
@@ -28,6 +36,7 @@ impl Inventory {
         Self {
             installed,
             remote_only,
+            aliases,
         }
     }
 }
@@ -95,10 +104,24 @@ mod tests {
         .collect()
     }
     #[test]
+    fn watched_titles_do_not_mark_same_filename_in_main_folder() {
+        let mut watched = sample().remove(0);
+        watched.info.name = "Independent".into();
+        let dirs = [crate::watched::Folder {
+            scripts: vec![watched.clone()],
+            ..Default::default()
+        }];
+        let inv = Inventory::new(&sample(), &["Independent".into()], &dirs);
+        assert!(inv.remote_only.is_empty());
+        assert!(inv.installed.is_empty());
+        assert!(inv.includes(&watched));
+    }
+    #[test]
     fn reconcile_both_directions() {
         let inv = Inventory::new(
             &sample(),
             &["Grid Tools".into(), "ART BOARD".into(), "Remote".into()],
+            &[],
         );
         assert_eq!(inv.remote_only, ["Remote"]);
         assert_eq!(

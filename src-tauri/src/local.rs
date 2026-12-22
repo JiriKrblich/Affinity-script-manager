@@ -58,6 +58,34 @@ pub async fn local_save(
     .await
 }
 
+#[tauri::command]
+pub async fn watched_folders(app: AppHandle) -> Result<Vec<asm_core::watched::Folder>, String> {
+    static INDEX: std::sync::LazyLock<Mutex<Index>> = std::sync::LazyLock::new(Mutex::default);
+    let root = crate::profiles::active(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut index = INDEX.lock().map_err(|_| "Index lock failed".to_string())?;
+        asm_core::watched::native::scan(&root, &mut index).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn add_watched_folder(app: AppHandle) -> Result<(), String> {
+    let root = crate::profiles::active(&app)?;
+    if let Some(dir) = rfd::AsyncFileDialog::new().pick_folder().await {
+        asm_core::watched::native::add(&root, dir.path()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn remove_watched_folder(app: AppHandle, folder: String) -> Result<(), String> {
+    asm_core::watched::native::remove(
+        &crate::profiles::active(&app)?,
+        std::path::Path::new(&folder),
+    )
+    .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

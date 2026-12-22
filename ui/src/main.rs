@@ -1,3 +1,4 @@
+mod watched;
 use asm_core::listing::{Filters, Inventory};
 use asm_core::metadata::{Metadata, Script, stem};
 mod health;
@@ -286,8 +287,16 @@ fn App() -> impl IntoView {
             busy.set(false);
         });
     };
+    let watched = watched::Watched::default();
+    watched.refresh();
     let inventory = Memo::new(move |_| {
-        local_files.with(|items| scripts.with(|titles| Inventory::new(items, titles)))
+        local_files.with(|items| {
+            scripts.with(|titles| {
+                watched
+                    .folders
+                    .with(|dirs| Inventory::new(items, titles, dirs))
+            })
+        })
     });
     let filters = RwSignal::new([Filters::default(); 2]);
     let filtered = Memo::new(move |_| {
@@ -350,6 +359,7 @@ fn App() -> impl IntoView {
             if id == "favorites" {
                 local.set(true);
             }
+            watched.active.set(false);
             page.set(id);
         }
     });
@@ -414,23 +424,23 @@ fn App() -> impl IntoView {
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||matches!(page.get(),"local"|"favorites")>
-                    <div class="filter-group"><Show when=move ||local.get()><library::Tools w filters saved connected/></Show><div class="view-buttons">
+                    <Show when=move ||local.get()&&!watched.active.get()><div class="filter-group"><library::Tools w filters saved connected/><div class="view-buttons">
                      {["list","grid","compact"].into_iter().map(|mode|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
                         aria-pressed=move ||w.prefs.with(|p|(if saved.get(){&p.favorites_view}else{&p.local_view}==mode).to_string())
                         on:click=move |_|w.persist(|p|if saved.get_untracked(){p.favorites_view=mode.into()}else{p.local_view=mode.into()})>{icon(mode,15)}</button>
                      }).collect_view()}
-                    </div></div></Show>
+                    </div></div></Show></Show>
                   </div>
                   <button class="icon-btn" id="btn-brand-gh" title="GitHub" on:click=move |_|open.run("github")>{icon("github",15)}</button>
                   <button class="accent-btn compact" id="btn-open-upload" disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
                 </div>
               </header>
               <div class="work-area">
-               <Show when=move ||page.get()=="app-settings"><settings::Panel workspace=w dirty query/></Show>
+               <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">

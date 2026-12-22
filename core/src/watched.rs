@@ -1,0 +1,114 @@
+use crate::metadata::Script;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub path: String,
+    pub error: Option<String>,
+    pub scripts: Vec<Script>,
+}
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native {
+    use super::*;
+    use crate::{index::Index, library::Library, profile};
+    use serde_json::{Value, json};
+    use std::{
+        io,
+        path::{Path, PathBuf},
+    };
+    fn paths(config: &Value) -> io::Result<Vec<PathBuf>> {
+        Ok(serde_json::from_value(config["watchedFolders"].clone())?)
+    }
+    pub fn add(root: &Path, folder: &Path) -> io::Result<()> {
+        let dir = folder.canonicalize()?;
+        if !dir.is_dir() || dir.to_str().is_none() {
+            return Err(io::Error::other("Invalid folder"));
+        }
+        profile::update_configuration(root, |cfg| {
+            let primary = cfg["scriptsDirectory"]
+                .as_str()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root.join("MyScripts"));
+            let same = |p: &Path| p == dir || p.canonicalize().is_ok_and(|v| v == dir);
+            if same(&primary) {
+                return Err(io::Error::other("This is already the main scripts folder."));
+            }
+            let mut list = paths(cfg)?;
+            if !list.iter().any(|p| same(p)) {
+                list.push(dir);
+            }
+            cfg["watchedFolders"] = json!(list);
+            Ok(())
+        })
+    }
+    pub fn remove(root: &Path, folder: &Path) -> io::Result<()> {
+        profile::update_configuration(root, |cfg| {
+            let mut list = paths(cfg)?;
+            list.retain(|p| p != folder);
+            cfg["watchedFolders"] = json!(list);
+            Ok(())
+        })
+    }
+    pub fn scan(root: &Path, index: &mut Index) -> io::Result<Vec<Folder>> {
+        let mut result = Vec::new();
+        for path in paths(&profile::configuration(root)?)? {
+            let mut entry = Folder {
+                path: path.to_string_lossy().into_owned(),
+                ..Default::default()
+            };
+            let mut read = || -> io::Result<Vec<Script>> {
+                if !std::fs::symlink_metadata(&path)?.is_dir() {
+                    return Err(io::Error::other("Expected a directory"));
+                }
+                let lib = Library(path.canonicalize()?);
+                index.scan(&lib, &lib.list()?, true)
+            };
+            match read() {
+                Ok(rows) => entry.scripts = rows,
+                Err(err) => entry.error = Some(err.to_string()),
+            }
+            result.push(entry);
+        }
+        Ok(result)
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::fs;
+        #[test]
+        fn offline_duplicate_and_remove() {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let main = root.join("MyScripts");
+            let a = root.join("a");
+            let b = root.join("b");
+            for p in [&main, &a, &b] {
+                fs::create_dir(p).unwrap();
+                fs::write(p.join("same.js"), "// original").unwrap();
+            }
+            profile::toggle(root, "Star").unwrap();
+            assert!(add(root, &main).is_err());
+            for p in [&a, &a, &b] {
+                add(root, p).unwrap();
+            }
+            let mut idx = Index::default();
+            let rows = scan(root, &mut idx).unwrap();
+            assert_eq!(rows.len(), 2);
+            assert_ne!(rows[0].scripts[0].folder, rows[1].scripts[0].folder);
+            fs::rename(&a, root.join("offline")).unwrap();
+            let rows = scan(root, &mut idx).unwrap();
+            assert!(rows[0].error.is_some());
+            assert_eq!(rows[1].scripts.len(), 1);
+            assert!(!a.exists());
+            for entry in rows {
+                remove(root, Path::new(&entry.path)).unwrap();
+            }
+            assert!(scan(root, &mut idx).unwrap().is_empty());
+            assert_eq!(profile::favorites(root).unwrap(), ["star"]);
+            assert_eq!(
+                fs::read_to_string(b.join("same.js")).unwrap(),
+                "// original"
+            );
+        }
+    }
+}
