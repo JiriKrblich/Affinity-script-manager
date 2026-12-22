@@ -1,5 +1,5 @@
 use crate::{call, icons::icon, settings::Workspace};
-use asm_core::import::{Item, Outcome, Report};
+use asm_core::import::{Fields, Item, Outcome, Report};
 use leptos::prelude::*;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -14,6 +14,7 @@ extern "C" {
 pub struct Import {
     batch: RwSignal<Option<(u64, Vec<Item>)>>,
     selected: RwSignal<Vec<bool>>,
+    fields: RwSignal<Option<Fields>>,
     result: RwSignal<Vec<Report>>,
     error: RwSignal<String>,
 }
@@ -44,6 +45,13 @@ impl Import {
                     .await
                     {
                         Ok(Some((id, items))) => {
+                            self.fields.set(match items.as_slice() {
+                                [item] => Some(Fields {
+                                    name: item.name.clone(),
+                                    description: item.description.clone(),
+                                }),
+                                _ => None,
+                            });
                             self.selected.set(vec![true; items.len()]);
                             self.batch.set(Some((id, items)));
                         }
@@ -92,6 +100,7 @@ pub fn Dialog(
     let Import {
         batch,
         selected,
+        fields,
         result,
         error,
     } = import;
@@ -99,6 +108,7 @@ pub fn Dialog(
     let installed = RwSignal::new(None::<usize>);
     let installation_errors = RwSignal::new(Vec::<String>::new());
     let count = Memo::new(move |_| selected.with(|v| v.iter().filter(|&&b| b).count()));
+    let invalid = move || fields.with(|f| f.as_ref().is_some_and(|v| v.name.trim().is_empty()));
     let indices = move || {
         selected.with_untracked(|v| {
             v.iter()
@@ -124,10 +134,12 @@ pub fn Dialog(
                 }
                 let answer = call::<Option<(String, String)>>(
                     "close_import",
-                    json!({"id":id,"editor":editor}),
+                    json!({"id":id,"editor":editor,"fields":fields.get_untracked()}),
                 )
                 .await;
-                batch.set(None);
+                if answer.is_ok() || editor.is_none() {
+                    batch.set(None);
+                }
                 busy.set(false);
                 match answer {
                     Ok(Some(draft)) => edit.run(draft),
@@ -138,13 +150,14 @@ pub fn Dialog(
         }
     };
     let save = move |push: bool| {
-        let Some((id, items)) = batch.get_untracked() else {
+        let Some((id, _)) = batch.get_untracked() else {
             return;
         };
         let selection = indices();
         if busy.get_untracked() || selection.is_empty() {
             return;
         }
+        error.set(String::new());
         busy.set(true);
         spawn_local(async move {
             if push
@@ -154,8 +167,27 @@ pub fn Dialog(
                 return;
             }
             progress.set(untrack(|| w.t("action.saving")));
-            let answer =
-                call::<Vec<Report>>("save_import", json!({"id":id,"selection":selection})).await;
+            let answer = call::<Vec<Report>>(
+                "save_import",
+                json!({"id":id,"selection":selection,"fields":fields.get_untracked()}),
+            )
+            .await;
+            if fields.with_untracked(Option::is_some) {
+                let retry = match &answer {
+                    Err(e) => Some(e.clone()),
+                    Ok(rows) => rows.first().and_then(|row| match &row.outcome {
+                        Outcome::Exists => Some(untrack(|| w.t("upload.exists"))),
+                        Outcome::Failed(e) => Some(e.clone()),
+                        Outcome::Saved => None,
+                    }),
+                };
+                if let Some(message) = retry {
+                    error.set(message);
+                    progress.set(String::new());
+                    busy.set(false);
+                    return;
+                }
+            }
             match answer {
                 Ok(rows) => {
                     refresh.run(true);
@@ -168,11 +200,11 @@ pub fn Dialog(
                             .count();
                         let mut stopped = false;
                         let mut seen = std::collections::HashSet::new();
-                        for (row, i) in rows.iter().zip(selection) {
+                        for row in &rows {
                             if !matches!(row.outcome, Outcome::Saved) {
                                 continue;
                             }
-                            let title = &items[i].name;
+                            let title = &row.name;
                             let label = untrack(|| w.t("action.installing"));
                             progress.set(format!("{label} {}/{total}", done + issues.len() + 1));
                             let msg = if stopped {
@@ -219,9 +251,20 @@ pub fn Dialog(
                 {move ||batch.get().map(|(_,items)|{
                     let n=items.len();
                     let first=items[0].name.clone();
+                    let description=items[0].description.clone();
                     view!{
                         <p>{move ||if n==1{w.t("drop.readyOne").replace("{name}",&first)}else{w.t("drop.readyMany").replace("{count}",&n.to_string())}}</p>
                         <p>{move ||w.t("upload.convert")}</p>
+                        {(n==1).then(||view!{
+                            <label>{move ||w.t("upload.title")}
+                              <input type="text" required disabled=move||busy.get() prop:value=items[0].name.clone()
+                                on:input=move|ev|fields.update(|f|if let Some(v)=f{v.name=event_target_value(&ev)})/>
+                            </label>
+                            <label>{move ||w.t("upload.optionalDescription")}
+                              <input type="text" disabled=move||busy.get() prop:value=description
+                                on:input=move|ev|fields.update(|f|if let Some(v)=f{v.description=event_target_value(&ev)})/>
+                            </label>
+                        })}
                         <div class="import-items" hidden=n==1>
                            <label><input type="checkbox" disabled=move ||busy.get() prop:checked=move ||count.get()==n prop:indeterminate=move ||{count.get()>0&&count.get()<n}
                               on:change=move |ev|selected.set(vec![event_target_checked(&ev);n])/>{move ||w.t("upload.all")}</label>
@@ -234,7 +277,7 @@ pub fn Dialog(
                     }
                 })}
                 <Show when=move ||batch.with(Option::is_some)&&count.get()==1>
-                  <button class="gh-btn compact" disabled=move ||busy.get()||count.get()!=1 on:click=move |_|close(indices().first().copied())>{move ||w.t("nav.codeEditor")}</button>
+                  <button class="gh-btn compact" disabled=move ||busy.get()||invalid()||count.get()!=1 on:click=move |_|close(indices().first().copied())>{move ||w.t("nav.codeEditor")}</button>
                 </Show>
                 <p role="status">{progress}</p>
                 <p class="settings-error" role="alert">{error}</p>
@@ -253,8 +296,8 @@ pub fn Dialog(
               </div>
               <div class="modal-foot">
                 <Show when=move ||batch.with(Option::is_some) fallback=move ||view!{<button class="accent-btn" on:click=move |_|close(None)>{move ||w.t("action.done")}</button>}>
-                  <button class="gh-btn" disabled=move ||busy.get()||count.get()==0 on:click=move |_|save(false)>{move ||format!("{} ({})",w.t("drop.saveOnly"),count.get())}</button>
-                  <button class="accent-btn" disabled=move ||busy.get()||count.get()==0 on:click=move |_|save(true)>{move ||w.t("drop.saveInstall")}</button>
+                  <button class="gh-btn" disabled=move ||busy.get()||invalid()||count.get()==0 on:click=move |_|save(false)>{move ||format!("{} ({})",w.t("drop.saveOnly"),count.get())}</button>
+                  <button class="accent-btn" disabled=move ||busy.get()||invalid()||count.get()==0 on:click=move |_|save(true)>{move ||w.t("drop.saveInstall")}</button>
                 </Show>
               </div>
             </div>

@@ -1,5 +1,5 @@
 use asm_core::{
-    import::{Item, Report, native::Batch},
+    import::{Fields, Item, Outcome, Report, native::Batch},
     library::Library,
 };
 use std::{path::PathBuf, sync::Mutex};
@@ -124,13 +124,33 @@ fn take(state: &Imports, id: u64) -> Result<Batch, String> {
     }
     slot.1.take().ok_or("Selection expired".into())
 }
+fn restore(state: &Imports, id: u64, batch: Batch) {
+    if let Ok(mut slot) = state.current.lock()
+        && slot.0 == id
+        && slot.1.is_none()
+    {
+        slot.1 = Some(batch);
+    }
+}
+
 #[tauri::command]
 pub fn close_import(
     state: State<'_, Imports>,
     id: u64,
     editor: Option<usize>,
+    fields: Option<Fields>,
 ) -> Result<Option<(String, String)>, String> {
     let batch = take(&state, id)?;
+    let batch = match fields.filter(|_| editor.is_some()) {
+        Some(values) => match batch.edited(values) {
+            Ok(edited) => edited,
+            Err(e) => {
+                restore(&state, id, batch);
+                return Err(e);
+            }
+        },
+        None => batch,
+    };
     Ok(editor
         .and_then(|i| batch.draft(i))
         .map(|(name, code)| (name.to_owned(), code.to_owned())))
@@ -141,15 +161,32 @@ pub async fn save_import(
     state: State<'_, Imports>,
     id: u64,
     selection: Vec<usize>,
+    fields: Option<Fields>,
 ) -> Result<Vec<Report>, String> {
     let root = crate::profiles::library_path(&app)?;
     let batch = take(&state, id)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let lib = Library::open(&root).map_err(|e| e.to_string())?;
-        batch.save(&lib, &selection)
+    let single = fields.is_some();
+    let (original, result) = tauri::async_runtime::spawn_blocking(move || {
+        let save = || {
+            let lib = Library::open(&root).map_err(|e| e.to_string())?;
+            match fields {
+                Some(values) => batch.edited(values)?.save(&lib, &selection),
+                None => batch.save(&lib, &selection),
+            }
+        };
+        let result = save();
+        (batch, result)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    if single
+        && !result
+            .as_ref()
+            .is_ok_and(|rows| rows.iter().any(|r| matches!(r.outcome, Outcome::Saved)))
+    {
+        restore(&state, id, original);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -239,5 +276,10 @@ mod tests {
         let current = take(&state, 2).unwrap();
         assert_eq!(current.items()[1].name, "Hello");
         assert!(take(&state, 2).is_err());
+        restore(&state, 2, current);
+        let retry = take(&state, 2).unwrap();
+        state.current.lock().unwrap().0 = 3;
+        restore(&state, 2, retry);
+        assert!(take(&state, 3).is_err());
     }
 }

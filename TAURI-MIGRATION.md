@@ -108,7 +108,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 22 `execute-script`
 - [ ] 23 `run-community-script`
 - [x] 24 `render-active-preview`
-- [ ] 25 `save-script`
+- [x] 25 `save-script`
 - [x] 26 `download-from-mcp`
 - [x] 27 `build-share-issue`
 - [x] 28 `build-share-issue-mcp`
@@ -380,3 +380,7 @@ Na macOS načteno 118 názvů z běžícího Affinity. V pohledu Jen v Affinity 
 
 - Nový profil ukládá systémový jazyk při prvním načtení bez přepisu existujících předvoleb. Testy pokrývají změnu systémového prostředí, platné i neplatné hodnoty z Electronu, varianty čínštiny a anglickou náhradu pro jednotlivé chybějící klíče. Kontrola úplnosti všech osmi slovníků pracuje přímo s JSON.
 - Čistý testovací profil na macOS, 960 × 640. Při startu angličtina a tmavý motiv se zapnutým Liquid Glass. Přepnutí na němčinu okamžitě změnilo nastavení, knihovnu i boční lištu a zůstalo po restartu. V německém pohledu Nur in Affinity ověřeno také zarovnání popisu a stavu s názvem řádku bez hvězdičky.
+
+### Jednotlivý import a oprava názvu při kolizi
+
+V dialogu macOS ověřen výběr kopie Export JPEG with File Size Limit.afscript a předvyplnění obou polí. Název Duplicate narazil na existující soubor, dialog zachoval vyplněný popis. Po opravě na JPEG test se v testovacím profilu objevil jpeg-test.js s českým popisem. Existující soubor a archiv zůstaly beze změny. Testy ověřily zachování původního těla afscript, licence, BOM, CRLF, autora a verze v JS, hromadný import a odmítnutí staré volby. Nativní sada 148/148. Uložení na disk a instalace jsou oddělené kroky, zápis do živého Affinity se při této kontrole neprováděl.
