@@ -1,6 +1,10 @@
 use super::*;
 use asm_core::community::{Action, Receipt};
-use asm_core::{community::distribution::Asset, library::Library, metadata};
+use asm_core::{
+    community::distribution::{Asset, RELEASE_PREFIX},
+    library::Library,
+    metadata,
+};
 use reqwest::header::LOCATION;
 use tauri::Manager;
 
@@ -9,7 +13,19 @@ fn allowed(url: &str, hosts: &[&str]) -> bool {
         .is_some_and(|u| u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
 }
 
+fn release_redirect(origin: &str, destination: &str) -> bool {
+    origin.starts_with(RELEASE_PREFIX)
+        && allowed(
+            destination,
+            &[
+                "release-assets.githubusercontent.com",
+                "objects.githubusercontent.com",
+            ],
+        )
+}
+
 pub(super) async fn get(http: Client, url: String) -> Result<Vec<u8>, String> {
+    let origin = url.clone();
     let mut url = url;
     for hop in 0..=2 {
         let response = http
@@ -24,13 +40,7 @@ pub(super) async fn get(http: Client, url: String) -> Result<Vec<u8>, String> {
                 .get(LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or("Missing release redirect")?;
-            if !allowed(
-                next,
-                &[
-                    "release-assets.githubusercontent.com",
-                    "objects.githubusercontent.com",
-                ],
-            ) {
+            if !release_redirect(&origin, next) {
                 return Err("Unexpected release destination".into());
             }
             url = next.into();
@@ -481,6 +491,74 @@ mod tests {
             .await;
             assert!(matches!(result,Err(message) if message.contains("checksum")));
             assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
+    fn only_official_release_downloads_follow_asset_redirects() {
+        let (entry, index) = example();
+        let release = index.lookup(&entry).unwrap().release.as_deref().unwrap();
+        for host in [
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+        ] {
+            let url = format!("https://{host}/asset?signature=test");
+            assert!(release_redirect(release, &url));
+            assert!(!release_redirect(&entry.download_url, &url));
+            assert!(!release_redirect(
+                "https://github.com/user/repo/releases/download/tag/file.js",
+                &url
+            ));
+        }
+        for destination in [
+            "http://objects.githubusercontent.com/file",
+            "https://objects.githubusercontent.com:8443/file",
+            "https://objects.githubusercontent.com.example.org/file",
+            "https://user@release-assets.githubusercontent.com/file",
+        ] {
+            assert!(!release_redirect(release, destination));
+        }
+    }
+
+    #[tokio::test]
+    async fn corrupt_update_preserves_both_script_and_existing_backup() {
+        let (mut entry, index) = example();
+        entry.name = "Example".into();
+        let tmp = tempfile::tempdir().unwrap();
+        let library = Library::open(tmp.path()).unwrap();
+        let old = "/**name: Example\nversion: 0*/\nold();";
+        library.save("example.js", old, None).unwrap();
+        let backup = tmp.path().join("example.js.bak");
+        std::fs::write(&backup, "previous backup").unwrap();
+        let row = asm_core::index::Index::default()
+            .local_listing(&library)
+            .unwrap()
+            .remove(0);
+        for action in [Action::Update, Action::UpdateInstall] {
+            for outage in [false, true] {
+                let mut requests = Vec::new();
+                let result = transfer(
+                    &entry,
+                    action,
+                    Some(row.clone()),
+                    || Ok(tmp.path().into()),
+                    read(&entry, index.lookup(&entry), |url| {
+                        let release = url != entry.download_url;
+                        requests.push(url);
+                        ready(if outage && release {
+                            Err("offline".into())
+                        } else {
+                            Ok(b"wrong".to_vec())
+                        })
+                    }),
+                    async |_, _| panic!("unverified update reached Affinity"),
+                )
+                .await;
+                assert!(matches!(result,Err(error) if error.contains("checksum")));
+                assert_eq!(requests.len(), if outage { 2 } else { 1 });
+                assert_eq!(library.read("example.js").unwrap(), old);
+                assert_eq!(std::fs::read_to_string(&backup).unwrap(), "previous backup");
+            }
         }
     }
 

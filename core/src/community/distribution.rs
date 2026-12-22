@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 pub const INDEX_URL: &str = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/distribution/distribution.json";
 const RAW: &str = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/";
-const RELEASE: &str = "https://github.com/JiriKrblich/Affinity-Community-Scripts/releases/download";
+pub const RELEASE_PREFIX: &str =
+    "https://github.com/JiriKrblich/Affinity-Community-Scripts/releases/download/";
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -94,7 +95,7 @@ impl Index {
             {
                 return Err("Invalid distribution entry".into());
             }
-            let release = Some(format!("{RELEASE}/{tag}/{id}-v{version}.js"));
+            let release = Some(format!("{RELEASE_PREFIX}{tag}/{id}-v{version}.js"));
             map.insert(
                 id,
                 Asset {
@@ -203,7 +204,10 @@ mod tests {
         let asset = index.lookup(&entry).unwrap();
         assert_eq!(
             asset.release,
-            Some(format!("{RELEASE}/scripts-{}/test-v1.js", "a".repeat(40)))
+            Some(format!(
+                "{RELEASE_PREFIX}scripts-{}/test-v1.js",
+                "a".repeat(40)
+            ))
         );
         assert!(asset.verify(b"ok").is_ok());
         assert!(asset.verify(b"bad").is_err());
