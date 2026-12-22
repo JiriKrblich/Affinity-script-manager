@@ -1,6 +1,50 @@
 //! Source ranges use UTF-8 bytes. Textarea selections count UTF-16 code units.
 use std::ops::Range;
 
+/// Keep the exact disk bytes for optimistic writes. The textarea reports LF
+/// even for files loaded with CRLF or legacy Mac line endings.
+#[derive(Clone, Default)]
+pub struct Saved {
+    pub filename: String,
+    raw: String,
+    pub disk: bool,
+}
+
+impl Saved {
+    pub fn new(filename: String, raw: String, disk: bool) -> Self {
+        Self {
+            filename,
+            raw,
+            disk,
+        }
+    }
+    pub fn differs(&self, filename: &str, text: &str) -> bool {
+        self.filename != filename
+            || (self.raw != text && (!self.raw.contains('\r') || normalize(&self.raw) != text))
+    }
+    pub fn original(&self, filename: &str) -> Option<String> {
+        (self.disk && self.filename == filename).then(|| self.raw.clone())
+    }
+    pub fn encode(&self, text: String) -> String {
+        if self.raw == text || !self.raw.contains('\r') {
+            return text;
+        }
+        if normalize(&self.raw) == text {
+            return self.raw.clone();
+        }
+        if self.raw.contains("\r\n") {
+            text.replace('\n', "\r\n")
+        } else if !self.raw.contains('\n') {
+            text.replace('\n', "\r")
+        } else {
+            text
+        }
+    }
+}
+pub fn normalize(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 pub fn find(source: &str, query: &str) -> Vec<Range<usize>> {
     if query.is_empty() || source.is_empty() {
         return vec![];
@@ -116,6 +160,23 @@ pub fn indent(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn saved_state_tracks_undo_rename_and_disk_identity() {
+        let saved = Saved::new("x.js".into(), "🐈\r\nconsole.log(1);\r\n".into(), true);
+        let text = "🐈\nconsole.log(1);\n";
+        assert!(!saved.differs("x.js", text));
+        assert!(saved.differs("x.js", "changed"));
+        assert!(saved.differs("y.js", text));
+        assert_eq!(saved.original("y.js"), None);
+        assert_eq!(saved.original("x.js"), Some(saved.encode(text.into())));
+        assert_eq!(saved.encode("x\ny".into()), "x\r\ny");
+        let remote = Saved::new("x.js".into(), text.into(), false);
+        assert!(!remote.differs("x.js", text));
+        assert_eq!(remote.original("x.js"), None);
+        assert!(remote.differs("x.js", ""));
+        let mixed = Saved::new("a".into(), "a\rb\r\nc\n".into(), true);
+        assert_eq!(mixed.encode("a\nb\nc\n".into()), "a\rb\r\nc\n");
+    }
     #[test]
     fn unicode_literal_find() {
         let src = "🐈 ŘÁD.[x] řád.[X]";
