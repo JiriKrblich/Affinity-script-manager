@@ -1,4 +1,5 @@
 //! Single-flight client for Affinity's local MCP SSE transport.
+mod docs;
 use eventsource_stream::Eventsource;
 use futures_util::{StreamExt, stream::BoxStream};
 use reqwest::{Client, Url, redirect::Policy};
@@ -53,7 +54,10 @@ impl Reply {
 fn repeatable(name: &str) -> bool {
     matches!(
         name,
-        "list_library_scripts" | "read_library_script" | "read_sdk_documentation_topic"
+        "list_library_scripts"
+            | "read_library_script"
+            | "read_sdk_documentation_topic"
+            | "list_sdk_documentation"
     )
 }
 
