@@ -582,7 +582,7 @@ fn App() -> impl IntoView {
         preview.set(None);
     });
     let pick = import.setup(busy, confirm);
-    let add = move |_| pick.run(false);
+    let add = move |_| pick.run(None);
     Effect::new(move |_| {
         let body = document().body().unwrap();
         let _ = body.set_attribute("data-page", page.get());

@@ -23,29 +23,55 @@ impl Import {
             || !self.result.with(Vec::is_empty)
             || !self.error.with(String::is_empty)
     }
-    pub fn setup(self, busy: RwSignal<bool>, confirm: Memo<bool>) -> Callback<bool> {
-        let pick = Callback::new(move |dropped: bool| {
+    pub fn setup(self, busy: RwSignal<bool>, confirm: Memo<bool>) -> Callback<Option<u32>> {
+        let pending = RwSignal::new(None::<u32>);
+        let pick = Callback::new(move |mut dropped: Option<u32>| {
+            if pending.get_untracked().is_some() && dropped.is_some() {
+                pending.set(dropped);
+                return;
+            }
             if busy.get_untracked() || confirm.get_untracked() || untrack(|| self.active()) {
                 return;
             }
             busy.set(true);
+            pending.set(dropped);
             spawn_local(async move {
-                match call::<Option<(u64, Vec<Item>)>>("pick_scripts", json!({"dropped":dropped}))
+                loop {
+                    match call::<Option<(u64, Vec<Item>)>>(
+                        "pick_scripts",
+                        json!({"dropped":dropped}),
+                    )
                     .await
-                {
-                    Ok(Some((id, items))) => {
-                        self.selected.set(vec![true; items.len()]);
-                        self.batch.set(Some((id, items)));
+                    {
+                        Ok(Some((id, items))) => {
+                            self.selected.set(vec![true; items.len()]);
+                            self.batch.set(Some((id, items)));
+                        }
+                        Ok(None) if pending.get_untracked() != dropped => {
+                            // A newer event arrived before Rust took the previous paths.
+                            dropped = pending.get_untracked();
+                            continue;
+                        }
+                        Ok(None) => (),
+                        Err(e) => self.error.set(e),
                     }
-                    Ok(None) => (),
-                    Err(e) => self.error.set(e),
+                    break;
                 }
+                pending.set(None);
                 busy.set(false);
             });
         });
         // The listener has the same lifetime as the root webview.
         spawn_local(async move {
-            let handler = Closure::<dyn Fn(JsValue)>::new(move |_| pick.run(true));
+            #[derive(serde::Deserialize)]
+            struct DropEvent {
+                payload: u32,
+            }
+            let handler = Closure::<dyn Fn(JsValue)>::new(move |event| {
+                if let Ok(event) = serde_wasm_bindgen::from_value::<DropEvent>(event) {
+                    pick.run(Some(event.payload));
+                }
+            });
             match listen("scripts-dropped", handler.as_ref().unchecked_ref()).await {
                 Ok(_) => handler.forget(),
                 Err(e) => self.error.set(format!("{e:?}")),

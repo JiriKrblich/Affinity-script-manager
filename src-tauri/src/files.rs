@@ -26,28 +26,45 @@ pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
 
 #[derive(Default)]
 pub struct Imports {
-    dropped: Mutex<Vec<PathBuf>>,
+    dropped: Mutex<(u32, Vec<PathBuf>)>,
     current: Mutex<(u64, Option<Batch>)>,
 }
 
-pub fn drop_event(window: &tauri::Window, event: &WindowEvent) {
-    if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-        let state = window.state::<Imports>();
-        if let Ok(mut dropped) = state.dropped.lock() {
-            dropped.clone_from(paths);
-            drop(dropped);
-            let _ = window.emit("scripts-dropped", ());
+impl Imports {
+    // Match the asynchronous WebView callback to its own native event.
+    // An older notification must never pick up a newer set of paths.
+    fn stage_drop(&self, event: &WindowEvent) -> Option<u32> {
+        let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event else {
+            return None;
+        };
+        let mut slot = self.dropped.lock().ok()?;
+        slot.0 = slot.0.wrapping_add(1);
+        slot.1.clone_from(paths);
+        Some(slot.0)
+    }
+
+    fn take_drop(&self, ticket: u32) -> Result<Vec<PathBuf>, String> {
+        let mut slot = self.dropped.lock().map_err(|_| "Drop unavailable")?;
+        if ticket != slot.0 {
+            return Ok(Vec::new());
         }
+        Ok(std::mem::take(&mut slot.1))
+    }
+}
+
+pub fn drop_event(window: &tauri::Window, event: &WindowEvent) {
+    if let Some(ticket) = window.state::<Imports>().stage_drop(event) {
+        let _ = window.emit("scripts-dropped", ticket);
     }
 }
 
 #[tauri::command]
 pub async fn pick_scripts(
     state: State<'_, Imports>,
-    dropped: bool,
+    dropped: Option<u32>,
 ) -> Result<Option<(u64, Vec<Item>)>, String> {
-    let paths = if dropped {
-        std::mem::take(&mut *state.dropped.lock().map_err(|_| "Drop unavailable")?)
+    let paths = if let Some(ticket) = dropped {
+        state.take_drop(ticket)?
     } else {
         rfd::AsyncFileDialog::new()
             .add_filter("Scripts", &["js", "afscript", "afscripts"])
@@ -108,6 +125,38 @@ pub async fn save_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_drop_is_bound_to_its_notification_and_keeps_the_open_batch() {
+        let state = Imports::default();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("Local.js");
+        std::fs::write(&raw, "// local").unwrap();
+        let collection = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../core/tests/fixtures/collection.afscripts");
+        let drop_files = |paths| {
+            state
+                .stage_drop(&WindowEvent::DragDrop(DragDropEvent::Drop {
+                    paths,
+                    position: tauri::PhysicalPosition::new(1.0, 2.0),
+                }))
+                .unwrap()
+        };
+        assert_eq!(
+            state.stage_drop(&WindowEvent::DragDrop(DragDropEvent::Leave)),
+            None
+        );
+        let old = drop_files(vec![raw.clone()]);
+        let latest = drop_files(vec![collection, raw.clone()]);
+        assert!(state.take_drop(old).unwrap().is_empty());
+        let batch = Batch::read(state.take_drop(latest).unwrap()).unwrap();
+        assert!(state.take_drop(latest).unwrap().is_empty());
+        assert_eq!(batch.items().len(), 3);
+        assert_eq!(batch.draft(2).unwrap(), ("Local.js", "// local"));
+        *state.current.lock().unwrap() = (1, Some(batch));
+        drop_files(vec![raw]);
+        assert_eq!(take(&state, 1).unwrap().items()[1].name, "Hello");
+    }
+
     #[test]
     fn only_current_selection_can_be_consumed_once() {
         let state = Imports::default();
