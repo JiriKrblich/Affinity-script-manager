@@ -78,11 +78,36 @@ pub fn Library(
     connecting: RwSignal<bool>,
     local_error: RwSignal<Option<String>>,
     favorite_count: Memo<usize>,
+    community_favorites: Callback<String>,
     load: Callback<String>,
     open: Callback<&'static str>,
     refresh: Callback<bool>,
     busy: RwSignal<bool>,
 ) -> impl IntoView {
+    let remote = Memo::new(move |_| {
+        if !saved.get() || favorite_count.get() == 0 {
+            return Vec::new();
+        }
+        updates.browser.catalog.with(|catalog| {
+            local_files.with(|local| {
+                starred.with(|keys| {
+                    asm_core::community::filter::Filters::remote_favorites(
+                        &catalog.entries,
+                        &query.get(),
+                        keys,
+                        local,
+                    )
+                    .into_iter()
+                    .map(|idx| {
+                        let entry = &catalog.entries[idx];
+                        (entry.name.clone(), entry.image.clone())
+                    })
+                    .collect::<Vec<_>>()
+                })
+            })
+        })
+    });
+
     let run_script = Callback::new(move |script: Script| {
         request_run.run(if local.get_untracked() {
             crate::run::Target::Disk(script)
@@ -199,7 +224,7 @@ pub fn Library(
             <div id="local-content">
               <Show when=move ||watched.active.get()&&!saved.get() fallback=move ||view!{
               <div>
-              <Show when=move ||files.with(Vec::is_empty)||local_error.with(Option::is_some)>
+              <Show when=move ||(files.with(Vec::is_empty)&&remote.with(Vec::is_empty))||local_error.with(Option::is_some)>
                 <div class="empty" role="status">{move ||{
                   if let Some(error)=local_error.get(){return error;}
                   w.t(if scanning.get()||(updates.page.get()&&updates.browser.loading.get())||(!local.get()&&connecting.get())||(saved.get()&&pending.get()){"common.loading"}
@@ -268,6 +293,15 @@ pub fn Library(
                     </div>
                   }
                }/>
+               <Show when=move||!remote.with(Vec::is_empty)>
+                 <h3>{move||w.t("nav.community")}</h3>
+                 {move||remote.get().into_iter().map(|(name,image)|{
+                     let target=name.clone();
+                     view!{<button class="remote-favorite" on:click=move|_|community_favorites.run(target.clone())>
+                        <Preview image size=16/>{name}{icon("chevronR",14)}
+                     </button>}
+                 }).collect_view()}
+               </Show>
               </div>
               </div>}>
                 <crate::watched::Table differences w watched query inventory connected busy install request_run/>

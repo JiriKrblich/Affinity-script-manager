@@ -9,6 +9,24 @@ pub struct Filters {
     pub order: String,
 }
 impl Filters {
+    /// Local favorite rows are keyed by file name, even for renamed scripts.
+    pub fn remote_favorites(
+        entries: &[Entry],
+        query: &str,
+        stars: &HashSet<String>,
+        files: &[Script],
+    ) -> Vec<usize> {
+        let local: HashSet<_> = files.iter().map(|f| stem(&f.file)).collect();
+        Self {
+            category: "__favorites".into(),
+            ..Default::default()
+        }
+        .select(entries, query, stars, &[])
+        .into_iter()
+        .filter(|&idx| !local.contains(&stem(&entries[idx].name)))
+        .collect()
+    }
+
     pub fn select(
         &self,
         entries: &[Entry],
@@ -114,6 +132,18 @@ mod tests {
         assert_eq!(check("downloads", "text", ""), [0, 2, 1]);
         assert_eq!(check("week", "", ""), [2, 0, 1]);
         assert_eq!(check("name", "__favorites", "missing"), [1]);
+        let stars = HashSet::from([stem("Zoom In"), stem("Bravo")]);
+        assert_eq!(
+            Filters::remote_favorites(&entries, "editor", &stars, &files),
+            [2]
+        );
+        assert!(Filters::remote_favorites(&entries, "zoom", &stars, &files).is_empty());
+        let mut renamed = files.clone();
+        renamed[0].file = "Copy.js".into();
+        assert_eq!(
+            Filters::remote_favorites(&entries, "zoom", &stars, &renamed),
+            [0]
+        );
         assert_eq!(check("name", "", "update"), [0]);
         assert_eq!(check("recent", "", "missing"), [2, 1]);
     }

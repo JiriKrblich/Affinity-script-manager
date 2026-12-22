@@ -36,6 +36,13 @@ pub struct Browser {
     pub detail: RwSignal<Option<Entry>>,
 }
 impl Browser {
+    pub fn show_favorites(self) {
+        self.filters.update(|f| {
+            f.category = "__favorites".into();
+            f.state = "all".into();
+        });
+    }
+
     fn watch_statistics(self) {
         Effect::new(move |_| {
             if self.loading.get() {

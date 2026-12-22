@@ -188,16 +188,7 @@ fn App() -> impl IntoView {
             .collect::<std::collections::HashSet<_>>()
     });
     let saved = Memo::new(move |_| page.get() == "favorites");
-    let favorite_count = Memo::new(move |_| {
-        local_files.with(|items| {
-            starred.with(|keys| {
-                items
-                    .iter()
-                    .filter(|s| keys.contains(&stem(&s.file)))
-                    .count()
-            })
-        })
-    });
+    let favorite_count = Memo::new(move |_| starred.with(|keys| keys.len()));
     use asm_core::editor::Saved;
     let saved_source = RwSignal::new(Some(Saved::default()));
     let filename = RwSignal::new(String::new());
@@ -559,6 +550,11 @@ fn App() -> impl IntoView {
             page.set(id);
         }
     });
+    let community_favorites = Callback::new(move |name: String| {
+        browser.show_favorites();
+        navigate.run("community");
+        query.set(name);
+    });
     let refresh_tab =
         Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
     let community_actions = community::Actions {
@@ -609,7 +605,7 @@ fn App() -> impl IntoView {
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates"|"community")>
-                    <Show when=move ||page.get()=="community"||(local.get()&&!watched.active.get())><div class="filter-group"><Show when=move||page.get()=="community" fallback=move||view!{<Show when=move||updates.page.get()><updates::Tools w updates files=filtered busy scanning local_error/></Show><library::Tools w filters filter_index connected/>}><community::Tools w b=browser/></Show><div class="view-buttons">
+                    <Show when=move ||page.get()=="community"||(local.get()&&!watched.active.get())><div class="filter-group"><Show when=move||page.get()=="community" fallback=move||view!{<Show when=move||updates.page.get()><updates::Tools w updates files=filtered busy scanning local_error/></Show><library::Tools w filters filter_index connected/><Show when=move||saved.get()><button class="gh-btn compact" on:click=move|_|community_favorites.run(String::new())>{icon("star",14)}{move||w.t("nav.community")}</button></Show>}><community::Tools w b=browser/></Show><div class="view-buttons">
                      {["list","grid","compact"].into_iter().map(|mode|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
                         aria-pressed=move ||w.prefs.with(|p|(p.view(page.get())==mode).to_string())
@@ -631,7 +627,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">
