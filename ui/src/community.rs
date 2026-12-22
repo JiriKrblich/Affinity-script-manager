@@ -10,14 +10,14 @@ use wasm_bindgen_futures::spawn_local;
 
 #[derive(Clone, Copy, Default)]
 pub struct Browser {
-    catalog: RwSignal<Catalog>,
+    pub(crate) catalog: RwSignal<Catalog>,
     filters: RwSignal<Filters>,
-    loading: RwSignal<bool>,
-    error: RwSignal<String>,
+    pub(crate) loading: RwSignal<bool>,
+    pub(crate) error: RwSignal<String>,
     notice: RwSignal<String>,
 }
 impl Browser {
-    fn load(self, refresh: bool) {
+    pub(crate) fn load(self, refresh: bool) {
         if self.loading.get_untracked() {
             return;
         }
@@ -28,7 +28,10 @@ impl Browser {
                     self.catalog.set(c);
                     self.error.set(String::new());
                 }
-                Err(e) => self.error.set(e),
+                Err(e) => {
+                    self.catalog.set(Catalog::default());
+                    self.error.set(e)
+                }
             }
             self.loading.set(false);
         })
@@ -58,6 +61,7 @@ pub fn Tools(w: Workspace, b: Browser) -> impl IntoView {
 use asm_core::community::{Action, Receipt};
 #[derive(Clone, Copy)]
 pub struct Actions {
+    pub updates: crate::updates::Updates,
     pub files: RwSignal<Vec<Script>>,
     pub edited_file: Memo<Option<String>>,
     pub dirty: RwSignal<bool>,
@@ -75,44 +79,27 @@ impl Actions {
         {
             return;
         }
-        let previous = if matches!(action, Action::Update | Action::UpdateInstall) {
-            let Some(local) = untrack(|| self.update(e)) else {
-                return;
-            };
-            if self.dirty.get_untracked()
-                && self.edited_file.get_untracked().as_ref() == Some(&local.file)
-            {
-                b.notice.set(untrack(|| w.t("update.unsaved")));
-                return;
+        if matches!(action, Action::Update | Action::UpdateInstall) {
+            if let Some(previous) = untrack(|| self.update(e)) {
+                self.updates
+                    .selection
+                    .set(vec![asm_core::community::updates::Update {
+                        previous,
+                        next: e.clone(),
+                    }]);
             }
-            let label = untrack(|| {
-                w.t(if action == Action::Update {
-                    "update.saveOnly"
-                } else {
-                    "update.install"
-                })
-            });
-            let warning = untrack(|| w.t("update.otherNote"));
-            if !window()
-                .confirm_with_message(&format!(
-                    "{label} · {}  {} → {}\n\n{warning}\n\n{}.bak",
-                    e.name, local.info.version, e.version, local.file
-                ))
-                .unwrap_or(false)
-            {
-                return;
-            }
-            Some(local)
-        } else {
-            None
-        };
-        let args = json!({"source":e.source,"id":e.id,"version":e.version,"action":action,"previous":previous});
+            return;
+        }
+        let args = json!({"source":e.source,"id":e.id,"version":e.version,"action":action,"previous":null});
         self.busy.set(true);
         b.notice.set(untrack(|| w.t("action.downloading")));
         spawn_local(async move {
             let result = call::<Receipt>("community_script", args).await;
             let msg = match result {
-                Err(err) => err,
+                Err(err) => format!("{} · {err}", untrack(|| w.t("action.download"))),
+                Ok(Receipt::LocalFailure(err)) => {
+                    format!("{} · {err}", untrack(|| w.t("action.save")))
+                }
                 Ok(Receipt::Review { title, code }) => {
                     self.busy.set(false);
                     self.request_run
@@ -193,7 +180,6 @@ pub fn Panel(
     toggle: Callback<Option<String>>,
     b_actions: Actions,
 ) -> impl IntoView {
-    b.load(false);
     let rows = Memo::new(move |_| {
         b.catalog.with(|c| {
             starred.with(|stars| {

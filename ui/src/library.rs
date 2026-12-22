@@ -18,6 +18,7 @@ pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Resu
 
 #[component]
 pub fn Library(
+    updates: crate::updates::Updates,
     request_run: Callback<crate::run::Target>,
     edited_file: Memo<Option<String>>,
     dirty: RwSignal<bool>,
@@ -109,21 +110,24 @@ pub fn Library(
         {move ||download.get().map(|title|view!{<crate::transfer::Download w title busy close=close_download saved=downloaded/>})}
         <main class="main" id="main">
           <div class="screen">
-            <Show when=move || !saved.get()><div class="cat-tabs" id="local-tabs">
+            <Show when=move || !saved.get()&&!updates.page.get()><div class="cat-tabs" id="local-tabs">
               <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
               <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |_|{watched.active.set(true);watched.refresh();}>{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
               <button class="cat-tab" class:active=move ||!local.get()&&!watched.active.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
               <button class="gh-btn compact" style="margin-left:auto" on:click=move |_|open.run("folder")>{move ||w.t("settings.openFolder")}</button>
             </div>
             </Show>
+            <Show when=move||updates.page.get()&&updates.unavailable()&&!files.with(Vec::is_empty)><div class="community-error" role="status">{move||w.t("ui.unavailable")}</div></Show>
             <div id="local-content">
               <Show when=move ||watched.active.get()&&!saved.get() fallback=move ||view!{
               <div>
               <Show when=move ||files.with(Vec::is_empty)||local_error.with(Option::is_some)>
                 <div class="empty" role="status">{move ||{
                   if let Some(error)=local_error.get(){return error;}
-                  w.t(if scanning.get()||(!local.get()&&connecting.get())||(saved.get()&&pending.get()){"common.loading"}
+                  w.t(if scanning.get()||(updates.page.get()&&updates.browser.loading.get())||(!local.get()&&connecting.get())||(saved.get()&&pending.get()){"common.loading"}
                       else if !local.get()&&!connected.get(){"affinityStatus.offlineMyScripts"}
+                      else if updates.page.get()&&updates.unavailable(){"ui.unavailable"}
+                      else if updates.page.get(){"community.emptyNoUpdates"}
                       else if saved.get()&&favorite_count.get()==0{"community.emptyNoFavorites"}
                       else if !local.get()&&inventory.with(|i|i.remote_only.is_empty()){"local.noRemote"}
                       else if local.get()&&local_files.with(Vec::is_empty){"local.empty"}
@@ -167,6 +171,10 @@ pub fn Library(
                           on:click=move |ev|{ev.stop_propagation();run_script.run(item.get_value());}>{icon("play",15)}</button>
                         <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
                           on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button>
+                        <Show when=move||local.get()&&updates.plan.with(|p|file.with_value(|name|p.lookup(name).is_some()))>
+                        <button class="gh-btn compact row-update" disabled=move||busy.get()||scanning.get()||local_error.with(Option::is_some)||updates.browser.loading.get()
+                        title=move||w.t("local.updateAvailable") on:click=move|ev|{ev.stop_propagation();updates.show(&[item.get_value()]);}>{icon("update",14)}<span>{move||w.t("community.update")}</span></button>
+                        </Show>
                       </div>
                     </div>
                   }
@@ -218,11 +226,11 @@ use asm_core::listing::{Filters, Inventory, Order, Status};
 #[component]
 pub fn Tools(
     w: Workspace,
-    filters: RwSignal<[Filters; 2]>,
-    saved: Memo<bool>,
+    filters: RwSignal<[Filters; 3]>,
+    filter_index: Memo<usize>,
     connected: RwSignal<bool>,
 ) -> impl IntoView {
-    let current = move || filters.with(|f| f[usize::from(saved.get())]);
+    let current = move || filters.with(|f| f[filter_index.get()]);
     let status = move || {
         if connected.get() {
             current().status
@@ -238,7 +246,7 @@ pub fn Tools(
            <label>{move ||w.t("local.status")}
               <select class="view-select" disabled=move ||!connected.get() on:change=move |e|{
                 let value=match event_target_value(&e).as_str(){"installed"=>Status::Installed,"local"=>Status::Local,_=>Status::All};
-                filters.update(|f|f[usize::from(saved.get_untracked())].status=value);
+                filters.update(|f|f[filter_index.get_untracked()].status=value);
               }>
                 <option value="all" prop:selected=move ||status()==Status::All>{move ||w.t("community.all")}</option>
                 <option value="installed" prop:selected=move ||status()==Status::Installed>{move ||w.t("ui.installed")}</option>
@@ -248,7 +256,7 @@ pub fn Tools(
            <label>{move ||w.t("ui.sort")}
               <select class="view-select" on:change=move |e|{
                 let value=match event_target_value(&e).as_str(){"name"=>Order::Name,"modified"=>Order::Modified,"size"=>Order::Size,_=>Order::Favorites};
-                filters.update(|f|f[usize::from(saved.get_untracked())].order=value);
+                filters.update(|f|f[filter_index.get_untracked()].order=value);
               }>
                 <option value="fav" prop:selected=move ||current().order==Order::Favorites>{move ||w.t("community.favorites")}</option>
                 <option value="name" prop:selected=move ||current().order==Order::Name>"A – Z"</option>

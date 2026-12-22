@@ -1,6 +1,7 @@
 mod community;
 mod folders;
 mod transfer;
+mod updates;
 mod watched;
 use asm_core::listing::{Filters, Inventory};
 use asm_core::metadata::{Metadata, Script, stem};
@@ -46,6 +47,7 @@ fn App() -> impl IntoView {
     let w = settings::Workspace::init();
     let page = RwSignal::new(match window().location().hash().as_deref() {
         Ok("#affinity-status") => "affinity-status",
+        Ok("#updates") => "updates",
         Ok("#community") => "community",
         Ok("#favorites") => "favorites",
         Ok("#resources") => "resources",
@@ -282,8 +284,12 @@ fn App() -> impl IntoView {
             busy.set(false);
         });
     };
+    let updates = updates::Updates::new(page, local_files, browser);
     let keys = move |ev: leptos::ev::KeyboardEvent| {
-        if confirm.get_untracked() || untrack(|| import.active()) {
+        if !updates.selection.with_untracked(Vec::is_empty)
+            || confirm.get_untracked()
+            || untrack(|| import.active())
+        {
             return;
         }
         if (ev.meta_key() || ev.ctrl_key())
@@ -317,7 +323,15 @@ fn App() -> impl IntoView {
             })
         })
     });
-    let filters = RwSignal::new([Filters::default(); 2]);
+
+    let filter_index = Memo::new(move |_| {
+        if updates.page.get() {
+            2
+        } else {
+            usize::from(saved.get())
+        }
+    });
+    let filters = RwSignal::new([Filters::default(); 3]);
     let filtered = Memo::new(move |_| {
         let q = query.get().trim().to_lowercase();
         if local.get() {
@@ -326,13 +340,16 @@ fn App() -> impl IntoView {
                     let mut rows = items
                         .iter()
                         .filter(|s| {
-                            (!saved.get() || keys.contains(&stem(&s.file))) && s.matches(&q)
+                            (!updates.page.get()
+                                || updates.plan.with(|p| p.lookup(&s.file).is_some()))
+                                && (!saved.get() || keys.contains(&stem(&s.file)))
+                                && s.matches(&q)
                         })
                         .cloned()
                         .collect::<Vec<_>>();
                     if page.get() != "develop" {
                         inventory.with(|inv| {
-                            filters.get()[usize::from(saved.get())].apply(
+                            filters.get()[filter_index.get()].apply(
                                 &mut rows,
                                 connected.get().then_some(&inv.installed),
                                 keys,
@@ -375,7 +392,7 @@ fn App() -> impl IntoView {
 
         _ => {
             query.set(String::new());
-            if id == "favorites" {
+            if matches!(id, "favorites" | "updates") {
                 local.set(true);
             }
             watched.active.set(false);
@@ -385,6 +402,7 @@ fn App() -> impl IntoView {
     let refresh_tab =
         Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
     let community_actions = community::Actions {
+        updates,
         files: local_files,
         edited_file,
         dirty,
@@ -414,6 +432,8 @@ fn App() -> impl IntoView {
             &w.prefs.with(|p| {
                 if page.get() == "community" {
                     p.community_view.clone()
+                } else if updates.page.get() {
+                    p.updates_view.clone()
                 } else if saved.get() {
                     p.favorites_view.clone()
                 } else {
@@ -433,19 +453,19 @@ fn App() -> impl IntoView {
     view! {
         <div class="app-frame" on:keydown=keys>
           <div class="app-body">
-            <nav::Sidebar w page navigate count favorite_count/>
+            <nav::Sidebar w page navigate count favorite_count updates/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
                 <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t(if page.get()=="community"{"community.searchPlaceholder"}else if matches!(page.get(),"resources"|"app-settings"|"affinity-status"){"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
                   <div id="page-tools">
-                    <Show when=move ||matches!(page.get(),"local"|"favorites"|"community")>
-                    <Show when=move ||page.get()=="community"||(local.get()&&!watched.active.get())><div class="filter-group"><Show when=move||page.get()=="community" fallback=move||view!{<library::Tools w filters saved connected/>}><community::Tools w b=browser/></Show><div class="view-buttons">
+                    <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates"|"community")>
+                    <Show when=move ||page.get()=="community"||(local.get()&&!watched.active.get())><div class="filter-group"><Show when=move||page.get()=="community" fallback=move||view!{<Show when=move||updates.page.get()><updates::Tools w updates files=filtered busy scanning local_error/></Show><library::Tools w filters filter_index connected/>}><community::Tools w b=browser/></Show><div class="view-buttons">
                      {["list","grid","compact"].into_iter().map(|mode|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
-                        aria-pressed=move ||w.prefs.with(|p|(if page.get()=="community"{&p.community_view}else if saved.get(){&p.favorites_view}else{&p.local_view}==mode).to_string())
-                        on:click=move |_|w.persist(|p|if page.get_untracked()=="community"{p.community_view=mode.into()}else if saved.get_untracked(){p.favorites_view=mode.into()}else{p.local_view=mode.into()})>{icon(mode,15)}</button>
+                        aria-pressed=move ||w.prefs.with(|p|(if page.get()=="community"{&p.community_view}else if updates.page.get(){&p.updates_view}else if saved.get(){&p.favorites_view}else{&p.local_view}==mode).to_string())
+                        on:click=move |_|w.persist(|p|if page.get_untracked()=="community"{p.community_view=mode.into()}else if updates.page.get_untracked(){p.updates_view=mode.into()}else if saved.get_untracked(){p.favorites_view=mode.into()}else{p.local_view=mode.into()})>{icon(mode,15)}</button>
                      }).collect_view()}
                     </div></div></Show></Show>
                   </div>
@@ -458,7 +478,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">
@@ -500,6 +520,7 @@ fn App() -> impl IntoView {
               <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.get()}</button><span id="brand-version">"v" {env!("CARGO_PKG_VERSION")}</span></footer>
             </div>
           </div>
+          <updates::Dialog w updates actions=community_actions inventory/>
           <import::Dialog w import busy edit refresh=refresh_tab may_replace=allow_edit/>
           {move ||target.get().map(|target|view!{<run::Dialog w target busy close=close_run editor_output=output editor_preview=preview/>})}
         </div>

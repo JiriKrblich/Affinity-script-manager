@@ -14,6 +14,7 @@ pub enum Action {
 
 #[derive(Serialize, Deserialize)]
 pub enum Receipt {
+    LocalFailure(String),
     Review {
         title: String,
         code: String,

@@ -154,9 +154,10 @@ pub async fn community_script(
             .filter(|s| entry.can_update(s))
             .ok_or("Update no longer available")?;
         file.clone_from(&local.file);
-        let original = Library::open(&path)
-            .and_then(|lib| lib.read(&file))
-            .map_err(|e| e.to_string())?;
+        let original = match Library::open(&path).and_then(|lib| lib.read(&file)) {
+            Ok(code) => code,
+            Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
+        };
         Some((local, original))
     } else {
         None
@@ -175,13 +176,10 @@ pub async fn community_script(
             code,
         });
     }
-    let content = header(&entry, &code);
-    Library::open(&path)
-        .and_then(|lib| match before {
-            Some((item, original)) => lib.update_with_backup(&item, &original, &content),
-            None => lib.save(&file, &content, None),
-        })
-        .map_err(|e| format!("{file} — {e}"))?;
+    let content = match persist(&path, &entry, &file, &code, before) {
+        Ok(content) => content,
+        Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
+    };
     let installation = if matches!(action, Action::Install | Action::UpdateInstall) {
         Some(
             app.state::<asm_affinity::Bridge>()
@@ -193,10 +191,96 @@ pub async fn community_script(
     };
     Ok(Receipt::Local { file, installation })
 }
+fn persist(
+    path: &Path,
+    entry: &Entry,
+    file: &str,
+    code: &str,
+    before: Option<(metadata::Script, String)>,
+) -> std::io::Result<String> {
+    let content = header(entry, code);
+    let lib = Library::open(path)?;
+    match before {
+        Some((item, original)) => lib.update_with_backup(&item, &original, &content)?,
+        None => lib.save(file, &content, None)?,
+    }
+    Ok(content)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::future::ready;
+    #[tokio::test]
+    #[ignore = "read-only community snapshot with temporary library"]
+    async fn staged_updates_from_snapshot() {
+        use asm_core::community::updates::Plan;
+        use std::{fs, path::PathBuf};
+        let root = PathBuf::from(std::env::var_os("ASM_CATALOG_DIR").unwrap());
+        let index =
+            Index::parse(&fs::read(std::env::var_os("ASM_DISTRIBUTION_INDEX").unwrap()).unwrap())
+                .unwrap();
+        let mut entries = registry::parse(
+            DEFAULT_REPO,
+            &fs::read(root.join("registry.json")).unwrap(),
+            &[],
+        )
+        .unwrap();
+        index.annotate(&mut entries);
+        let catalog = Catalog {
+            entries,
+            errors: vec![],
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let lib = Library::open(temp.path()).unwrap();
+        let mut idx = asm_core::index::Index::default();
+        for entry in catalog
+            .entries
+            .iter()
+            .filter(|e| {
+                index.lookup(e).is_some()
+                    && asm_core::community::compare_versions(&e.version, "0").is_gt()
+            })
+            .take(5)
+        {
+            let mut older = entry.clone();
+            older.version = "0".into();
+            let file = format!("{}.js", metadata::stem(&entry.name));
+            persist(temp.path(), &older, &file, "old();", None).unwrap();
+        }
+        let files = idx.scan(&lib, &lib.list().unwrap(), false).unwrap();
+        let plan = Plan::new(&files, &catalog);
+        assert!(plan.count() >= 3);
+        let rows = plan.visible(&files);
+        let untouched = &rows[0].previous.file;
+        let keep = lib.read(untouched).unwrap();
+        for update in &rows[1..3] {
+            let entry = &update.next;
+            let file = &update.previous.file;
+            let original = lib.read(file).unwrap();
+            let name = entry.download_url.rsplit('/').next().unwrap();
+            let data = fs::read(root.join("scripts").join(name)).unwrap();
+            let code = read(entry, index.lookup(entry), |_| ready(Ok(data.clone())))
+                .await
+                .unwrap();
+            let saved = persist(
+                temp.path(),
+                entry,
+                file,
+                &code,
+                Some((update.previous.clone(), original.clone())),
+            )
+            .unwrap();
+            assert_eq!(lib.read(file).unwrap(), saved);
+            assert_eq!(metadata::parse(&saved, file).version, entry.version);
+            assert_eq!(
+                fs::read_to_string(temp.path().join(format!("{file}.bak"))).unwrap(),
+                original
+            );
+        }
+        assert_eq!(lib.read(untouched).unwrap(), keep);
+        let after = idx.scan(&lib, &lib.list().unwrap(), false).unwrap();
+        assert_eq!(Plan::new(&after, &catalog).count(), plan.count() - 2);
+    }
     fn example() -> (Entry, Index) {
         let entry=Entry{source:DEFAULT_REPO.into(),id:"test".into(),version:"1".into(),download_url:"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/test.js".into(),..Default::default()};
         let data = serde_json::json!({"schema":1,"entries":[{"id":"test","version":"1","url":entry.download_url,"tag":format!("scripts-{}","a".repeat(40)),"sha256":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","downloads":1,"week":1,"month":1}]});

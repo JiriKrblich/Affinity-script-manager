@@ -43,6 +43,7 @@ pub fn Sidebar(
     navigate: Callback<&'static str>,
     count: Memo<usize>,
     favorite_count: Memo<usize>,
+    updates: crate::updates::Updates,
 ) -> impl IntoView {
     let collapsed = move || w.prefs.with(|v| v.collapsed);
     view! {
@@ -57,12 +58,13 @@ pub fn Sidebar(
                 <div class="eyebrow nav-section-label">{move ||w.t(label)}</div>
                 {items.iter().map(|&(id,name,glyph)|{
                     let active=move ||page.get()==id;
-                    let supported=matches!(id,"community"|"favorites"|"local"|"develop"|"affinity-status"|"resources"|"issues"|"app-settings");
+                    let supported=matches!(id,"updates"|"community"|"favorites"|"local"|"develop"|"affinity-status"|"resources"|"issues"|"app-settings");
                     view!{
                       <button class="nav-item" class:active=active data-nav=id data-label=move ||w.t(name)
                         disabled=!supported aria-current=move ||active().then_some("page") on:click=move |_|navigate.run(id)>
                         {icon(glyph,14)}
                         <span class="label">{move ||w.t(name)}</span>
+                        {move ||(id=="updates"&&!updates.unavailable()&&updates.plan.with(|p|p.count()>0)).then(||view!{<span class="count">{move||updates.plan.with(|p|p.count())}</span>})}
                         {move ||(id=="favorites" && favorite_count.get()>0).then(||view!{<span class="count">{favorite_count}</span>})}
                         {move ||(id=="local" && count.get()>0).then(||view!{<span class="count">{count}</span>})}
                         {(id=="issues").then(||view!{<span class="nav-ext-ico">{icon("external",11)}</span>})}
