@@ -47,3 +47,14 @@ For local macOS checks use an ad hoc identity (`APPLE_SIGNING_IDENTITY=-`) witho
 Both Linux runners open the AppImage in extraction mode under Xvfb with a temporary profile and an isolated network namespace. The test runs as the runner user. AT-SPI checks the disconnected status, activates Code Editor and verifies an editable JavaScript field. When the runner can access /dev/fuse, a second launch verifies a live FUSE mount. Desktop integration and GPU acceleration require a separate check.
 
 Windows x64 and ARM64 use separate hosted runners. Each job checks the Rust host, installs its NSIS package into a unique directory containing spaces, verifies the installed PE architecture and opens Code Editor through Windows UI Automation. The silent installation test is restricted to disposable GitHub-hosted runners. An upgrade from Electron and rollback still need separate testing.
+
+### Experimental Windows ARM64 cross-build
+
+On Linux with Tauri CLI 2.13.1, Trunk 0.22.3, NSIS, 7-Zip and the UCRT LLVM-MinGW tools on PATH, install the Rust targets and run the cross-build from the repository root.
+
+```sh
+rustup target add wasm32-unknown-unknown aarch64-pc-windows-gnullvm
+bash scripts/windows-arm64-cross.sh
+```
+
+The script separates compilation from packaging so it can include the ARM64 WebView2 loader generated during compilation. It extracts the NSIS payload to verify both PE architectures and compares the packaged DLL with the build output. Use a clean target directory for this check. The unsigned installer still needs testing on Windows. The native Windows workflow uses MSVC and a statically linked loader.

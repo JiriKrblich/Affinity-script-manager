@@ -13,11 +13,27 @@ $installer = Start-Process -FilePath $packages[0].FullName -ArgumentList "/S /D=
 if ($installer.ExitCode -ne 0) { throw "NSIS exited with $($installer.ExitCode)" }
 $binary = Join-Path $destination 'affinity-script-manager.exe'
 if (!(Test-Path -LiteralPath $binary)) { throw 'Custom install path was ignored' }
-$bytes = [IO.File]::ReadAllBytes($binary)
-$offset = [BitConverter]::ToInt32($bytes, 60)
-$machine = [BitConverter]::ToUInt16($bytes, $offset + 4)
+function Assert-Architecture($Path, $Expected) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $reader = [IO.BinaryReader]::new($stream)
+        if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid DOS header in $Path" }
+        $stream.Position = 60
+        $offset = $reader.ReadUInt32()
+        $stream.Position = $offset
+        if ($reader.ReadUInt32() -ne 0x4550) { throw "Invalid PE header in $Path" }
+        $machine = $reader.ReadUInt16()
+        if ($machine -ne $Expected) { throw "Unexpected PE architecture $machine in $Path" }
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 $expected = if ($Target.StartsWith('aarch64-')) { 0xAA64 } else { 0x8664 }
-if ($machine -ne $expected) { throw "Unexpected PE architecture $machine" }
+Assert-Architecture $binary $expected
+# A dynamically linked WebView2 loader must also match the installed executable.
+$loader = Join-Path $destination 'WebView2Loader.dll'
+if (Test-Path -LiteralPath $loader) { Assert-Architecture $loader $expected }
 
 function Wait-Control($Process, $Label, $Type) {
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
