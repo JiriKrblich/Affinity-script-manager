@@ -1,3 +1,56 @@
-npx electron-builder --mac --universal
-npx electron-builder --win --x64
-npx electron-builder --linux --x64
+#!/usr/bin/env bash
+# Build on the target OS. Git Bash is supported on Windows.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+usage() {
+  echo "Usage: ./build.sh [--plan] [native|x64|arm64|universal|all] [--debug]" >&2
+  exit 2
+}
+
+plan=false
+if [[ ${1:-} == --plan ]]; then plan=true; shift; fi
+arch=${1:-native}
+if [[ $# -gt 0 ]]; then shift; fi
+extra=()
+if [[ ${1:-} == --debug ]]; then extra+=(--debug); shift; fi
+[[ $# == 0 ]] || usage
+
+host=$(rustc -vV | sed -n 's/^host: //p')
+case "$host" in
+  *-apple-darwin) platform=apple-darwin; bundles=app,dmg ;;
+  *-pc-windows-msvc) platform=pc-windows-msvc; bundles=nsis ;;
+  *-unknown-linux-gnu) platform=unknown-linux-gnu; bundles=appimage ;;
+  *) echo "Unsupported build host: $host" >&2; exit 2 ;;
+esac
+
+build() {
+  local target
+  case "$1" in
+    native) target=$host ;;
+    x64) target=x86_64-$platform ;;
+    arm64) target=aarch64-$platform ;;
+    universal) [[ $platform == apple-darwin ]] || usage; target=universal-apple-darwin ;;
+    *) usage ;;
+  esac
+  if [[ $platform == unknown-linux-gnu && $target != "$host" ]]; then
+    echo "Build AppImage on a native $target Linux runner." >&2
+    exit 2
+  fi
+  local cmd=(cargo tauri build --target "$target" --bundles "$bundles" --config src-tauri/tauri.release.conf.json)
+  if [[ ${#extra[@]} -gt 0 ]]; then cmd+=("${extra[@]}"); fi
+  cmd+=(-- --locked)
+  printf '%s ' "${cmd[@]}"
+  printf '\n'
+  if ! $plan; then "${cmd[@]}"; fi
+}
+
+if [[ $arch == all ]]; then
+  case "$platform" in
+    apple-darwin) build x64; build arm64; build universal ;;
+    pc-windows-msvc) build x64; build arm64 ;;
+    unknown-linux-gnu) build native ;;
+  esac
+else
+  build "$arch"
+fi
