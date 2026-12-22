@@ -128,7 +128,6 @@ pub async fn community_script(
     previous: Option<metadata::Script>,
 ) -> Result<Receipt, String> {
     let root = crate::profiles::active(&app)?;
-    let path = crate::profiles::library_path(&app)?;
     let repos = sources(&root)?;
     let (entry, pin, http) = {
         let mut cache = service.0.lock().await;
@@ -147,6 +146,46 @@ pub async fn community_script(
             .cloned();
         (entry, pin, cache.http()?)
     };
+    transfer(
+        &entry,
+        action,
+        previous,
+        || crate::profiles::library_path(&app),
+        async {
+            let code = read(&entry, pin.as_ref(), |url| get(http.clone(), url)).await?;
+            if root != crate::profiles::active(&app)? || !sources(&root)?.contains(&source) {
+                return Err("Script library or source changed".into());
+            }
+            Ok(code)
+        },
+        async |file, content| {
+            app.state::<asm_affinity::Bridge>()
+                .install(file, content)
+                .await
+        },
+    )
+    .await
+}
+
+async fn transfer(
+    entry: &Entry,
+    action: Action,
+    previous: Option<metadata::Script>,
+    library: impl Fn() -> Result<std::path::PathBuf, String>,
+    download: impl Future<Output = Result<String, String>>,
+    install: impl AsyncFnOnce(&str, &str) -> Result<bool, String>,
+) -> Result<Receipt, String> {
+    // Reviewing a script does not depend on a mounted local library.
+    if action == Action::Run {
+        return Ok(Receipt::Review {
+            title: entry.name.clone(),
+            code: download.await?,
+        });
+    }
+    let path = match library() {
+        Ok(path) => path,
+        Err(error) => return Ok(Receipt::LocalFailure(error)),
+    };
     let updating = matches!(action, Action::Update | Action::UpdateInstall);
     let mut file = format!("{}.js", metadata::stem(&entry.name));
     let before = if updating {
@@ -154,7 +193,7 @@ pub async fn community_script(
             .filter(|s| entry.can_update(s))
             .ok_or("Update no longer available")?;
         file.clone_from(&local.file);
-        let original = match Library::open(&path).and_then(|lib| lib.read(&file)) {
+        let original = match Library::existing(&path).and_then(|lib| lib.read(&file)) {
             Ok(code) => code,
             Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
         };
@@ -162,30 +201,18 @@ pub async fn community_script(
     } else {
         None
     };
-    let code = read(&entry, pin.as_ref(), |url| get(http.clone(), url)).await?;
-
-    if root != crate::profiles::active(&app)?
-        || path != crate::profiles::library_path(&app)?
-        || !sources(&root)?.contains(&source)
-    {
-        return Err("Script library or source changed".into());
+    let code = download.await?;
+    match library() {
+        Ok(current) if current == path => (),
+        Ok(_) => return Ok(Receipt::LocalFailure("Script library changed".into())),
+        Err(error) => return Ok(Receipt::LocalFailure(error)),
     }
-    if action == Action::Run {
-        return Ok(Receipt::Review {
-            title: entry.name,
-            code,
-        });
-    }
-    let content = match persist(&path, &entry, &file, &code, before) {
+    let content = match persist(&path, entry, &file, &code, before) {
         Ok(content) => content,
         Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
     };
     let installation = if matches!(action, Action::Install | Action::UpdateInstall) {
-        Some(
-            app.state::<asm_affinity::Bridge>()
-                .install(&file, &content)
-                .await,
-        )
+        Some(install(&file, &content).await)
     } else {
         None
     };
@@ -286,6 +313,122 @@ mod tests {
         let data = serde_json::json!({"schema":1,"entries":[{"id":"test","version":"1","url":entry.download_url,"tag":format!("scripts-{}","a".repeat(40)),"sha256":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","downloads":1,"week":1,"month":1}]});
         (entry, Index::parse(data.to_string().as_bytes()).unwrap())
     }
+    #[tokio::test]
+    async fn review_save_and_install_are_separate() {
+        let (mut entry, index) = example();
+        entry.name = "Example".into();
+        let download = || read(&entry, index.lookup(&entry), |_| ready(Ok(b"ok".to_vec())));
+        let review = transfer(
+            &entry,
+            Action::Run,
+            None,
+            || panic!("library accessed"),
+            download(),
+            async |_, _| panic!("unexpected install"),
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(review, Receipt::Review { title, code } if title == "Example" && code == "ok")
+        );
+
+        let temp = tempfile::tempdir().unwrap();
+        let library = || Ok(temp.path().to_owned());
+        let saved = transfer(
+            &entry,
+            Action::Save,
+            None,
+            library,
+            download(),
+            async |_, _| panic!("unexpected install"),
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(saved, Receipt::Local { file, installation: None } if file == "example.js")
+        );
+        let lib = Library::existing(temp.path()).unwrap();
+        let content = lib.read("example.js").unwrap();
+        assert_eq!(metadata::parse(&content, "example.js").name, "Example");
+        assert!(content.ends_with("ok"));
+        let duplicate = transfer(
+            &entry,
+            Action::Install,
+            None,
+            library,
+            download(),
+            async |_, _| panic!("duplicate installed"),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(duplicate, Receipt::LocalFailure(_)));
+        assert_eq!(lib.read("example.js").unwrap(), content);
+
+        let other = tempfile::tempdir().unwrap();
+        let installed = transfer(
+            &entry,
+            Action::Install,
+            None,
+            || Ok(other.path().to_owned()),
+            download(),
+            async |file, code| {
+                assert_eq!(file, "example.js");
+                assert_eq!(code, content);
+                assert_eq!(
+                    std::fs::read_to_string(other.path().join(file)).unwrap(),
+                    code
+                );
+                Err("offline".into())
+            },
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(installed, Receipt::Local { installation: Some(Err(e)), .. } if e == "offline")
+        );
+        assert_eq!(
+            std::fs::read_to_string(other.path().join("example.js")).unwrap(),
+            content
+        );
+    }
+
+    #[tokio::test]
+    async fn offline_or_switched_library_never_receives_a_download() {
+        let (entry, _) = example();
+        let offline = transfer(
+            &entry,
+            Action::Save,
+            None,
+            || Err("offline".into()),
+            async { panic!("release request for unavailable library") },
+            async |_, _| panic!("unexpected install"),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(offline, Receipt::LocalFailure(e) if e == "offline"));
+
+        let original = tempfile::tempdir().unwrap();
+        let replacement = tempfile::tempdir().unwrap();
+        let active = std::cell::Cell::new(original.path());
+        let switched = transfer(
+            &entry,
+            Action::Install,
+            None,
+            || Ok(active.get().to_owned()),
+            async {
+                active.set(replacement.path());
+                Ok("ok".into())
+            },
+            async |_, _| panic!("unexpected install"),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(switched, Receipt::LocalFailure(_)));
+        for dir in [original, replacement] {
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+    }
+
     #[tokio::test]
     async fn fallback_only_on_transport_error() {
         let (e, index) = example();

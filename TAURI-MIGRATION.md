@@ -134,7 +134,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 46 `set-editor-settings`
 
 - [ ] 47 `download-community-script`
-- [ ] 48 `save-community-script`
+- [x] 48 `save-community-script`
 - [ ] 49 `open-external-repo`
 - [ ] 50 `open-url`
 
@@ -250,3 +250,4 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - ASM Import Check, macOS, samostatný český profil. V nativním dialogu vybrány společně kopie Examples.afscripts a Export JPEG with File Size Limit.afscript. Prázdný výběr zakázal uložení. Výběr Add Guides a Export JPEG uložil 2/2. Opakování celé dávky uložilo 23/25 a vypsalo obě přeskočené duplicity. V knihovně je 25 souborů JS. Kopie odpovídají originálům po bajtech, kontrolní součty originálů beze změny. Bez instalace do Affinity. Ověřeny české popisky lišty, názvu souboru, připojování a počtu skriptů. Ruční přetažení zbývá ověřit.
 - Test native_drop_is_bound_to_its_notification_and_keeps_the_open_batch vytváří události Tauri DragDropEvent pro JS a kolekci, simuluje zpožděné oznámení, ověřuje jednorázové převzetí cest a zachování otevřené dávky. Prošel spolu s kontrolou Clippy pro Wasm. Nezahrnuje fyzické přetažení z Finderu.
 - ASM Import Check, macOS. Uložit jako přes nativní dialog zachovalo UTF-8 a CRLF (cmp). Zrušení přesunu do koše zachovalo testovací skript, potvrzení přes NSFileManager vrátilo úspěch a knihovna klesla z 26 na 25 souborů. macOS nepovolil nezávislé čtení koše. Následně přesunuto načtení exportu za dialog. Všechny čtyři transfer::tests včetně čtení živého Affinity, aktuálního obsahu, odpojeného zdroje a ochrany symlinků prošly.
+- Šest testů community::download včetně staged_updates_from_snapshot a Clippy pro nativní aplikaci prošlo. Save lokálně zapisuje ověřený obsah s metadaty bez volání Affinity. Run vrací původní kód k revizi i bez místní knihovny. Při offline knihovně Save nestahuje asset, změna složky v průběhu přenosu zastaví zápis. Simulovaná chyba instalace ponechala uložený soubor. Při těchto testech nebyly stahovány skutečné release assety ani instalovány komunitní skripty do Affinity.
