@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod files;
 mod local;
 mod profiles;
 use asm_affinity::Bridge;
@@ -33,6 +34,8 @@ fn main() {
             profiles::settings,
             profiles::save_settings,
             profiles::switch_profile,
+            files::open_target,
+            files::pick_scripts,
             library,
             read_script,
             run,
