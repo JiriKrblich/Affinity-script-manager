@@ -10,6 +10,7 @@ mod profiles;
 mod release;
 mod share;
 mod transfer;
+mod watch;
 use asm_affinity::Bridge;
 
 use tauri::State;
@@ -41,6 +42,7 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(watch::Monitor::default())
         .manage(community::Service::default())
         .manage(api::Monitor::default())
         .manage(docs::Service::default())
@@ -50,6 +52,7 @@ fn main() {
         .manage(Bridge::default())
         .manage(share::SystemClipboard::default())
         .invoke_handler(tauri::generate_handler![
+            watch::scripts_changed,
             release::check_updates,
             folders::main_folder,
             folders::plan_folder,
