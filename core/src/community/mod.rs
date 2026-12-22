@@ -7,6 +7,8 @@ pub enum Action {
     Save,
     Install,
     Run,
+    Update,
+    UpdateInstall,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -65,6 +67,26 @@ pub struct Catalog {
     pub errors: Vec<RepoError>,
 }
 
+impl Entry {
+    pub fn update_target<'a>(
+        &self,
+        files: &'a [crate::metadata::Script],
+    ) -> Option<&'a crate::metadata::Script> {
+        let mut matching = files.iter().filter(|s| self.can_update(s));
+        let item = matching.next()?;
+        matching.next().is_none().then_some(item)
+    }
+    pub fn can_update(&self, local: &crate::metadata::Script) -> bool {
+        use crate::metadata::stem;
+        self.problem.is_none()
+            && local.folder.is_none()
+            && !local.info.version.is_empty()
+            && stem(&local.file) == stem(&self.name)
+            && local.info.name.eq_ignore_ascii_case(self.name.trim())
+            && compare_versions(&self.version, &local.info.version).is_gt()
+    }
+}
+
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
     fn number(part: Option<&str>) -> u64 {
         let text = part.unwrap_or("").trim_start();
@@ -95,6 +117,32 @@ pub mod registry;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn update_requires_matching_local_identity() {
+        let mut e = Entry {
+            name: "Grid A".into(),
+            version: "2".into(),
+            ..Default::default()
+        };
+        let mut item = crate::metadata::Script {
+            file: "grid-a.js".into(),
+            info: crate::metadata::Metadata {
+                name: e.name.clone(),
+                version: "1".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(e.can_update(&item));
+        item.info.name = "Grid-A".into();
+        assert!(!e.can_update(&item));
+        item.info.name = e.name.clone();
+        e.version = "1".into();
+        assert!(!e.can_update(&item));
+        e.version = "2".into();
+        item.folder = Some("external".into());
+        assert!(!e.can_update(&item));
+    }
     #[test]
     fn dotted_versions() {
         assert_eq!(compare_versions("1.2.0", "1.2"), Ordering::Equal);

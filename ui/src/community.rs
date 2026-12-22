@@ -58,18 +58,55 @@ pub fn Tools(w: Workspace, b: Browser) -> impl IntoView {
 use asm_core::community::{Action, Receipt};
 #[derive(Clone, Copy)]
 pub struct Actions {
+    pub files: RwSignal<Vec<Script>>,
+    pub edited_file: Memo<Option<String>>,
+    pub dirty: RwSignal<bool>,
     pub busy: RwSignal<bool>,
     pub refresh: Callback<bool>,
     pub request_run: Callback<crate::run::Target>,
 }
 impl Actions {
+    fn update(self, e: &Entry) -> Option<Script> {
+        self.files.with(|list| e.update_target(list).cloned())
+    }
     fn start(self, w: Workspace, b: Browser, e: &Entry, action: Action) {
         if self.busy.get_untracked()
             || (action == Action::Install && !crate::library::confirm_install(w, &e.name))
         {
             return;
         }
-        let args = json!({"source":e.source,"id":e.id,"version":e.version,"action":action});
+        let previous = if matches!(action, Action::Update | Action::UpdateInstall) {
+            let Some(local) = untrack(|| self.update(e)) else {
+                return;
+            };
+            if self.dirty.get_untracked()
+                && self.edited_file.get_untracked().as_ref() == Some(&local.file)
+            {
+                b.notice.set(untrack(|| w.t("update.unsaved")));
+                return;
+            }
+            let label = untrack(|| {
+                w.t(if action == Action::Update {
+                    "update.saveOnly"
+                } else {
+                    "update.install"
+                })
+            });
+            let warning = untrack(|| w.t("update.otherNote"));
+            if !window()
+                .confirm_with_message(&format!(
+                    "{label} · {}  {} → {}\n\n{warning}\n\n{}.bak",
+                    e.name, local.info.version, e.version, local.file
+                ))
+                .unwrap_or(false)
+            {
+                return;
+            }
+            Some(local)
+        } else {
+            None
+        };
+        let args = json!({"source":e.source,"id":e.id,"version":e.version,"action":action,"previous":previous});
         self.busy.set(true);
         b.notice.set(untrack(|| w.t("action.downloading")));
         spawn_local(async move {
@@ -89,7 +126,11 @@ impl Actions {
                     }
                     match installation {
                         Some(Ok(true)) => format!("{} · {file}", untrack(|| w.t("ui.installed"))),
-                        Some(Ok(false)) => format!("{} · {file}", untrack(|| w.t("upload.exists"))),
+                        Some(Ok(false)) => format!(
+                            "{} · {file}\n{}",
+                            untrack(|| w.t("nav.myScripts")),
+                            untrack(|| w.t("update.activeNote"))
+                        ),
                         Some(Err(err)) => format!("{} {err}", untrack(|| w.t("upload.offline"))),
                         None => format!("{} · {file}", untrack(|| w.t("nav.myScripts"))),
                     }
@@ -112,6 +153,7 @@ fn Card(
     let disabled = e.problem.is_some();
     let item = StoredValue::new(e.clone());
     let start = move |action| item.with_value(|e| b_actions.start(w, b, e, action));
+    let updating = Memo::new(move |_| item.with_value(|e| b_actions.update(e).is_some()));
     let blocked = move || disabled || b_actions.busy.get();
     let key = stem(&e.name);
     let target = key.clone();
@@ -135,8 +177,8 @@ fn Card(
     <div class="foot"><span class="tag">{e.category.to_lowercase()}</span>
     <div style="display:flex;gap:6px;align-items:center">
     <button class="icon-btn" title=move||w.t("community.runWithoutInstall") disabled=blocked on:click=move|_|start(Action::Run)>{icon("play",13)}</button>
-    <button class="icon-btn c-save" title=move||w.t("community.saveCopy") disabled=blocked on:click=move|_|start(Action::Save)>{icon("download",13)}</button>
-    <button class="install-btn" disabled=blocked on:click=move|_|start(Action::Install)>{move||w.t("community.install")}</button>
+    <button class="icon-btn c-save" title=move||w.t(if updating.get(){"update.saveOnly"}else{"community.saveCopy"}) disabled=blocked on:click=move|_|start(if updating.get_untracked(){Action::Update}else{Action::Save})>{icon("download",13)}</button>
+    <button class="install-btn" class:update=updating disabled=blocked on:click=move|_|start(if updating.get_untracked(){Action::UpdateInstall}else{Action::Install})>{move||w.t(if updating.get(){"community.update"}else{"community.install"})}</button>
     </div></div>
     </div>
     }

@@ -2,6 +2,7 @@ use super::*;
 use asm_core::community::{Action, Receipt};
 use asm_core::{community::distribution::Asset, library::Library, metadata};
 use reqwest::header::LOCATION;
+use tauri::Manager;
 
 fn allowed(url: &str, hosts: &[&str]) -> bool {
     registry::https(url)
@@ -124,7 +125,7 @@ pub async fn community_script(
     id: String,
     version: String,
     action: Action,
-    bridge: State<'_, asm_affinity::Bridge>,
+    previous: Option<metadata::Script>,
 ) -> Result<Receipt, String> {
     let root = crate::profiles::active(&app)?;
     let path = crate::profiles::library_path(&app)?;
@@ -146,7 +147,20 @@ pub async fn community_script(
             .cloned();
         (entry, pin, cache.http()?)
     };
-    let file = format!("{}.js", metadata::stem(&entry.name));
+    let updating = matches!(action, Action::Update | Action::UpdateInstall);
+    let mut file = format!("{}.js", metadata::stem(&entry.name));
+    let before = if updating {
+        let local = previous
+            .filter(|s| entry.can_update(s))
+            .ok_or("Update no longer available")?;
+        file.clone_from(&local.file);
+        let original = Library::open(&path)
+            .and_then(|lib| lib.read(&file))
+            .map_err(|e| e.to_string())?;
+        Some((local, original))
+    } else {
+        None
+    };
     let code = read(&entry, pin.as_ref(), |url| get(http.clone(), url)).await?;
 
     if root != crate::profiles::active(&app)?
@@ -163,10 +177,17 @@ pub async fn community_script(
     }
     let content = header(&entry, &code);
     Library::open(&path)
-        .and_then(|lib| lib.save(&file, &content, None))
+        .and_then(|lib| match before {
+            Some((item, original)) => lib.update_with_backup(&item, &original, &content),
+            None => lib.save(&file, &content, None),
+        })
         .map_err(|e| format!("{file} — {e}"))?;
-    let installation = if action == Action::Install {
-        Some(bridge.install(&file, &content).await)
+    let installation = if matches!(action, Action::Install | Action::UpdateInstall) {
+        Some(
+            app.state::<asm_affinity::Bridge>()
+                .install(&file, &content)
+                .await,
+        )
     } else {
         None
     };

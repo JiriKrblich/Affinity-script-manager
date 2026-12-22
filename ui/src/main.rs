@@ -385,6 +385,9 @@ fn App() -> impl IntoView {
     let refresh_tab =
         Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
     let community_actions = community::Actions {
+        files: local_files,
+        edited_file,
+        dirty,
         busy,
         refresh: refresh_tab,
         request_run,

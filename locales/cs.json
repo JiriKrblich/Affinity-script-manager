@@ -238,6 +238,7 @@
   "drop.saveOnly": "Jen uložit do Mých skriptů",
   "drop.saveInstall": "Uložit a instalovat",
   "action.installing": "Instalování",
+  "update.unsaved": "Před aktualizací ulož změny v editoru.",
   "update.noteTitle": "Affinity neumí přepsat ani odstranit nainstalovaný skript",
   "update.activeNote": "Tento skript je v Affinity nainstalovaný, takže ho nelze automaticky nahradit. Nejdříve v Affinity odstraňte starou verzi, potom nainstalujte novou verzi níže.",
   "update.otherNote": "Pokud je skript nainstalovaný v Affinity, nejdříve ho tam odstraňte a potom nainstalujte novou verzi níže. Jinak vznikne duplikát.",

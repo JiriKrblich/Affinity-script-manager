@@ -238,6 +238,7 @@
   "drop.saveOnly": "マイスクリプトに保存のみ",
   "drop.saveInstall": "保存してインストール",
   "action.installing": "インストール中",
+  "update.unsaved": "更新する前にエディターで変更を保存してください。",
   "update.noteTitle": "Affinity ではインストール済みスクリプトを上書き・削除できません",
   "update.activeNote": "このスクリプトは Affinity にインストール済みのため、自動で置き換えられません。先に古いバージョンを Affinity で削除し、以下から新しいバージョンをインストールしてください。",
   "update.otherNote": "このスクリプトが Affinity にインストールされている場合は、先に削除してから以下の新しいバージョンをインストールしてください。削除しないと重複します。",

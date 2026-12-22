@@ -1,6 +1,6 @@
-use super::{Entry, compare_versions};
+use super::Entry;
 use crate::metadata::{Script, stem};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 #[derive(Default, Clone, PartialEq, Eq)]
 pub struct Filters {
@@ -16,13 +16,9 @@ impl Filters {
         stars: &HashSet<String>,
         files: &[Script],
     ) -> Vec<usize> {
-        let versions: HashMap<_, _> = files
+        let local: HashSet<_> = files
             .iter()
-            .flat_map(|f| {
-                f.aliases()
-                    .into_iter()
-                    .map(|name| (stem(&name), &f.info.version))
-            })
+            .flat_map(|f| f.aliases().into_iter().map(|name| stem(&name)))
             .collect();
         let q = query.trim().to_lowercase();
         let mut ids: Vec<_> = entries
@@ -30,12 +26,11 @@ impl Filters {
             .enumerate()
             .filter(|(_, e)| {
                 let key = stem(&e.name);
-                let version = versions.get(&key);
+                let present = local.contains(&key);
                 let matches_state = match self.state.as_str() {
-                    "present" => version.is_some(),
-                    "missing" => version.is_none(),
-                    "update" => version
-                        .is_some_and(|v| !v.is_empty() && compare_versions(&e.version, v).is_gt()),
+                    "present" => present,
+                    "missing" => !present,
+                    "update" => e.update_target(files).is_some(),
                     _ => true,
                 };
                 let matches_category = match self.category.as_str() {
@@ -101,6 +96,7 @@ mod tests {
             file: "Zoom In.js".into(),
             info: Metadata {
                 version: "1.9".into(),
+                name: "Zoom In".into(),
                 ..Default::default()
             },
             size: 0,

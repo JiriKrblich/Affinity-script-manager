@@ -238,6 +238,7 @@
   "drop.saveOnly": "Guardar solo en Mis scripts",
   "drop.saveInstall": "Guardar e instalar",
   "action.installing": "Instalando",
+  "update.unsaved": "Guarda los cambios en el editor antes de actualizar.",
   "update.noteTitle": "Affinity no puede sobrescribir ni eliminar un script instalado",
   "update.activeNote": "Este script está instalado en Affinity, así que la actualización no puede reemplazarlo automáticamente. Elimina primero la versión actual en Affinity y después instala la nueva versión a continuación.",
   "update.otherNote": "Si este script está instalado en Affinity, elimínalo allí antes de instalar la nueva versión a continuación. De lo contrario, tendrás un duplicado.",

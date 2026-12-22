@@ -238,6 +238,7 @@
   "drop.saveOnly": "仅保存到我的脚本",
   "drop.saveInstall": "保存并安装",
   "action.installing": "正在安装",
+  "update.unsaved": "请先保存编辑器中的更改，再更新脚本。",
   "update.noteTitle": "Affinity 无法覆盖或删除已安装的脚本",
   "update.activeNote": "此脚本已安装在 Affinity 中，因此无法自动替换。请先在 Affinity 中删除旧版本，再安装下面的新版本。",
   "update.otherNote": "如果此脚本已安装在 Affinity 中，请先将其删除，再安装下面的新版本，否则会出现重复脚本。",

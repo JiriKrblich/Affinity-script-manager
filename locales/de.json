@@ -238,6 +238,7 @@
   "drop.saveOnly": "Nur unter Meine Skripte speichern",
   "drop.saveInstall": "Speichern und installieren",
   "action.installing": "Wird installiert",
+  "update.unsaved": "Speichere vor dem Update die Änderungen im Editor.",
   "update.noteTitle": "Affinity kann installierte Skripte nicht überschreiben oder löschen",
   "update.activeNote": "Dieses Skript ist in Affinity installiert und kann nicht automatisch ersetzt werden. Löschen Sie zuerst die alte Version in Affinity und installieren Sie dann unten die neue Version.",
   "update.otherNote": "Falls dieses Skript in Affinity installiert ist, löschen Sie es zuerst dort und installieren Sie dann unten die neue Version. Andernfalls entsteht ein Duplikat.",

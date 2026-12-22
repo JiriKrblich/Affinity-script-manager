@@ -238,6 +238,7 @@
   "drop.saveOnly": "Just save to My Scripts",
   "drop.saveInstall": "Save & install",
   "action.installing": "Installing",
+  "update.unsaved": "Save your changes in the editor before updating.",
   "update.noteTitle": "Affinity can't overwrite or delete an installed script",
   "update.activeNote": "This script is currently installed in Affinity, so the update can't replace it automatically. Delete the current version in Affinity first, then install the new version below.",
   "update.otherNote": "If this script is installed in Affinity, delete it there first, then install the new version below. Otherwise you'll end up with a duplicate.",
