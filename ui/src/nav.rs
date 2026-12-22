@@ -56,7 +56,7 @@ pub fn Sidebar(
                 <div class="eyebrow nav-section-label">{move ||w.t(label)}</div>
                 {items.iter().map(|&(id,name,glyph)|{
                     let active=move ||page.get()==id;
-                    let supported=matches!(id,"local"|"develop"|"resources"|"issues"|"app-settings");
+                    let supported=matches!(id,"local"|"develop"|"affinity-status"|"resources"|"issues"|"app-settings");
                     view!{
                       <button class="nav-item" class:active=active data-nav=id data-label=move ||w.t(name)
                         disabled=!supported aria-current=move ||active().then_some("page") on:click=move |_|navigate.run(id)>
