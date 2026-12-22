@@ -37,7 +37,7 @@ pub async fn local_files(app: AppHandle) -> Result<Vec<Script>, String> {
         LOCAL_INDEX
             .lock()
             .map_err(|_| std::io::Error::other("Index lock failed"))?
-            .scan(lib, &files, false)
+            .full_scan(|index| index.scan(lib, &files, false))
     })
     .await
 }

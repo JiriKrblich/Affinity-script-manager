@@ -70,8 +70,13 @@ pub mod native {
     }
 
     pub fn scan(root: &Path, index: &mut Index) -> io::Result<Vec<Folder>> {
+        let folders = paths(&profile::configuration(root)?)?;
+        Ok(index.full_scan(|index| scan_folders(folders, index)))
+    }
+
+    fn scan_folders(folders: Vec<PathBuf>, index: &mut Index) -> Vec<Folder> {
         let mut result = Vec::new();
-        for path in paths(&profile::configuration(root)?)? {
+        for path in folders {
             let mut entry = Folder {
                 path: path.to_string_lossy().into_owned(),
                 ..Default::default()
@@ -89,7 +94,7 @@ pub mod native {
             }
             result.push(entry);
         }
-        Ok(result)
+        result
     }
     #[cfg(test)]
     mod tests {

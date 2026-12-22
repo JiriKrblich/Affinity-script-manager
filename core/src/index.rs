@@ -18,13 +18,32 @@ struct Stamp {
     #[cfg(unix)]
     identity: (u64, i64, i64),
 }
+const CAPACITY: usize = 4096;
+
+struct Cached {
+    stamp: Stamp,
+    row: Script,
+    seen: bool,
+}
+
 #[derive(Default)]
 pub struct Index {
-    cache: HashMap<PathBuf, (Stamp, Script)>,
+    cache: HashMap<PathBuf, Cached>,
     #[cfg(test)]
     reads: usize,
 }
 impl Index {
+    /// Sweep only after visiting all folders sharing this index. A partial
+    /// scan (for example a single install check) must not evict other rows.
+    pub fn full_scan<T>(&mut self, scan: impl FnOnce(&mut Self) -> T) -> T {
+        for entry in self.cache.values_mut() {
+            entry.seen = false;
+        }
+        let result = scan(self);
+        self.cache.retain(|_, entry| entry.seen);
+        result
+    }
+
     /// A reported write overrides equal size/mtime stamps on coarse filesystems.
     /// Match basenames because watcher paths may lack canonical volume prefixes.
     pub fn invalidate(&mut self, names: Option<&HashSet<String>>) {
@@ -32,7 +51,7 @@ impl Index {
             None => self.cache.clear(),
             Some(names) if !names.is_empty() => self
                 .cache
-                .retain(|_, (_, row)| !names.contains(&row.file.to_lowercase())),
+                .retain(|_, entry| !names.contains(&entry.row.file.to_lowercase())),
             _ => {}
         }
     }
@@ -65,10 +84,12 @@ impl Index {
                 (stat.ino(), stat.ctime(), stat.ctime_nsec())
             },
         };
-        if let Some((old, meta)) = self.cache.get(&path)
-            && old == &stamp
-        {
-            return Ok(meta.clone());
+        if let Some(entry) = self.cache.get_mut(&path) {
+            if entry.stamp == stamp {
+                entry.seen = true;
+                return Ok(entry.row.clone());
+            }
+            self.cache.remove(&path);
         }
         let mut bytes = Vec::new();
         fs::File::open(&path)?
@@ -95,16 +116,78 @@ impl Index {
                 .as_millis() as u64,
             folder: watched.then(|| library.0.to_string_lossy().into_owned()),
         };
-        if self.cache.len() >= 4096 {
-            self.cache.clear();
+        if self.cache.len() < CAPACITY {
+            self.cache.insert(
+                path,
+                Cached {
+                    stamp,
+                    row: item.clone(),
+                    seen: true,
+                },
+            );
         }
-        self.cache.insert(path, (stamp, item.clone()));
         Ok(item)
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn watched_folders_share_one_sweep_even_with_identical_filenames() {
+        use crate::watched::native::{add, remove, scan};
+        let root = tempfile::tempdir().unwrap();
+        let mut index = Index::default();
+        for folder in ["a", "b"] {
+            let path = root.path().join(folder);
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("same.js"), format!("/**name: {folder}*/")).unwrap();
+            add(root.path(), &path).unwrap();
+        }
+        for _ in 0..2 {
+            let folders = scan(root.path(), &mut index).unwrap();
+            let names = folders
+                .iter()
+                .map(|f| f.scripts[0].info.name.as_str())
+                .collect::<HashSet<_>>();
+            assert_eq!(names, HashSet::from(["a", "b"]));
+            assert_eq!(index.reads, 2);
+        }
+        remove(root.path(), &root.path().join("a").canonicalize().unwrap()).unwrap();
+        scan(root.path(), &mut index).unwrap();
+        assert_eq!(index.cache.len(), 1);
+        assert_eq!(index.reads, 2);
+    }
+
+    #[test]
+    fn large_library_keeps_hot_metadata_across_scans() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let files = (0..4097).map(|i| format!("{i}.js")).collect::<Vec<_>>();
+        for file in &files {
+            fs::write(lib.0.join(file), "/**name: Grid*/").unwrap();
+        }
+        let mut index = Index::default();
+        let scan = |index: &mut Index| {
+            index
+                .full_scan(|idx| idx.scan(&lib, &files, false))
+                .unwrap()
+        };
+        scan(&mut index);
+        let before = index.reads;
+        scan(&mut index);
+        assert_eq!(index.reads - before, 1);
+        assert_eq!(index.cache.len(), CAPACITY);
+        fs::write(lib.0.join(&files[0]), "/**name: Updated*/").unwrap();
+        assert_eq!(scan(&mut index)[0].info.name, "Updated");
+        let before = index.reads;
+        scan(&mut index);
+        assert_eq!(index.reads - before, 1);
+        index
+            .full_scan(|idx| idx.scan(&lib, &files[..2], false))
+            .unwrap();
+        assert_eq!(index.cache.len(), 2);
+    }
+
     #[test]
     fn reported_write_overrides_a_matching_stamp_without_flushing_other_rows() {
         let dir = tempfile::tempdir().unwrap();
@@ -121,7 +204,7 @@ mod tests {
         fs::write(&path, text).unwrap();
         // Simulate an unchanged filesystem stamp even on high-resolution Unix volumes.
         index.scan(&lib, &files, false).unwrap();
-        index.cache.get_mut(&path).unwrap().1 = old.1;
+        index.cache.get_mut(&path).unwrap().row = old.row;
         let before = index.reads;
         index.invalidate(Some(&HashSet::from(["demo.js".into()])));
         let rows = index.scan(&lib, &files, false).unwrap();
