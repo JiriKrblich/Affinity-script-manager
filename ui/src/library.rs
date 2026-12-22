@@ -60,6 +60,15 @@ pub fn Library(
         });
     });
     let selected = RwSignal::new(None::<String>);
+    let download = RwSignal::new(None::<String>);
+    let close_download = Callback::new(move |()| download.set(None));
+    let downloaded = Callback::new(move |file: String| {
+        download.set(None);
+        query.set(String::new());
+        selected.set(Some(file));
+        local.set(true);
+        refresh.run(true);
+    });
     let tab = move |on_disk| {
         selected.set(None);
         watched.active.set(false);
@@ -76,6 +85,7 @@ pub fn Library(
     });
     let details = RwSignal::new(w.prefs.with_untracked(|p| p.details));
     view! {
+        {move ||download.get().map(|title|view!{<crate::transfer::Download w title busy close=close_download saved=downloaded/>})}
         <main class="main" id="main">
           <div class="screen">
             <Show when=move || !saved.get()><div class="cat-tabs" id="local-tabs">
@@ -121,7 +131,13 @@ pub fn Library(
                         on:click=move |e|{e.stop_propagation();update_favorites.run(Some(file.get_value()));}>{icon("star",13)}</button></Show>
                         <div class="row-name">{label}</div></div><div class="row-desc">{script.info.description}</div></div>
                       <div class="script-meta">{move ||if !connected.get(){w.t("local.tabLocal")}else if installed(){w.t("ui.installed")}else{w.t("ui.notInstalled")}}</div>
-                      <div class="library-actions">
+                      <div class="library-actions" on:keydown=move |e|e.stop_propagation()>
+                        <Show when=move ||!local.get()>
+                          <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.toLibrary")
+                            on:click=move |e|{e.stop_propagation();download.set(Some(file.get_value()));}>{icon("download",15)}</button>
+                        </Show>
+                        <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.saveAs")
+                          on:click=move |e|{e.stop_propagation();crate::transfer::export(file.get_value(),!local.get_untracked(),busy);}>{icon("folderDown",15)}</button>
                         <Show when=move ||local.get()&&!installed()>
                           <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:keydown=move |e|e.stop_propagation()
                             on:click=move |e|{e.stop_propagation();install.run(item.get_value());}>{move ||w.t("community.install")}</button>
@@ -147,7 +163,11 @@ pub fn Library(
                 let date=js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(s.modified as f64)).to_locale_date_string(&w.prefs.with(|p|p.language.clone()),&wasm_bindgen::JsValue::UNDEFINED);
                 view!{<p>{s.info.description}</p><p>{s.info.author} " " {s.info.version}</p><p>{s.file}</p><p>{format!("{:.1} KiB · {}",s.size as f64/1024.,String::from(date))}</p>}
             })}
+            {move ||choice.get().filter(|_|!local.get()).map(|s|view!{<crate::transfer::RemoteDetails w title=s.file/>})}
             <div class="detail-controls">
+             <Show when=move ||!local.get()>
+                <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(s)=choice.get_untracked(){download.set(Some(s.file))}>{icon("download",15)}{move ||w.t("download.toLibrary")}</button>
+             </Show>
              <Show when=move ||local.get()&&choice.with(|s|s.as_ref().is_some_and(|s|inventory.with(|inv|!inv.includes(s))))>
                 <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(s)=choice.get_untracked(){install.run(s)}>{move ||w.t("community.install")}</button>
              </Show>

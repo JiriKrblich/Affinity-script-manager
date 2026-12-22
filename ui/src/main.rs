@@ -1,4 +1,5 @@
 mod folders;
+mod transfer;
 mod watched;
 use asm_core::listing::{Filters, Inventory};
 use asm_core::metadata::{Metadata, Script, stem};
