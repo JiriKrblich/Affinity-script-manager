@@ -36,11 +36,17 @@ with TemporaryDirectory() as home:
         env[f"XDG_{key}_HOME"] = str(Path(home) / key.lower())
     binary = Path(sys.argv[1]).resolve(strict=True)
     args = [binary]
-    if binary.suffix.lower() == ".appimage":
+    mount = os.environ.get("ASM_TEST_FUSE") == "1"
+    if binary.suffix.lower() == ".appimage" and not mount:
         args.append("--appimage-extract-and-run")
     app = subprocess.Popen(args, env=env, start_new_session=True)
     try:
         wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+        if mount:
+            mounts = Path("/proc/self/mountinfo").read_text().splitlines()
+            if not any(".mount_" in row and " - fuse" in row and binary.name.replace(" ", r"\040") in row
+                       for row in mounts):
+                raise RuntimeError("Expected an active FUSE mount for the AppImage")
         editor = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
         if not editor.queryAction().doAction(0):
             raise RuntimeError("Could not activate Code Editor")

@@ -75,7 +75,16 @@ jobs:
           images=(target/${{ matrix.target }}/release/bundle/appimage/*.AppImage)
           [[ ${#images[@]} == 1 && -f "${images[0]}" ]] || exit 1
           chmod +x "${images[0]}"
-          timeout 120s dbus-run-session -- xvfb-run -a /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
+          run_editor_test() {
+            sudo unshare -n -- runuser -u "$(id -un)" -- env ASM_TEST_FUSE="$1" \
+              timeout 120s dbus-run-session -- xvfb-run -a /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
+          }
+          run_editor_test 0
+          if [[ -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]]; then
+            run_editor_test 1
+          else
+            echo "::notice::FUSE unavailable on this runner. Only extraction mode was tested."
+          fi
       - name: Preserve test packages
         uses: actions/upload-artifact@v4
         with:
