@@ -52,8 +52,8 @@ pub mod native {
         if let Some((header, body)) = start.strip_prefix("/**").and_then(|s| s.split_once("*/")) {
             out.push_str(&code[..code.len() - start.len()]);
             out.push_str("/**");
-            for line in header.split_inclusive('\n') {
-                let content = line.trim_start().trim_start_matches('*').trim_start();
+            for line in header.split_inclusive(metadata::LINE_BREAKS) {
+                let content = metadata::field_content(line);
                 if let Some((key, _)) = content.split_once(':')
                     && let Some((label, value)) = fields
                         .iter_mut()
@@ -62,9 +62,9 @@ pub mod native {
                     out.push_str(&line[..line.len() - content.len() + key.len() + 1]);
                     out.push(' ');
                     out.push_str(value);
-                    if line.ends_with('\n') {
-                        out.push_str(newline);
-                    }
+                    // split_inclusive treats CR and LF separately. Preserve
+                    // each delimiter exactly, including mixed line endings.
+                    out.push_str(&line[line.trim_end_matches(metadata::LINE_BREAKS).len()..]);
                     *label = "";
                 } else {
                     out.push_str(line);
@@ -259,6 +259,9 @@ pub mod native {
             for header in [
                 "",
                 "/**\r\n * Name: First\r\n * description: old\r\n * version: 2\r\n * author: A\r\n */",
+                "/**\r * Name: First\r * description: old\r * version: 2\r * author: A\r */",
+                "/**name: First\u{2028}description: old\u{2029}version: 2\nauthor: A*/",
+                "/****name: license\n * version: 2\n * author: A\n */",
             ] {
                 let original = format!("\u{feff}{header}{body}");
                 fs::write(&input, &original).unwrap();
@@ -272,6 +275,9 @@ pub mod native {
                 let (file, code) = batch.draft(0).unwrap();
                 assert_eq!(file, "new-title.js");
                 assert!(code.starts_with('\u{feff}') && code.ends_with(body));
+                if header.contains("license") {
+                    assert!(code.contains("****name: license"));
+                }
                 let meta = metadata::parse(code, file);
                 assert_eq!(meta.name, "New Title");
                 assert_eq!(meta.description, "Test * / line");

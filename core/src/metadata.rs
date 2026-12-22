@@ -34,6 +34,13 @@ pub fn renamed_file(input: &str) -> Option<String> {
     Some(format!("{base}.js"))
 }
 
+pub(crate) const LINE_BREAKS: [char; 4] = ['\r', '\n', '\u{2028}', '\u{2029}'];
+
+pub(crate) fn field_content(line: &str) -> &str {
+    let line = line.trim_start();
+    line.strip_prefix('*').unwrap_or(line).trim_start()
+}
+
 pub fn parse(code: &str, file: &str) -> Metadata {
     let fallback = file.strip_suffix(".js").unwrap_or(file);
     let header = code
@@ -43,14 +50,8 @@ pub fn parse(code: &str, file: &str) -> Metadata {
         .map_or("", |v| v.0);
     let field = |key: &str| {
         header
-            .split(['\r', '\n', '\u{2028}', '\u{2029}'])
-            .filter_map(|line| {
-                let line = line.trim_start();
-                line.strip_prefix('*')
-                    .unwrap_or(line)
-                    .trim_start()
-                    .split_once(':')
-            })
+            .split(LINE_BREAKS)
+            .filter_map(|line| field_content(line).split_once(':'))
             .find_map(|(name, value)| {
                 name.eq_ignore_ascii_case(key)
                     .then(|| value.trim().to_owned())
