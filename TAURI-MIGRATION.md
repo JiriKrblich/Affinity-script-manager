@@ -146,14 +146,14 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 56 `sync-api-monitor`
 - [x] 57 `scan-api-compatibility`
 
-- [ ] 58 `check-updates`
+- [x] 58 `check-updates`
 
 ### Události směrem do UI
 
 - [ ] `local-scripts-changed`
 - [ ] `repos-changed`
 - [ ] `sdk-docs-progress`
-- [ ] `update-available`
+- [x] `update-available` přes signál Leptos
 
 ## Záznam ověření
 
@@ -234,3 +234,4 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Test live_version_comparison v izolovaném profilu načetl devět modulů z Affinity 3.3.4.5118, porovnal s 3.3.3.5004 a ověřil všech 22 změn po opakovaném načtení. Simulovaný transport při volitelném skenu zaznamenal jediný výpis a čtyři čtení, žádné zápisy ani spuštění. Komentáře a řetězce se ignorují, výpadek čtení i chyba parseru se započítají mezi nezkontrolované položky. Statická kontrola neřeší dynamické odkazy ani aliasy.
 - V celé nativní sadě prošlo 106 testů s jedinou výjimkou vynechanou pomocí `--skip live_catalog`. U položek 51–57 toto ověření pokrývá funkce SDK a monitoru. Vizuální a interaktivní kontrola obrazovky zůstává součástí fáze 7.
 - Sestavení Trunk a Clippy pro Wasm i nativní část prošly. V původní aplikaci prošlo všech 21 testů Node.
+- Kontrola vydání běží při startu a po kliknutí na číslo verze v patičce. Nabídka v původní horní liště otevírá pevnou stránku vydání projektu. Test porovnání verzí pokrývá přechod z alpha na stabilní vydání. Živý dotaz na GitHub po prvním timeoutu prošel, stejně jako všech 109 nativních testů včetně live_catalog (202 položek, 200 s počty), Clippy pro Wasm a Trunk. Vzhled nabídky při dostupné nové verzi ještě zbývá ověřit.

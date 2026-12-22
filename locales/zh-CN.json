@@ -1,4 +1,7 @@
 {
+  "release.check": "检查更新",
+  "release.current": "已是最新版本",
+  "release.update": "更新至",
   "ui.preview": "预览",
   "profiles.title": "配置文件",
   "profiles.switch": "切换",

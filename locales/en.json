@@ -1,4 +1,7 @@
 {
+  "release.check": "Check for updates",
+  "release.current": "App is up to date",
+  "release.update": "Update to",
   "ui.preview": "Preview",
   "profiles.title": "Profiles",
   "profiles.switch": "Switch",

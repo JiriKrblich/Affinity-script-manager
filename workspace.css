@@ -287,6 +287,7 @@ body.platform-darwin .sidebar.collapsed {
   color: var(--text-dim);
   font-size: 11px;
 }
+#brand-version,
 #bridge-status {
   font: inherit;
   color: inherit;

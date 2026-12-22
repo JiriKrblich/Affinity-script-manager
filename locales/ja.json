@@ -1,4 +1,7 @@
 {
+  "release.check": "更新を確認",
+  "release.current": "最新版です",
+  "release.update": "更新先",
   "ui.preview": "プレビュー",
   "profiles.title": "プロファイル",
   "profiles.switch": "切り替え",

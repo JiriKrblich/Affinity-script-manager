@@ -1,4 +1,7 @@
 {
+  "release.check": "업데이트 확인",
+  "release.current": "최신 버전입니다",
+  "release.update": "업데이트",
   "ui.preview": "미리보기",
   "profiles.title": "프로필",
   "profiles.switch": "전환",

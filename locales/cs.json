@@ -1,4 +1,7 @@
 {
+  "release.check": "Zkontrolovat aktualizace",
+  "release.current": "Aplikace je aktuální",
+  "release.update": "Aktualizovat na",
   "ui.preview": "Náhled",
   "profiles.title": "Profily",
   "profiles.switch": "Přepnout",

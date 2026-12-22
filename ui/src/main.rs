@@ -64,6 +64,30 @@ fn App() -> impl IntoView {
             w.open.set(false);
         }
     });
+    let upgrade = RwSignal::new(None::<String>);
+    let checking = RwSignal::new(false);
+    let feedback = RwSignal::new("");
+    let check_release = move |manual: bool| {
+        if checking.get_untracked() {
+            return;
+        }
+        checking.set(true);
+        feedback.set("");
+        spawn_local(async move {
+            match call::<Option<String>>("check_updates", json!({})).await {
+                Ok(version) => {
+                    if manual && version.is_none() {
+                        feedback.set("release.current");
+                    }
+                    upgrade.set(version);
+                }
+                Err(_) if manual => feedback.set("ui.unavailable"),
+                Err(_) => {}
+            }
+            checking.set(false);
+        });
+    };
+    check_release(false);
     let search = NodeRef::<leptos::html::Input>::new();
     let import = import::Import::default();
     let connected = RwSignal::new(false);
@@ -481,6 +505,9 @@ fn App() -> impl IntoView {
                     </div></div></Show></Show>
                     <Show when=move||page.get()=="community"><community::Menu w b=browser share open navigate busy/></Show>
                   </div>
+                  {move ||upgrade.get().map(|version|view!{
+                    <button class="brand-update" id="btn-brand-update" on:click=move |_|open.run("release")>{icon("update",13)}{move||w.t("release.update")}" v"{version}</button>
+                  })}
                   <button class="icon-btn" id="btn-brand-gh" title="GitHub" on:click=move |_|open.run("github")>{icon("github",15)}</button>
                   <button class="accent-btn compact" id="btn-open-upload" disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
                 </div>
@@ -530,7 +557,10 @@ fn App() -> impl IntoView {
                 </main>
                </Show>
               </div>
-              <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.get()}</button><span id="brand-version">"v" {env!("CARGO_PKG_VERSION")}</span></footer>
+              <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.get()}</button><button id="brand-version" title=move||w.t("release.check") disabled=move||checking.get() on:click=move |_|check_release(true)>
+                <span aria-live="polite">{move||match feedback.get(){""=>String::new(),key=>format!("{} · ",w.t(key))}}</span>
+                "v" {env!("CARGO_PKG_VERSION")}{move||checking.get().then_some(" …")}
+              </button></footer>
             </div>
           </div>
           {move||share.get().map(|source|view!{<share::Dialog source w busy share/>})}

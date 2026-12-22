@@ -1,4 +1,7 @@
 {
+  "release.check": "Nach Updates suchen",
+  "release.current": "Die App ist aktuell",
+  "release.update": "Aktualisieren auf",
   "ui.preview": "Vorschau",
   "profiles.title": "Profile",
   "profiles.switch": "Wechseln",
