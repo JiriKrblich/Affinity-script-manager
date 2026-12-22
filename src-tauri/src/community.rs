@@ -156,14 +156,21 @@ async fn load_repo(http: &Client, source: &str) -> Result<Vec<Entry>, RepoError>
     registry::parse(&url, &registry?, &featured.unwrap_or_default()).map_err(invalid)
 }
 
-async fn missing(http: &Client, url: &str) -> bool {
+enum Availability {
+    Available,
+    Missing,
+    Unknown,
+    Invalid,
+}
+
+async fn probe(http: &Client, url: &str) -> Availability {
     if !registry::https(url)
         .is_some_and(|u| u.host_str() == Some("raw.githubusercontent.com") && u.port().is_none())
     {
-        return false;
+        return Availability::Invalid;
     }
     let Ok(mut response) = http.head(url).timeout(TIMEOUT).send().await else {
-        return false;
+        return Availability::Unknown;
     };
     if matches!(
         response.status(),
@@ -176,14 +183,58 @@ async fn missing(http: &Client, url: &str) -> bool {
             .send()
             .await
         else {
-            return false;
+            return Availability::Unknown;
         };
         response = next;
     }
-    matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::GONE)
+    match response.status() {
+        StatusCode::NOT_FOUND | StatusCode::GONE => Availability::Missing,
+        status if status.is_success() => Availability::Available,
+        _ => Availability::Unknown,
+    }
 }
 
 impl Cache {
+    async fn check_custom<F: Future<Output = Availability> + Send>(
+        &mut self,
+        entries: &mut [Entry],
+        now: Instant,
+        check: impl Fn(String) -> F + Sync,
+    ) {
+        self.probes.retain(|_, expiry| *expiry > now);
+        let checks = stream::iter(
+            entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| {
+                    e.source != DEFAULT_REPO
+                        && e.problem.is_none()
+                        && !self.probes.contains_key(&e.download_url)
+                })
+                .map(|(i, e)| {
+                    let response = check(e.download_url.clone());
+                    async move { (i, response.await) }
+                })
+                .collect::<Vec<_>>(),
+        )
+        .buffer_unordered(16)
+        .collect::<Vec<_>>()
+        .await;
+        for (i, availability) in checks {
+            let row = &mut entries[i];
+            match availability {
+                Availability::Available => {
+                    self.probes
+                        .insert(row.download_url.clone(), now + Duration::from_secs(300));
+                }
+                Availability::Missing => row.problem = Some(Problem::Missing),
+                Availability::Invalid => row.problem = Some(Problem::Invalid),
+                // A timeout or rate limit is not evidence in either direction.
+                Availability::Unknown => (),
+            }
+        }
+    }
+
     fn http(&mut self) -> Result<Client, String> {
         if self.http.is_none() {
             self.http = Some(client()?);
@@ -263,35 +314,11 @@ impl Cache {
             .1
             .annotate(&mut catalog.entries);
         if !reused {
-            self.probes.retain(|_, expiry| *expiry > now);
-            let checks = stream::iter(
-                catalog
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, e)| {
-                        e.source != DEFAULT_REPO
-                            && e.problem.is_none()
-                            && !self.probes.contains_key(&e.download_url)
-                    })
-                    .map(|(i, e)| {
-                        let http = &http;
-                        async move { (i, missing(http, &e.download_url).await) }
-                    })
-                    .collect::<Vec<_>>(),
-            )
-            .buffer_unordered(16)
-            .collect::<Vec<_>>()
+            self.check_custom(&mut catalog.entries, now, |url| {
+                let http = &http;
+                async move { probe(http, &url).await }
+            })
             .await;
-            for (i, missing) in checks {
-                let row = &mut catalog.entries[i];
-                if missing {
-                    row.problem = Some(Problem::Missing);
-                } else {
-                    self.probes
-                        .insert(row.download_url.clone(), now + Duration::from_secs(300));
-                }
-            }
         }
         let expiry = if reused {
             self.catalog.as_ref().unwrap().1
@@ -308,6 +335,76 @@ impl Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn only_valid_custom_entries_are_probed_and_only_success_is_cached() {
+        let source = "https://raw.githubusercontent.com/user/repo/main/registry.json";
+        let registry = br#"{"scripts":[
+            {"id":"ready","download_url":"https://raw.githubusercontent.com/user/repo/main/ready.js"},
+            {"id":"later","download_url":"https://raw.githubusercontent.com/user/repo/main/later.js"},
+            {"id":"duplicate"},{"id":"duplicate"},{"id":""},{"id":"bad","download_url":"https://example.org/a.txt"}
+        ]}"#;
+        let fresh = || {
+            let mut rows = registry::parse(source, registry, b"").unwrap();
+            rows.push(Entry {
+                source: DEFAULT_REPO.into(),
+                ..Default::default()
+            });
+            rows
+        };
+        let mut cache = Cache::default();
+        let now = Instant::now();
+        let mut rows = fresh();
+        cache
+            .check_custom(&mut rows, now, |url| async move {
+                if url.ends_with("/ready.js") {
+                    Availability::Available
+                } else {
+                    assert!(url.ends_with("/later.js"));
+                    Availability::Missing
+                }
+            })
+            .await;
+        use Problem::*;
+        assert_eq!(
+            rows.iter().map(|r| r.problem.clone()).collect::<Vec<_>>(),
+            [
+                None,
+                Some(Missing),
+                Some(Duplicate),
+                Some(Duplicate),
+                Some(Invalid),
+                Some(Invalid),
+                None
+            ]
+        );
+        let mut rows = fresh();
+        cache
+            .check_custom(&mut rows, now, |url| async move {
+                assert!(url.ends_with("/later.js"));
+                Availability::Unknown
+            })
+            .await;
+        assert!(rows[1].problem.is_none());
+        assert_eq!(cache.probes.len(), 1);
+        cache
+            .check_custom(&mut rows, now, |url| async move {
+                assert!(url.ends_with("/later.js"));
+                Availability::Available
+            })
+            .await;
+        assert_eq!(cache.probes.len(), 2);
+        cache
+            .check_custom(&mut rows, now, |_| async { panic!("cached") })
+            .await;
+        cache
+            .check_custom(&mut rows, now + Duration::from_secs(300), |_| async {
+                Availability::Missing
+            })
+            .await;
+        assert_eq!(rows[0].problem, Some(Missing));
+        assert_eq!(rows[1].problem, Some(Missing));
+    }
+
     #[test]
     fn persist_sources_without_losing_favorites() {
         let dir = tempfile::tempdir().unwrap();
