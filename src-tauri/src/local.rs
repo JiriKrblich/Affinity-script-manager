@@ -145,6 +145,18 @@ pub async fn trash_local(app: AppHandle, item: Script) -> Result<(), String> {
     .await
 }
 
+#[tauri::command]
+pub async fn installed_differs(
+    app: AppHandle,
+    bridge: tauri::State<'_, asm_affinity::Bridge>,
+    file: String,
+    folder: Option<String>,
+    title: String,
+) -> Result<bool, String> {
+    let source = library_source(app, file.clone(), folder).await?;
+    bridge.differs(&file, &title, &source).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

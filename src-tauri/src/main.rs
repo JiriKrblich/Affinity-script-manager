@@ -95,6 +95,7 @@ fn main() {
             local::local_files,
             local::library_source,
             local::install_script,
+            local::installed_differs,
             local::local_read,
             local::rename_local,
             local::trash_local,

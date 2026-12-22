@@ -1,4 +1,5 @@
 {
+  "sync.changed": "Místní skript se liší od kopie v Affinity. Před instalací smaž starou kopii v Affinity.",
   "release.check": "Zkontrolovat aktualizace",
   "release.current": "Aplikace je aktuální",
   "release.update": "Aktualizovat na",
@@ -166,7 +167,7 @@
   "settings.changeFolder": "Změnit složku",
   "settings.useDefault": "Použít výchozí",
   "settings.watchedFolders": "Sledované složky",
-  "settings.watchedDescription": "Skripty z těchto složek se zobrazují v Moje skripty → Sledované. Změny skriptů nainstalovaných v Affinity se synchronizují. Používejte v různých složkách jedinečné názvy, aby se skripty v Affinity navzájem nepřepisovaly.",
+  "settings.watchedDescription": "Skripty z těchto složek najdeš v Moje skripty → Sledované. Pro porovnání změn používej jedinečné názvy.",
   "settings.addWatchedFolder": "Přidat sledovanou složku",
   "settings.repositoriesDescription": "Přidejte adresu repozitáře GitHub a objevte jeho skripty v Komunitě.",
   "settings.repoUrl": "Adresa repozitáře GitHub",
@@ -258,7 +259,7 @@
   "editor.reloadTitle": "Nahradit obsah editoru aktuálním souborem z disku",
   "editor.runTitle": "Spustit aktuální obsah v Affinity bez instalace",
   "editor.newScript": "Nový skript",
-  "editor.description": "Pište nové skripty nebo upravujte existující. Změny se automaticky synchronizují s Affinity.",
+  "editor.description": "Piš a upravuj skripty. Změny se ukládají do místní knihovny.",
   "docs.subtitleLoading": "Načítání témat",
   "docs.exportMarkdown": "Stáhnout SDK jako Markdown",
   "docs.exporting": "Připravuji dokumentaci SDK…",

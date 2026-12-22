@@ -89,6 +89,7 @@ pub fn Controls(w: Workspace, watched: Watched) -> impl IntoView {
 
 #[component]
 pub fn Table(
+    differences: crate::reconcile::Differences,
     request_run: Callback<crate::run::Target>,
     w: Workspace,
     watched: Watched,
@@ -131,6 +132,9 @@ pub fn Table(
                <span>{move ||String::from(js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(modified as f64)).to_locale_date_string(&w.prefs.with(|p|p.language.clone()),&wasm_bindgen::JsValue::UNDEFINED))}</span>
                <span>{format!("{:.1} KiB",s.size as f64/1024.)}</span>
                <div style="display:flex;align-items:center;min-width:0;gap:6px"><span class="detail-link" title=path.clone()>{path.clone()}</span>
+               <Show when=move||target.with_value(|s|differences.with(|set|set.contains(s)))>
+                  <button class="icon-btn" disabled=move||busy.get()||!connected.get() title=move||w.t("sync.changed") on:click=move |_|install.run(target.get_value())>{crate::icons::icon("update",15)}</button>
+               </Show>
                <button class="icon-btn" title=move ||w.t("community.runWithoutInstall") disabled=move ||busy.get()||!connected.get()
                 on:click=move |_|request_run.run(crate::run::Target::Disk(target.get_value()))>{crate::icons::icon("play",15)}</button></div>
              </div>}

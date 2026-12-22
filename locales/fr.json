@@ -1,4 +1,5 @@
 {
+  "sync.changed": "La copie locale diffère. Supprimez l’ancienne copie dans Affinity avant de réinstaller.",
   "release.check": "Rechercher des mises à jour",
   "release.current": "Application à jour",
   "release.update": "Mettre à jour vers",
@@ -166,7 +167,7 @@
   "settings.changeFolder": "Changer de dossier",
   "settings.useDefault": "Utiliser le dossier par défaut",
   "settings.watchedFolders": "Dossiers surveillés",
-  "settings.watchedDescription": "Les scripts de ces dossiers apparaissent dans Mes scripts → Surveillés. Les modifications des scripts déjà installés dans Affinity sont synchronisées lorsque les fichiers changent. Utilisez des noms uniques dans chaque dossier pour éviter les écrasements dans Affinity.",
+  "settings.watchedDescription": "Ces scripts figurent dans Mes scripts → Surveillés. Utilisez des noms uniques pour comparer les modifications avec Affinity.",
   "settings.addWatchedFolder": "Ajouter un dossier surveillé",
   "settings.repositoriesDescription": "Ajoutez l’URL d’un dépôt GitHub pour découvrir ses scripts dans Communauté.",
   "settings.repoUrl": "URL du dépôt GitHub",
@@ -258,7 +259,7 @@
   "editor.reloadTitle": "Remplacer le contenu de l’éditeur par le dernier fichier enregistré sur le disque",
   "editor.runTitle": "Exécuter ce contenu dans Affinity sans l’installer",
   "editor.newScript": "Nouveau script",
-  "editor.description": "Créez des scripts ou modifiez ceux qui existent. Les changements sont automatiquement synchronisés avec Affinity.",
+  "editor.description": "Créez et modifiez des scripts. Les modifications sont enregistrées localement.",
   "docs.subtitleLoading": "Chargement des rubriques",
   "docs.exportMarkdown": "Télécharger le SDK en Markdown",
   "docs.exporting": "Préparation de la documentation du SDK…",

@@ -1,4 +1,5 @@
 {
+  "sync.changed": "ローカル版と異なります。再インストールする前に Affinity で古いコピーを削除してください。",
   "release.check": "更新を確認",
   "release.current": "最新版です",
   "release.update": "更新先",
@@ -166,7 +167,7 @@
   "settings.changeFolder": "フォルダーを変更",
   "settings.useDefault": "既定に戻す",
   "settings.watchedFolders": "監視フォルダー",
-  "settings.watchedDescription": "これらのフォルダーのスクリプトは「マイスクリプト → 監視中」に表示されます。Affinity にインストール済みのスクリプトは変更時に同期されます。上書きを避けるため、フォルダー間で異なる名前を使用してください。",
+  "settings.watchedDescription": "このフォルダのスクリプトは「マイスクリプト」の監視一覧に表示されます。Affinity と比較できるように名前の重複を避けてください。",
   "settings.addWatchedFolder": "監視フォルダーを追加",
   "settings.repositoriesDescription": "GitHub リポジトリの URL を追加して、コミュニティでスクリプトを探します。",
   "settings.repoUrl": "GitHub リポジトリの URL",
@@ -258,7 +259,7 @@
   "editor.reloadTitle": "エディターの内容をディスク上の最新ファイルに置き換えます",
   "editor.runTitle": "インストールせずに現在の内容を Affinity で実行します",
   "editor.newScript": "新しいスクリプト",
-  "editor.description": "新しいスクリプトを作成したり、既存のものを編集したりできます。変更は Affinity に自動同期されます。",
+  "editor.description": "スクリプトを作成・編集します。変更はローカルに保存されます。",
   "docs.subtitleLoading": "項目を読み込み中",
   "docs.exportMarkdown": "SDK を Markdown でダウンロード",
   "docs.exporting": "SDK ドキュメントを準備中…",

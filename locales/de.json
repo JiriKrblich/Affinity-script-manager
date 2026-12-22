@@ -1,4 +1,5 @@
 {
+  "sync.changed": "Die lokale Version weicht ab. Entferne vor der Neuinstallation die alte Kopie in Affinity.",
   "release.check": "Nach Updates suchen",
   "release.current": "Die App ist aktuell",
   "release.update": "Aktualisieren auf",
@@ -166,7 +167,7 @@
   "settings.changeFolder": "Ordner ändern",
   "settings.useDefault": "Standard verwenden",
   "settings.watchedFolders": "Überwachte Ordner",
-  "settings.watchedDescription": "Skripte aus diesen Ordnern erscheinen unter Meine Skripte → Überwacht. Änderungen an in Affinity installierten Skripten werden synchronisiert. Verwenden Sie ordnerübergreifend eindeutige Namen, damit sich Skripte in Affinity nicht gegenseitig überschreiben.",
+  "settings.watchedDescription": "Diese Skripte erscheinen unter Meine Skripte → Überwacht. Verwende eindeutige Namen für den Vergleich mit Affinity.",
   "settings.addWatchedFolder": "Überwachten Ordner hinzufügen",
   "settings.repositoriesDescription": "Fügen Sie eine GitHub-Repository-URL hinzu, um dessen Skripte in der Community zu entdecken.",
   "settings.repoUrl": "GitHub-Repository-URL",
@@ -258,7 +259,7 @@
   "editor.reloadTitle": "Editorinhalt durch die neueste Datei vom Datenträger ersetzen",
   "editor.runTitle": "Aktuellen Inhalt ohne Installation in Affinity ausführen",
   "editor.newScript": "Neues Skript",
-  "editor.description": "Neue Skripte schreiben oder vorhandene bearbeiten. Änderungen werden automatisch mit Affinity synchronisiert.",
+  "editor.description": "Schreibe und bearbeite Skripte. Änderungen werden lokal gespeichert.",
   "docs.subtitleLoading": "Themen werden geladen",
   "docs.exportMarkdown": "SDK als Markdown herunterladen",
   "docs.exporting": "SDK-Dokumentation wird vorbereitet…",

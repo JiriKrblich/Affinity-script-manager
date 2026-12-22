@@ -18,6 +18,7 @@ pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Resu
 
 #[component]
 pub fn Library(
+    differences: crate::reconcile::Differences,
     share: crate::share::Share,
     updates: crate::updates::Updates,
     request_run: Callback<crate::run::Target>,
@@ -53,7 +54,22 @@ pub fn Library(
         });
     });
     let install = Callback::new(move |script: Script| {
-        if busy.get_untracked() || !confirm_install(w, &script.info.name) {
+        if busy.get_untracked() {
+            return;
+        }
+        let changed = differences.with_untracked(|set| set.contains(&script));
+        let confirmed = if changed {
+            window()
+                .confirm_with_message(&format!(
+                    "{}\n\n{}",
+                    script.info.name,
+                    untrack(|| w.t("update.activeNote"))
+                ))
+                .unwrap_or(false)
+        } else {
+            confirm_install(w, &script.info.name)
+        };
+        if !confirmed {
             return;
         }
         busy.set(true);
@@ -61,7 +77,12 @@ pub fn Library(
             let answer =
                 install_file(&script.file, script.folder.as_deref(), &script.info.name).await;
             let message = match answer {
-                Ok(true) => None,
+                Ok(true) => {
+                    differences.update(|set| {
+                        set.remove(&script);
+                    });
+                    None
+                }
                 Ok(false) => Some(untrack(|| w.t("ui.installed"))),
                 Err(e) => Some(e),
             };
@@ -177,6 +198,9 @@ pub fn Library(
                           on:click=move |ev|{ev.stop_propagation();run_script.run(item.get_value());}>{icon("play",15)}</button>
                         <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
                           on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button>
+                        <Show when=move||local.get()&&item.with_value(|s|differences.with(|set|set.contains(s)))>
+                          <button class="gh-btn compact row-update" title=move||w.t("sync.changed") disabled=move||busy.get()||!connected.get() on:click=move|ev|{ev.stop_propagation();install.run(item.get_value());}>{icon("update",14)}<span>"Affinity"</span></button>
+                        </Show>
                         <Show when=move||local.get()&&updates.plan.with(|p|file.with_value(|name|p.lookup(name).is_some()))>
                         <button class="gh-btn compact row-update" disabled=move||busy.get()||scanning.get()||local_error.with(Option::is_some)||updates.browser.loading.get()
                         title=move||w.t("local.updateAvailable") on:click=move|ev|{ev.stop_propagation();updates.show(&[item.get_value()]);}>{icon("update",14)}<span>{move||w.t("community.update")}</span></button>
@@ -187,7 +211,7 @@ pub fn Library(
                }/>
               </div>
               </div>}>
-                <crate::watched::Table w watched query inventory connected busy install request_run/>
+                <crate::watched::Table differences w watched query inventory connected busy install request_run/>
               </Show>
             </div>
           </div>

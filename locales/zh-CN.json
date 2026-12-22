@@ -1,4 +1,5 @@
 {
+  "sync.changed": "本地版本不同。重新安装前请先在 Affinity 中删除旧副本。",
   "release.check": "检查更新",
   "release.current": "已是最新版本",
   "release.update": "更新至",
@@ -166,7 +167,7 @@
   "settings.changeFolder": "更改文件夹",
   "settings.useDefault": "使用默认设置",
   "settings.watchedFolders": "监视文件夹",
-  "settings.watchedDescription": "这些文件夹中的脚本会显示在“我的脚本 → 监视中”。已安装到 Affinity 的脚本在文件变化时会同步。请在不同文件夹中使用不同的脚本名称，以免在 Affinity 中相互覆盖。",
+  "settings.watchedDescription": "这些脚本显示在“我的脚本”的监视列表中。请使用唯一的名称，以便与 Affinity 比较更改。",
   "settings.addWatchedFolder": "添加监视文件夹",
   "settings.repositoriesDescription": "添加 GitHub 仓库网址，在社区中发现其中的脚本。",
   "settings.repoUrl": "GitHub 仓库网址",
@@ -258,7 +259,7 @@
   "editor.reloadTitle": "用磁盘上的最新文件替换编辑器内容",
   "editor.runTitle": "无需安装，在 Affinity 中运行当前内容",
   "editor.newScript": "新建脚本",
-  "editor.description": "编写新脚本或编辑现有脚本。更改会自动同步到 Affinity。",
+  "editor.description": "编写和编辑脚本。更改会保存在本地。",
   "docs.subtitleLoading": "正在加载主题",
   "docs.exportMarkdown": "将 SDK 下载为 Markdown",
   "docs.exporting": "正在准备 SDK 文档…",
