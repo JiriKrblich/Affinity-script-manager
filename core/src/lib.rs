@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod language;
 
+pub mod community;
 pub mod health;
 pub mod highlight;
 pub mod import;

@@ -9,7 +9,7 @@ use std::{
 };
 use tempfile::{NamedTempFile, tempdir_in};
 
-const DEFAULT_REPO: &str = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
+use crate::community::DEFAULT_REPO;
 const SETTINGS: &str = "preferences.json";
 const MARKER: &str = "migration-v1.json";
 const EXPORT: &str = "workspace-v1.json";
