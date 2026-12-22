@@ -81,50 +81,50 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 Čísla odkazují na pořadí registrací v původním `main.js`. Položku odškrtnout až po testu odpovídající funkce. Rust může původní kanály slučovat.
 
 
-- [ ] 01 `app-version-sync`
-- [ ] 02 `get-affinity-health`
+- [x] 01 `app-version-sync`
+- [x] 02 `get-affinity-health`
 
 - [ ] 03 `get-script-folders`
 - [ ] 04 `open-script-folder`
 - [ ] 05 `choose-script-folder`
-- [ ] 06 `plan-script-folder-change`
-- [ ] 07 `apply-script-folder-change`
-- [ ] 08 `add-watched-folder`
-- [ ] 09 `remove-watched-folder`
-- [ ] 10 `list-watched-scripts`
+- [x] 06 `plan-script-folder-change`
+- [x] 07 `apply-script-folder-change`
+- [x] 08 `add-watched-folder`
+- [x] 09 `remove-watched-folder`
+- [x] 10 `list-watched-scripts`
 - [ ] 11 `push-watched-script`
 
-- [ ] 12 `list-local-scripts`
+- [x] 12 `list-local-scripts`
 - [ ] 13 `delete-local-script`
-- [ ] 14 `read-local-script`
-- [ ] 15 `save-local-script`
-- [ ] 16 `rename-local-script`
-- [ ] 17 `decode-affinity`
+- [x] 14 `read-local-script`
+- [x] 15 `save-local-script`
+- [x] 16 `rename-local-script`
+- [x] 17 `decode-affinity`
 - [ ] 18 `select-file`
 - [ ] 19 `export-to-disk`
 
 - [ ] 20 `push-to-mcp`
-- [ ] 21 `list-mcp-scripts`
-- [ ] 22 `execute-script`
+- [x] 21 `list-mcp-scripts`
+- [x] 22 `execute-script`
 - [ ] 23 `run-community-script`
-- [ ] 24 `render-active-preview`
+- [x] 24 `render-active-preview`
 - [ ] 25 `save-script`
-- [ ] 26 `download-from-mcp`
+- [x] 26 `download-from-mcp`
 - [ ] 27 `build-share-issue`
 - [ ] 28 `build-share-issue-mcp`
 - [ ] 29 `read-mcp-metadata`
-- [ ] 30 `export-mcp-to-disk`
+- [x] 30 `export-mcp-to-disk`
 
-- [ ] 31 `get-repos`
-- [ ] 32 `add-repo`
-- [ ] 33 `remove-repo`
-- [ ] 34 `community-statistics`
-- [ ] 35 `list-community-scripts`
-- [ ] 36 `list-script-history`
-- [ ] 37 `save-script-revision`
+- [x] 31 `get-repos`
+- [x] 32 `add-repo`
+- [x] 33 `remove-repo`
+- [x] 34 `community-statistics`
+- [x] 35 `list-community-scripts`
+- [x] 36 `list-script-history`
+- [x] 37 `save-script-revision`
 
-- [ ] 38 `get-favorites`
-- [ ] 39 `toggle-favorite`
+- [x] 38 `get-favorites`
+- [x] 39 `toggle-favorite`
 - [ ] 40 `get-sidebar-collapsed`
 - [ ] 41 `set-sidebar-collapsed`
 - [ ] 42 `get-editor-settings`
@@ -240,3 +240,5 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Editor opět načítá původní místní soubor i po přepnutí seznamu na Affinity a před zahozením úprav žádá potvrzení. Cmd/Ctrl+F v textové ploše otevře hledání, Enter a Shift+Enter přecházejí mezi výskyty, Escape vybere nalezený text. Tab a Shift+Tab pracují s více řádky. Testy pokryly UTF-16 výběry, emoji, diakritiku, 150 000 výsledků a hranice řádků. Prošlo 118 nativních testů, Clippy a sestavení Tauri. Vývojový proces se spustil, ale nástroj pro vizuální kontrolu neidentifikoval jeho okno. Ovládání v samotném WebView včetně undo, IME a posuvu zůstává k ověření.
 - Na macOS vznikly univerzální .app a DMG přes build.sh. Lipo ověřilo x86_64 i arm64, codesign místní ad hoc podpis a hardened runtime, hdiutil platný kontrolní součet. Připojení prvního DMG jen pro čtení ověřilo aplikaci, odkaz /Applications a původní pozadí. Další sestavení z čistého exportu zdrojů 35ef07d bez Electronu a bez node či npm v PATH prošlo včetně dvou testů obsahu WebView a kontroly DMG. Tento balíček předchází opravě dialogů. Vývoj má oddělený identifikátor, pro balíčky zůstal com.example.affinityscriptmanager. Distribuční podpis, notarizace, upgrade, návrat, Windows a Linux dosud neověřeny. Ruční workflow na GitHubu zatím nespouštěno.
 - Samostatná aplikace ASM Editor Check otevřela Grid.js a přes Cmd+F a Enter zvýraznila druhý ze dvou výskytů. Na macOS se při reloadu nezobrazil window.confirm. ASM Dialog Check po opravě ukázala nativní potvrzení, Escape zachoval dočasnou úpravu a Return obnovil původní soubor. Vložení více řádků s českými znaky a emoji fungovalo. Cmd+Z po vložení neobnovilo text ani po omezení programových zápisů do textarea. Zbývá ověřit undo/redo a IME. Clippy prošlo na obou cílech. Z celkem 120 nativních testů původně selhaly dvě integrace (MCP preamble a časový limit watcheru), opakovaný celý běh prošel.
+- Oprava výsledku kontroly editoru. Testovací nástroj na české QWERTZ posílal při pokusu o Cmd+Z znak Y. Po zohlednění fyzického rozložení se v ASM Undo Check po vložení češtiny a emoji vrátil obsah, redo jej obnovilo a druhé undo odstranilo značku změn. Cmd+S uložilo další úpravu do Check.js. Kontrola bajtů potvrdila UTF-8 a všech pět CRLF. Stav úprav se odvozuje od uloženého jména a textu, včetně původního vzdáleného zdroje, který nemá právo přepsat lokální soubor.
+- Podklady pro kontrolní seznam IPC. Verze, stav Affinity, výpis, čtení a zápis byly viditelné v testovacích aplikacích. Plánování a změnu složky pokrývají all_choices_and_partial_move a cross_volume. Přidání, výpis a odebrání sledovaných složek pokrývá offline_duplicate_and_remove. Další ověření poskytují rename_preserves_content_and_favorite, original_exports a original_batch. Pro čtení MCP, běh, náhled a stažení s exportem prošly live_read_only, edit_save_run_preview_reopen a live_download_and_export. Repozitáře, oblíbené, statistiky a historii ověřují persist_sources_without_losing_favorites, removal_survives_outage, live_catalog, github_snapshot a copies_restore_and_conflicts. Funkční testy v dočasných složkách neprokazují průchod všemi nativními dialogy.
