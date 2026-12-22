@@ -13,6 +13,10 @@ cargo tauri dev --no-watch
 
 Restart the command after changing UI sources. Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. A matching identifier alone does not migrate Electron preferences. Import the old profile in Settings. Custom script directories remain linked.
 
+## Electron workspace export
+
+This optional step applies only to the transitional Electron source at commit `d8c2b32`. Quit the old application first. In a separate checkout of that revision with its Electron dependencies installed, run `npm run start -- --export-workspace` under the same OS account. The exporter writes `workspace-v1.json` to that Electron profile and exits without starting Affinity synchronization. Verify that the export is in the profile you intend to import before selecting **Switch**. Development and packaged Electron builds may use different directories. Exporting from another profile does not recover the packaged app's preferences.
+
 ## Verification
 
 ```sh

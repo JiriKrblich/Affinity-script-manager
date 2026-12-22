@@ -1,6 +1,6 @@
 # Script Manager for Affinity
 
-For the Tauri 2 preview, see [Building and testing](BUILDING.md). The screenshots below show the Electron release.
+This branch contains the Tauri 2 preview. See [Building and testing](BUILDING.md) to run it from source or [Moving from Electron](#moving-from-electron) to import an existing library. The screenshots below show the Electron release.
 
 The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
 ![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
@@ -8,9 +8,9 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 ## Features
 
 * **My Scripts:** Your local `.js` library, stored in the default user data folder or a folder you choose and shown with name, description, size, and last-modified time. Three tabs:
-  * **Local** — your scripts, each with an install dot (grey = not installed, green = active in Affinity). Click the dot (or the row) to push it into Affinity. Search, favorite, rename, edit, export, share, or delete from the row.
+  * **Local** — select a script to inspect its details. Use the star to mark a favorite and **Install** to add the script to Affinity. The details panel includes rename, export and trash actions.
   * **Watched** — scripts from extra folders you add in App Settings. Install them into Affinity from this tab; the Tauri build compares edits to uniquely named installed scripts with the source in Affinity. If the copies differ, remove the old script in Affinity before confirming reinstallation. The current library API has no dedicated replace operation.
-  * **Just in Affinity** — scripts that live in Affinity but aren't in your local library (blue dot), with **Download to My Scripts** and **Download to folder**.
+  * **Just in Affinity** — scripts that live in Affinity but aren't in your local library, with **Download to My Scripts** and **Download to folder**.
 * **App Settings:** Open or change the main scripts folder, restore its default location, add or remove watched folders, and manage community repositories. When changing the main folder, choose whether to move existing scripts and how to handle each duplicate filename. Files left in the old location remain accessible through a watched folder.
 * **Affinity Status:** Check the live MCP connection, permissions available to scripts run through MCP, and allowed file system folders. The page highlights whether Affinity allows access to your Desktop; saved scripts can have different individual permissions.
 * **Bridge diagnostics:** The Affinity Status page shows the live MCP connection, server version, round-trip latency, and a log of connection checks.
@@ -19,9 +19,9 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 * **SDK documentation:** Browse Affinity's SDK topics, search their full text, and download a versioned Markdown export. Once a full SDK copy has been prepared by search or export, it remains available locally when Affinity's MCP bridge is offline.
 * **Script history:** In a GitHub-hosted community script's details, open **Version history** to view its 10 most recent file revisions. Save any revision as a separate copy, install it if the script is not local yet, or downgrade the local script after creating a backup. Downgrading does not replace an existing copy inside Affinity. History follows the current file path, so revisions before a file rename or move may not appear.
 * **Run without install:** Open a community script's details (or the Code Editor) and run it in Affinity right away to see the console output *and* a rendered preview — before adding it to your library.
-* **Share to the community:** Publish a local or Affinity script to the community repository straight from the app. It prepares a ready-to-submit GitHub issue and copies it to your clipboard — no tokens, your GitHub credentials never touch the app.
+* **Share to the community:** Prepare a GitHub issue from a local or Affinity script. The app copies the issue body to your clipboard and opens GitHub in your browser. Review the content, paste it and submit it yourself.
 * **Shared favorites:** Favorites are unified across My Scripts and Community — star a script in one place and it's marked in the other.
-* **Built-in Code Editor:** Write new scripts from scratch or edit existing ones with a full Ace editor (JavaScript syntax highlighting, dark theme, `Cmd/Ctrl+S` to save, **Run** to try the current buffer). New scripts get a pre-filled metadata header template.
+* **Built-in Code Editor:** The Rust editor supports JavaScript highlighting, search with `Cmd/Ctrl+F`, automatic indentation, block indentation with Tab and Shift+Tab, and saving with `Cmd/Ctrl+S`. **Run** uses the current buffer, including unsaved edits. New scripts start with a metadata header.
 * **In-App Documentation & SDK Search:** Fetch the Affinity SDK documentation from the MCP server and read it in a clean Markdown reader, and search SDK hints without leaving the app. The API changes panel saves versioned JSLib snapshots and compares method signatures after an Affinity update; an optional scan highlights scripts that may call changed methods.
 * **Updates panel & badges:** When community repos ship newer versions of scripts you have locally, they're grouped in an **Updates available** panel (with per-script and *Update all* actions) and flagged with a badge.
 * **Auto-Update Checker:** The app checks GitHub Releases on launch and shows an update button in the sidebar when a new version is available.
@@ -31,6 +31,15 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 
 ---
 
+
+## Moving from Electron
+
+1. Save any open scripts and quit the older Script Manager. Keep its profile as a backup. The old version can automatically send edits in shared folders to Affinity.
+2. Open **App Settings → Script folders → Profiles** in the Tauri preview. Select the previous profile, usually **Script Manager for Affinity** or **affinity-script-manager**, then choose **Switch** and confirm.
+3. Check **My Scripts → Local** and **Watched**. Reconnect any offline drives before editing. The first import copies the default library, configuration and available documentation snapshots. Custom and watched folders stay linked, so edits there affect the original files.
+4. To return to the preview's original workspace, select **Tauri** and choose **Switch**. Switching back to an imported profile reopens its saved copy. Later changes to the old default library are never merged automatically.
+
+Language, favorites, repositories and indentation come from the old configuration. Without a compatible `workspace-v1.json` export, the preview uses defaults for appearance, startup page, views, editor font size, wrapping and file sorting. To keep these preferences, [export them before the first import](BUILDING.md#electron-workspace-export).
 
 ## How to Use
 
@@ -42,13 +51,13 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 
 **Managing community repositories:** Open **App Settings → Community repositories**, or click **Manage repositories** in Community to jump there. Add a GitHub repository URL or remove a custom repository from the list.
 
-**Windows installation:** The installer lets you choose installation for the current user or all users, and select the application installation directory. The application installation directory is separate from the scripts folder configured in App Settings.
+**Windows installation:** The Tauri installer installs for the current user and lets you choose the installation directory. The application installation directory is separate from the scripts folder configured in App Settings.
 
-**Installing a script into Affinity:** In **My Scripts → Local**, click the grey dot on the left of any row (or click anywhere on the row). The dot turns green when the script is live in Affinity.
+**Installing a script into Affinity:** In **My Scripts → Local**, select the script, choose **Install** and review the confirmation. The status changes to **Installed** when the script appears in the connected Affinity library.
 
 **Downloading from Affinity:** Open **My Scripts → Just in Affinity** to see scripts that live in Affinity but not in your library, and click the download icon to pull one into **My Scripts** (or save it to a folder).
 
-**Editing a script:** Click the pencil icon in the Actions column, or open the **Code Editor** and pick a script. Save with `Cmd+S` / `Ctrl+S`. In Tauri, look for the Affinity update action in My Scripts when the saved source differs. Remove the old copy in Affinity before confirming installation. If you edit the file externally, click **Reload from disk** before **Run** to use its latest contents. Reload asks before discarding unsaved editor changes.
+**Editing a script:** Click the pencil icon on the script row, or open **Code Editor** and pick a script. Save with `Cmd+S` / `Ctrl+S`. In Tauri, look for the Affinity update action in My Scripts when the saved source differs. Remove the old copy in Affinity before confirming installation. If you edit the file externally, click **Reload from disk** before **Run** to use its latest contents. Reload asks before discarding unsaved editor changes.
 
 **Editor indentation:** In **App Settings → Code editor**, choose tabs or spaces and a tab width from 1 to 8. The choice applies when you next open a script; existing code is not reformatted. App Settings also has separate **Script folders** and **Community repositories** categories.
 
@@ -194,7 +203,7 @@ If a script does not appear in Affinity after clicking **Install**, check the fo
    In the Scripts panel, use **Create New Category** and create any category, for example `My Scripts`.
 
 5. **Try installing again.**  
-   Return to Affinity Script Manager and click the install dot next to your script again. The script should now appear in Affinity's Scripts panel.
+   Return to Affinity Script Manager and choose **Install** next to your script again. The script should now appear in Affinity's Scripts panel.
 
 ---
 
