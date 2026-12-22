@@ -19,7 +19,25 @@ pub struct Service {
     progress: Mutex<(usize, usize)>,
 }
 
+struct Progress<'a>(&'a Mutex<(usize, usize)>);
+impl Progress<'_> {
+    fn set(&self, done: usize, total: usize) {
+        if let Ok(mut progress) = self.0.lock() {
+            *progress = (done, total);
+        }
+    }
+}
+impl Drop for Progress<'_> {
+    fn drop(&mut self) {
+        self.set(0, 0);
+    }
+}
+
 impl Service {
+    fn progress(&self) -> (usize, usize) {
+        self.progress.lock().map(|p| *p).unwrap_or_default()
+    }
+
     async fn complete(
         &self,
         bridge: &Bridge,
@@ -39,12 +57,11 @@ impl Service {
                 return Ok(saved.clone());
             }
             let titles = bridge.sdk_titles().await?;
+            // The cache lock outlives this guard, including on cancellation.
+            let progress = Progress(&self.progress);
+            progress.set(0, titles.len());
             let mut snapshot = bridge
-                .sdk_snapshot(&version, &titles, |done, total| {
-                    if let Ok(mut p) = self.progress.lock() {
-                        *p = (done, total)
-                    }
-                })
+                .sdk_snapshot(&version, &titles, |done, total| progress.set(done, total))
                 .await?;
             snapshot.captured_at = OffsetDateTime::now_utc()
                 .format(&Rfc3339)
@@ -53,9 +70,6 @@ impl Service {
             Ok::<_, String>(Arc::new(snapshot))
         }
         .await;
-        if let Ok(mut p) = self.progress.lock() {
-            *p = (0, 0)
-        }
         match result {
             Ok(snapshot) => {
                 *guard = Some(Stored {
@@ -71,7 +85,7 @@ impl Service {
 }
 #[tauri::command]
 pub fn docs_progress(state: State<'_, Service>) -> (usize, usize) {
-    state.progress.lock().map(|p| *p).unwrap_or_default()
+    state.progress()
 }
 #[tauri::command]
 pub async fn docs_list(
@@ -168,12 +182,49 @@ fn export(path: &Path, snapshot: &Snapshot) -> Result<(), String> {
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn cancellation_releases_progress_before_next_snapshot() {
+        let service = Service::default();
+        let pending = async {
+            let _guard = service.current.lock().await;
+            let progress = Progress(&service.progress);
+            progress.set(3, 10);
+            std::future::pending::<()>().await;
+        };
+        let mut pending = Box::pin(pending);
+        tokio::select! {
+            biased;
+            _ = &mut pending => unreachable!(),
+            _ = std::future::ready(()) => (),
+        }
+        assert_eq!(service.progress(), (3, 10));
+        drop(pending);
+        assert!(service.current.try_lock().is_ok());
+        assert_eq!(service.progress(), (0, 0));
+    }
+
+    #[tokio::test]
     #[ignore = "reads the entire SDK from running Affinity into a temporary directory"]
     async fn live_complete_sdk() {
         let root = tempfile::tempdir().unwrap();
         let service = Service::default();
         let bridge = Bridge::default();
-        let (s, cached) = service.complete(&bridge, root.path()).await.unwrap();
+        let mut refresh = Box::pin(service.complete(&bridge, root.path()));
+        let mut last = (0, 0);
+        let mut timer = tokio::time::interval(Duration::from_millis(10));
+        let (s, cached) = loop {
+            tokio::select! {
+                result = &mut refresh => break result.unwrap(),
+                _ = timer.tick() => {
+                    let (done,total) = service.progress();
+                    assert!(done <= total && done >= last.0);
+                    if last.1 > 0 { assert_eq!(total, last.1); }
+                    last = (done,total);
+                }
+            }
+        };
+        assert_eq!(last.1, s.topics.len());
+        assert!(last.0 > 0);
+        assert_eq!(service.progress(), (0, 0));
         assert!(!cached);
         assert!(s.valid());
         let restored = cache::load(root.path()).unwrap();

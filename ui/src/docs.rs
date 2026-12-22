@@ -109,10 +109,22 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
             progress.set((0, 0));
             return;
         }
+        // This signal is owned by the current effect run. A response from a
+        // previous search must not restore its progress after cleanup.
+        let pending = RwSignal::new(false);
         if let Ok(timer) = set_interval_with_handle(
             move || {
+                if pending.try_get_untracked() != Some(false) {
+                    return;
+                }
+                pending.set(true);
                 spawn_local(async move {
-                    if let Ok(value) = call("docs_progress", json!({})).await {
+                    let result = call("docs_progress", json!({})).await;
+                    if pending.is_disposed() {
+                        return;
+                    }
+                    pending.set(false);
+                    if let Ok(value) = result {
                         progress.try_set(value);
                     }
                 });
@@ -163,7 +175,7 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
        <p class="subhead" id="docs-sub">{move||if loading.get(){w.t("docs.subtitleLoading")}else{w.t("docs.topicCount").replace("{count}",&topics.with(Vec::len).to_string())}}</p>
        <div class="docs-header-actions">
        <button class="gh-btn compact" disabled=docs.working on:click=move|_|docs.export(w)>{move||w.t("docs.exportMarkdown")}</button>
-       <Show when=move||progress.get().1!=0>
+       <Show when=move||docs.working.get()&&progress.get().1!=0>
        <div class="docs-export-progress"><progress class="docs-progress" max=move||progress.get().1 value=move||progress.get().0></progress>
        {move||w.t("docs.exportProgress").replace("{done}",&progress.get().0.to_string()).replace("{total}",&progress.get().1.to_string())}
        </div></Show></div></div>

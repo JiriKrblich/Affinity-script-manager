@@ -152,7 +152,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 - [x] `local-scripts-changed`
 - [ ] `repos-changed`
-- [ ] `sdk-docs-progress`
+- [x] `sdk-docs-progress`
 - [x] `update-available` přes signál Leptos
 
 ## Převod rozhraní Electronu do Tauri
@@ -388,3 +388,7 @@ V dialogu macOS ověřen výběr kopie Export JPEG with File Size Limit.afscript
 ### Instalace místních a sledovaných skriptů
 
 Před potvrzením se vybraný řádek ověří proti aktuálnímu souboru a vytvoří se SHA-256 obsahu. Po potvrzení aplikace znovu načte soubor, u sledovaných cest i registraci složky. Instalace při importu použije otisk uloženého skriptu. Změna obsahu nebo názvu zastaví instalaci před požadavkem na MCP. Záměna kódu při stejné délce a názvu, odebrání sledované složky, přesná shoda odeslaných dat a jediný zápis ověřeny na dočasných souborech a simulovaném HTTP/SSE serveru. Do živé knihovny se nezapisovalo. Nativní sada 151/151, oba běhy Clippy bez varování.
+
+### Průběh načítání dokumentace
+
+Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během načítání, kontroloval neklesající počet hotových témat, shodu celkového počtu se snímkem i vynulování po dokončení. Test cancellation_releases_progress_before_next_snapshot ověřil vyčištění při zrušení budoucí úlohy. UI drží nejvýše jeden dotaz na průběh pro aktuální operaci a po ukončení ignoruje opožděnou odpověď.
