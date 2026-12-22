@@ -2,6 +2,45 @@ use crate::{icons::icon, settings::Workspace};
 use asm_core::metadata::{Script, stem};
 use leptos::prelude::*;
 
+use asm_core::community::artwork::{Artwork, Card};
+
+#[component]
+fn Preview(image: String, size: u16) -> impl IntoView {
+    let failed = RwSignal::new(image.is_empty());
+    view! {
+        <div class="script-art">
+          <Show when=move||!failed.get() fallback=move||icon("code",size)>
+            <img src=image.clone() loading="lazy" alt="" on:error=move |_|failed.set(true)/>
+          </Show>
+        </div>
+    }
+}
+
+#[component]
+fn FileDetails(w: Workspace, script: Script, category: String, status: String) -> impl IntoView {
+    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(script.modified as f64))
+        .to_locale_date_string(
+            &w.prefs.with(|p| p.language.clone()),
+            &wasm_bindgen::JsValue::UNDEFINED,
+        );
+    let version = script.info.version;
+    let size = if script.size < 1024 {
+        format!("{} B", script.size)
+    } else {
+        format!("{:.1} KiB", script.size as f64 / 1024.)
+    };
+    view! {
+        <dl class="file-details">
+            <dt>{move||w.t("local.status")}</dt><dd>{status}</dd>
+            <dt>{move||w.t("local.name")}</dt><dd>{script.file}</dd>
+            <dt>{move||w.t("local.modified")}</dt><dd>{String::from(date)}</dd>
+            <dt>{move||w.t("local.size")}</dt><dd>{size}</dd>
+            {(!version.is_empty()).then(||view!{<dt>{move||w.t("ui.version")}</dt><dd>"v"{version}</dd>})}
+            {(!category.is_empty()).then(||view!{<dt>{move||w.t("community.category")}</dt><dd>{category}</dd>})}
+        </dl>
+    }
+}
+
 pub async fn confirm_install(w: Workspace, title: &str) -> bool {
     let warning = untrack(|| w.t("update.otherNote"));
     crate::message(format!("{title}\n\n{warning}"), true).await
@@ -121,6 +160,26 @@ pub fn Library(
                 .or_else(|| items.first().cloned())
         })
     });
+    let artwork = Memo::new(move |_| updates.browser.catalog.with(Artwork::new));
+    let selected_card = Memo::new(move |_| {
+        choice.with(|script| {
+            script
+                .as_ref()
+                .and_then(|s| artwork.with(|index| index.get(s).cloned()))
+                .unwrap_or_default()
+        })
+    });
+    let selected_update = Memo::new(move |_| {
+        if !local.get() {
+            return None;
+        }
+        choice.with(|s| {
+            updates.plan.with(|plan| {
+                plan.lookup(&s.as_ref()?.file)
+                    .map(|update| update.next.version.clone())
+            })
+        })
+    });
     let default_details = Memo::new(move |_| w.prefs.with(|p| p.details));
     let details = RwSignal::new(default_details.get_untracked());
     Effect::new(move |_| details.set(default_details.get()));
@@ -166,7 +225,10 @@ pub fn Library(
                     <div class="table-row library-row" tabindex="0"
                      class:selected=move ||details.get()&&choice.with(|s|s.as_ref().is_some_and(|s|s.file==file.get_value()))
                      on:click=move |_|choose() on:keydown=move |e|if e.key()=="Enter"{choose();}>
-                      <div class="script-art">{icon("code",22)}</div>
+                      {move||{
+                          let image = item.with_value(|s|artwork.with(|index|index.get(s).map(|card|card.image.clone()).unwrap_or_default()));
+                          view!{<Preview image size=22/>}
+                      }}
                       <div><div class="row-name-head"><Show when=move ||local.get()><button class="row-fav" disabled=move ||pending.get()
                         title=move ||w.t("community.favorites")
                         class:active=move ||starred.with(|keys|keys.contains(&key.get_value()))
@@ -215,12 +277,17 @@ pub fn Library(
         </main>
         <Show when=move ||!watched.active.get()&&details.get()&&choice.get().is_some()>
           <aside id="inspector">
-            <div class="panel-title">{move ||w.t("community.details")}<button class="icon-btn" on:click=move |_|details.set(false)>{icon("close",14)}</button></div>
-            <div class="script-art">{icon("code",40)}</div>
+            <div class="panel-title">{move ||w.t("community.details")}<button class="icon-btn" title=move||w.t("action.done") on:click=move |_|details.set(false)>{icon("close",14)}</button></div>
+            {move||view!{<Preview image=selected_card.with(|card|card.image.clone()) size=40/>}}
             <h2>{move ||choice.get().unwrap_or_default().info.name}</h2>
             {move ||choice.get().filter(|_|local.get()).map(|s|{
-                let date=js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(s.modified as f64)).to_locale_date_string(&w.prefs.with(|p|p.language.clone()),&wasm_bindgen::JsValue::UNDEFINED);
-                view!{<p>{s.info.description}</p><p>{s.info.author} " " {s.info.version}</p><p>{s.file}</p><p>{format!("{:.1} KiB · {}",s.size as f64/1024.,String::from(date))}</p>}
+                let Card {author,description,..} = selected_card.get();
+                let author=if s.info.author.is_empty(){author}else{s.info.author};
+                let description=if s.info.description.is_empty(){description}else{s.info.description};
+                view!{
+                    {(!author.is_empty()).then(||view!{<small>{move||w.t("community.by").replace("{author}",&author)}</small>})}
+                    <p>{description}</p>
+                }
             })}
             {move ||choice.get().filter(|_|!local.get()).map(|s|view!{<crate::transfer::RemoteDetails w title=s.file/>})}
             <div class="detail-controls" style="flex-wrap:wrap">
@@ -234,6 +301,16 @@ pub fn Library(
              <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get_untracked(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("action.edit")}</button>
             </div>
             <Show when=move ||local.get()>
+              {move||selected_update.get().map(|version|view!{
+                <button class="accent-btn compact update script-update" disabled=move||busy.get()||scanning.get()||local_error.with(Option::is_some)||updates.browser.loading.get()
+                    on:click=move |_|if let Some(script)=choice.get_untracked(){updates.show(&[script])}>
+                    {icon("update",14)}{move||w.t("community.update")}" · v"{version}
+                </button>
+              })}
+              {move||choice.get().map(|script|{
+                let key=if !connected.get(){"local.tabLocal"}else if inventory.with(|inv|inv.includes(&script)){"ui.installed"}else{"ui.notInstalled"};
+                view!{<FileDetails w script category=selected_card.with(|c|c.category.clone()) status=w.t(key)/>}
+              })}
               <div class="detail-more">
                 <button class="icon-btn" title=move ||w.t("action.rename") disabled=move ||busy.get()||pending.get()
                   on:click=move |_|if let Some(s)=choice.get_untracked(){mutation.set(Some((s,false)))}>{icon("rename",15)}</button>
