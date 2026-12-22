@@ -49,6 +49,16 @@ pub mod native {
             Ok(())
         })
     }
+    pub fn read_script(root: &Path, folder: &Path, file: &str) -> io::Result<String> {
+        let allowed = paths(&profile::configuration(root)?)?
+            .into_iter()
+            .any(|dir| dir.canonicalize().is_ok_and(|p| p == folder));
+        if !allowed || !std::fs::symlink_metadata(folder)?.is_dir() {
+            return Err(io::Error::other("Folder is not watched"));
+        }
+        Library(folder.to_owned()).read(file)
+    }
+
     pub fn scan(root: &Path, index: &mut Index) -> io::Result<Vec<Folder>> {
         let mut result = Vec::new();
         for path in paths(&profile::configuration(root)?)? {
@@ -75,6 +85,24 @@ pub mod native {
     mod tests {
         use super::*;
         use std::fs;
+        #[test]
+        fn read_checks_membership_and_changes() {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let folder = root.join("watched");
+            fs::create_dir(&folder).unwrap();
+            let folder = folder.canonicalize().unwrap();
+            let read = || read_script(root, &folder, "same.js");
+            fs::write(folder.join("same.js"), "old").unwrap();
+            assert!(read().is_err());
+            add(root, &folder).unwrap();
+            assert_eq!(read().unwrap(), "old");
+            assert!(read_script(root, &folder, "../same.js").is_err());
+            fs::write(folder.join("same.js"), "changed").unwrap();
+            assert_eq!(read().unwrap(), "changed");
+            remove(root, &folder).unwrap();
+            assert!(read().is_err());
+        }
         #[test]
         fn offline_duplicate_and_remove() {
             let tmp = tempfile::tempdir().unwrap();

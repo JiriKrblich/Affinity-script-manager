@@ -2,6 +2,20 @@ use crate::{icons::icon, settings::Workspace};
 use asm_core::metadata::{Script, stem};
 use leptos::prelude::*;
 
+pub fn confirm_install(w: Workspace, title: &str) -> bool {
+    let warning = untrack(|| w.t("update.otherNote"));
+    window()
+        .confirm_with_message(&format!("{title}\n\n{warning}"))
+        .unwrap_or(false)
+}
+pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Result<bool, String> {
+    crate::call(
+        "install_script",
+        serde_json::json!({"file":file,"folder":folder,"title":title}),
+    )
+    .await
+}
+
 #[component]
 pub fn Library(
     watched: crate::watched::Watched,
@@ -25,6 +39,26 @@ pub fn Library(
     refresh: Callback<bool>,
     busy: RwSignal<bool>,
 ) -> impl IntoView {
+    let install = Callback::new(move |script: Script| {
+        if busy.get_untracked() || !confirm_install(w, &script.info.name) {
+            return;
+        }
+        busy.set(true);
+        wasm_bindgen_futures::spawn_local(async move {
+            let answer =
+                install_file(&script.file, script.folder.as_deref(), &script.info.name).await;
+            let message = match answer {
+                Ok(true) => None,
+                Ok(false) => Some(untrack(|| w.t("ui.installed"))),
+                Err(e) => Some(e),
+            };
+            busy.set(false);
+            refresh.run(false);
+            if let Some(msg) = message {
+                let _ = window().alert_with_message(&format!("{} — {msg}", script.info.name));
+            }
+        });
+    });
     let selected = RwSignal::new(None::<String>);
     let tab = move |on_disk| {
         selected.set(None);
@@ -69,6 +103,7 @@ pub fn Library(
                <For each=move ||files.get() key=|s|s.clone() children=move |script|{
                   let key=StoredValue::new(stem(&script.file));
 
+                  let item=StoredValue::new(script.clone());
                   let file=StoredValue::new(script.file);
                   let installed=move ||!local.get()||inventory.with(|i|file.with_value(|name|i.installed.contains(name)));
                   let label=script.info.name;
@@ -86,14 +121,19 @@ pub fn Library(
                         on:click=move |e|{e.stop_propagation();update_favorites.run(Some(file.get_value()));}>{icon("star",13)}</button></Show>
                         <div class="row-name">{label}</div></div><div class="row-desc">{script.info.description}</div></div>
                       <div class="script-meta">{move ||if !connected.get(){w.t("local.tabLocal")}else if installed(){w.t("ui.installed")}else{w.t("ui.notInstalled")}}</div>
-                      <div class="library-actions"><button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
+                      <div class="library-actions">
+                        <Show when=move ||local.get()&&!installed()>
+                          <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:keydown=move |e|e.stop_propagation()
+                            on:click=move |e|{e.stop_propagation();install.run(item.get_value());}>{move ||w.t("community.install")}</button>
+                        </Show>
+                        <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
                        on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button></div>
                     </div>
                   }
                }/>
               </div>
               </div>}>
-                <crate::watched::Table w watched query inventory connected/>
+                <crate::watched::Table w watched query inventory connected busy install/>
               </Show>
             </div>
           </div>
@@ -108,6 +148,9 @@ pub fn Library(
                 view!{<p>{s.info.description}</p><p>{s.info.author} " " {s.info.version}</p><p>{s.file}</p><p>{format!("{:.1} KiB · {}",s.size as f64/1024.,String::from(date))}</p>}
             })}
             <div class="detail-controls">
+             <Show when=move ||local.get()&&choice.with(|s|s.as_ref().is_some_and(|s|inventory.with(|inv|!inv.includes(s))))>
+                <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(s)=choice.get_untracked(){install.run(s)}>{move ||w.t("community.install")}</button>
+             </Show>
              <button class="accent-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("nav.codeEditor")}</button>
             </div>
           </aside>

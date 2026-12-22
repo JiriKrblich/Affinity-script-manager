@@ -69,6 +69,9 @@ pub fn Dialog(
         result,
         error,
     } = import;
+    let progress = RwSignal::new(String::new());
+    let installed = RwSignal::new(None::<usize>);
+    let installation_errors = RwSignal::new(Vec::<String>::new());
     let count = Memo::new(move |_| selected.with(|v| v.iter().filter(|&&b| b).count()));
     let indices = move || {
         selected.with_untracked(|v| {
@@ -82,6 +85,8 @@ pub fn Dialog(
         if busy.get_untracked() {
             return;
         }
+        installed.set(None);
+        installation_errors.set(vec![]);
         result.set(vec![]);
         error.set(String::new());
         if let Some((id, _)) = batch.get_untracked() {
@@ -102,25 +107,70 @@ pub fn Dialog(
             });
         }
     };
-    let save = move |_| {
-        let Some((id, _)) = batch.get_untracked() else {
+    let save = move |push: bool| {
+        let Some((id, items)) = batch.get_untracked() else {
             return;
         };
         let selection = indices();
         if busy.get_untracked() || selection.is_empty() {
             return;
         }
+        if push && !crate::library::confirm_install(w, &untrack(|| w.t("drop.saveInstall"))) {
+            return;
+        }
         busy.set(true);
+        progress.set(untrack(|| w.t("action.saving")));
         spawn_local(async move {
-            let answer = call("save_import", json!({"id":id,"selection":selection})).await;
-            batch.set(None);
+            let answer =
+                call::<Vec<Report>>("save_import", json!({"id":id,"selection":selection})).await;
             match answer {
                 Ok(rows) => {
-                    result.set(rows);
                     refresh.run(true);
+                    if push {
+                        let mut done = 0;
+                        let mut issues = vec![];
+                        let total = rows
+                            .iter()
+                            .filter(|r| matches!(r.outcome, Outcome::Saved))
+                            .count();
+                        let mut stopped = false;
+                        let mut seen = std::collections::HashSet::new();
+                        for (row, i) in rows.iter().zip(selection) {
+                            if !matches!(row.outcome, Outcome::Saved) {
+                                continue;
+                            }
+                            let title = &items[i].name;
+                            let label = untrack(|| w.t("action.installing"));
+                            progress.set(format!("{label} {}/{total}", done + issues.len() + 1));
+                            let msg = if stopped {
+                                untrack(|| w.t("ui.notInstalled"))
+                            } else if !seen.insert(title.to_lowercase()) {
+                                untrack(|| w.t("upload.exists"))
+                            } else {
+                                match crate::library::install_file(&row.file, None, title).await {
+                                    Ok(true) => {
+                                        done += 1;
+                                        continue;
+                                    }
+                                    Ok(false) => untrack(|| w.t("ui.installed")),
+                                    Err(e) => {
+                                        stopped = true;
+                                        e
+                                    }
+                                }
+                            };
+                            issues.push(format!("{} — {msg}", row.file));
+                        }
+                        installation_errors.set(issues);
+                        installed.set(Some(done));
+                        refresh.run(false);
+                    }
+                    result.set(rows);
                 }
                 Err(e) => error.set(e),
             }
+            batch.set(None);
+            progress.set(String::new());
             busy.set(false);
         });
     };
@@ -150,7 +200,13 @@ pub fn Dialog(
                         </div>
                     }
                 })}
+                <Show when=move ||batch.with(Option::is_some)&&count.get()==1>
+                  <button class="gh-btn compact" disabled=move ||busy.get()||count.get()!=1 on:click=move |_|if may_replace.run(()){close(indices().first().copied())}>{move ||w.t("nav.codeEditor")}</button>
+                </Show>
+                <p role="status">{progress}</p>
                 <p class="settings-error" role="alert">{error}</p>
+                {move ||installed.get().map(|n|view!{<p>{format!("Affinity · {n}")}</p>})}
+                <div style="overflow:auto;max-height:22vh">{move ||installation_errors.get().into_iter().map(|e|view!{<p>{e}</p>}).collect_view()}</div>
                 {move ||result.with(|rows|{
                     let saved=rows.iter().filter(|r|matches!(r.outcome,Outcome::Saved)).count();
                     (!rows.is_empty()).then(||view!{
@@ -164,8 +220,8 @@ pub fn Dialog(
               </div>
               <div class="modal-foot">
                 <Show when=move ||batch.with(Option::is_some) fallback=move ||view!{<button class="accent-btn" on:click=move |_|close(None)>{move ||w.t("action.done")}</button>}>
-                  <button class="gh-btn" disabled=move ||busy.get()||count.get()!=1 on:click=move |_|if may_replace.run(()){close(indices().first().copied())}>{move ||w.t("nav.codeEditor")}</button>
-                  <button class="accent-btn" disabled=move ||busy.get()||count.get()==0 on:click=save>{move ||if busy.get(){w.t("action.saving")}else{format!("{} ({})",w.t("drop.saveOnly"),count.get())}}</button>
+                  <button class="gh-btn" disabled=move ||busy.get()||count.get()==0 on:click=move |_|save(false)>{move ||format!("{} ({})",w.t("drop.saveOnly"),count.get())}</button>
+                  <button class="accent-btn" disabled=move ||busy.get()||count.get()==0 on:click=move |_|save(true)>{move ||w.t("drop.saveInstall")}</button>
                 </Show>
               </div>
             </div>

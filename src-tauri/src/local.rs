@@ -86,6 +86,32 @@ pub async fn remove_watched_folder(app: AppHandle, folder: String) -> Result<(),
     .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub async fn install_script(
+    app: AppHandle,
+    bridge: tauri::State<'_, asm_affinity::Bridge>,
+    file: String,
+    folder: Option<String>,
+    title: String,
+) -> Result<bool, String> {
+    let source = if let Some(folder) = folder {
+        let root = crate::profiles::active(&app)?;
+        let name = file.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            asm_core::watched::native::read_script(&root, std::path::Path::new(&folder), &name)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?
+    } else {
+        local_read(app, file.clone()).await?
+    };
+    if asm_core::metadata::parse(&source, &file).name != title {
+        return Err("Script title changed. Refresh the list.".into());
+    }
+    bridge.install(&file, &source).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

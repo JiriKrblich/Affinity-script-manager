@@ -68,6 +68,8 @@ pub fn Table(
     query: RwSignal<String>,
     inventory: Memo<Inventory>,
     connected: RwSignal<bool>,
+    busy: RwSignal<bool>,
+    install: Callback<asm_core::metadata::Script>,
 ) -> impl IntoView {
     let rows = Memo::new(move |_| {
         let q = query.get().trim().to_lowercase();
@@ -93,10 +95,11 @@ pub fn Table(
           </Show>
           <For each=move ||rows.get() key=|s|s.clone() children=move |s|{
              let installed=Memo::new({let item=s.clone();move |_|inventory.with(|inv|inv.includes(&item))});
+             let target=StoredValue::new(s.clone());
              let path=s.folder.unwrap_or_default();
              let modified=s.modified;
              view!{<div class="table-row">
-               <div><button class="install-dot" disabled class:on=move ||connected.get()&&installed.get() title=move ||w.t(if !connected.get(){"affinityStatus.offlineMyScripts"}else if installed.get(){"ui.installed"}else{"ui.notInstalled"})></button></div>
+               <div><button class="install-dot" disabled=move ||busy.get()||!connected.get()||installed.get() on:click=move |_|install.run(target.get_value()) class:on=move ||connected.get()&&installed.get() title=move ||w.t(if !connected.get(){"affinityStatus.offlineMyScripts"}else if installed.get(){"ui.installed"}else{"community.install"})></button></div>
                <div class="row-name">{s.info.name}<div class="row-desc">{s.info.description}</div></div>
                <span>{move ||String::from(js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(modified as f64)).to_locale_date_string(&w.prefs.with(|p|p.language.clone()),&wasm_bindgen::JsValue::UNDEFINED))}</span>
                <span>{format!("{:.1} KiB",s.size as f64/1024.)}</span>
