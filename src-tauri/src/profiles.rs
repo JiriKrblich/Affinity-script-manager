@@ -9,7 +9,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-const SOURCES: [&str; 2] = ["Script Manager for Affinity", "affinity-script-manager"];
+pub(crate) const SOURCES: [&str; 2] = ["Script Manager for Affinity", "affinity-script-manager"];
 const DEFAULT: &str = "Tauri";
 const ACTIVE: &str = "active-profile.json";
 

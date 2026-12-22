@@ -70,6 +70,17 @@ fn main() {
         }
     });
     builder
+        .setup(|app| {
+            use tauri::Manager;
+            let root = app.path().config_dir()?;
+            asm_core::legacy::register(
+                profiles::SOURCES
+                    .iter()
+                    .map(|name| root.join(name))
+                    .collect(),
+            )?;
+            Ok(())
+        })
         .manage(close::Guard::default())
         .manage(watch::Monitor::default())
         .manage(community::Service::default())

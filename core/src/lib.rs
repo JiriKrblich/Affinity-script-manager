@@ -12,6 +12,8 @@ pub mod import;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod index;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod legacy;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod library;
 pub mod listing;
 pub mod metadata;

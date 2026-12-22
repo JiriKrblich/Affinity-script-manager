@@ -22,6 +22,7 @@ pub(crate) fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, (
 // Keep the handle alive until the last mutation, including backup and rollback.
 // Never wait for another process while holding a second directory lock.
 pub(crate) fn lock_directory(dir: &Path) -> io::Result<fs::File> {
+    crate::legacy::check(dir)?;
     #[cfg(unix)]
     let file = fs::File::open(dir)?;
     #[cfg(windows)]
