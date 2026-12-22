@@ -17,7 +17,7 @@ jobs:
           - os: windows-2022
             target: x86_64-pc-windows-msvc
             arch: x64
-          - os: windows-2022
+          - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             arch: arm64
           - os: ubuntu-24.04
@@ -41,7 +41,13 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64 xvfb xauth dbus-x11 at-spi2-core python3-pyatspi
       - name: Install Rust build tools
         run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            rustup set default-host "${{ matrix.target }}"
+          fi
           rustup default stable
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            rustc -vV | grep -F "host: ${{ matrix.target }}"
+          fi
           rustup target add wasm32-unknown-unknown
           if [[ "${{ matrix.arch }}" == universal ]]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -56,6 +62,13 @@ jobs:
         run: cargo test --locked --workspace --exclude asm-ui
       - name: Inspect webview assets
         run: cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
+      - name: Install NSIS and open the Windows editor
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: powershell
+        env:
+          ASM_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./.github/tests/windows-webview.ps1 -Target '${{ matrix.target }}'
       - name: Open the packaged Linux editor
         if: runner.os == 'Linux'
         run: |

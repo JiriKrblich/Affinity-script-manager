@@ -41,3 +41,5 @@ Find bundles under `target/<target>/release/bundle/`. The optional `--debug` fla
 For local macOS checks use an ad hoc identity (`APPLE_SIGNING_IDENTITY=-`) without notarization credentials. Public distribution still requires Developer ID signing, notarization and verification on a separate Mac. The Tauri build enables the hardened runtime and uses no Electron-specific runtime entitlements.
 
 Both Linux runners open the AppImage in extraction mode under Xvfb with a temporary profile. The AT-SPI test activates Code Editor and checks that WebKit exposes an editable JavaScript field. This check does not exercise FUSE mounting or desktop integration.
+
+Windows x64 and ARM64 use separate hosted runners. Each job checks the Rust host, installs its NSIS package into a unique directory containing spaces, verifies the installed PE architecture and opens Code Editor through Windows UI Automation. The silent installation test is restricted to disposable GitHub-hosted runners. An upgrade from Electron and rollback still need separate testing.
