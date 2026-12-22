@@ -74,15 +74,13 @@ pub struct Settings {
 fn locale() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "en".into())
 }
-fn describe(base: &Path, name: String) -> Result<Settings, String> {
+fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
     let dir = resolve(base, &name)?;
     let preferences = profile::preferences(&dir, &locale()).map_err(|e| e.to_string())?;
     let mut profiles = vec![DEFAULT.to_owned()];
     for source in SOURCES {
         if imported(base, source)?.join("migration-v1.json").is_file()
-            || base
-                .parent()
-                .is_some_and(|parent| parent.join(source).join("config.json").is_file())
+            || legacy.join(source).join("config.json").is_file()
         {
             profiles.push(source.into());
         }
@@ -107,29 +105,31 @@ fn describe(base: &Path, name: String) -> Result<Settings, String> {
 #[tauri::command]
 pub fn settings(app: AppHandle) -> Result<Settings, String> {
     let base = root(&app)?;
-    describe(&base, current(&base)?)
+    describe(
+        &base,
+        &app.path().config_dir().map_err(|e| e.to_string())?,
+        current(&base)?,
+    )
 }
 #[tauri::command]
 pub fn save_settings(app: AppHandle, preferences: Preferences) -> Result<(), String> {
     profile::save_preferences(&active(&app)?, &preferences).map_err(|e| e.to_string())
 }
-fn switch(base: &Path, name: String) -> Result<Settings, String> {
+fn switch(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
     if name != DEFAULT {
         let dest = imported(base, &name)?;
-        let source = base
-            .parent()
-            .ok_or("Missing application data directory")?
-            .join(&name);
+        let source = legacy.join(&name);
         profile::migrate(&source, &dest, &locale()).map_err(|e| e.to_string())?;
     }
-    let settings = describe(base, name)?;
+    let settings = describe(base, legacy, name)?;
     profile::atomic_json(&base.join(ACTIVE), &settings.active).map_err(|e| e.to_string())?;
     Ok(settings)
 }
 #[tauri::command]
 pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, String> {
     let base = root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || switch(&base, name))
+    let legacy = app.path().config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || switch(&base, &legacy, name))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -141,20 +141,25 @@ mod tests {
     fn switch_and_return() {
         let d = tempfile::tempdir().unwrap();
         let base = d.path().join("test-tauri");
-        let source = d.path().join(SOURCES[1]);
+        let legacy = d.path().join(".config");
+        let source = legacy.join(SOURCES[1]);
         fs::create_dir_all(&source).unwrap();
         fs::write(
             source.join("config.json"),
             include_str!("../../core/tests/fixtures/profile.json"),
         )
         .unwrap();
-        let imported = switch(&base, SOURCES[1].into()).unwrap();
+        assert_eq!(
+            describe(&base, &legacy, DEFAULT.into()).unwrap().profiles,
+            [DEFAULT, SOURCES[1]]
+        );
+        let imported = switch(&base, &legacy, SOURCES[1].into()).unwrap();
         assert_eq!(imported.preferences.language, "cs");
-        assert!(switch(&base, "../".into()).is_err());
+        assert!(switch(&base, &legacy, "../".into()).is_err());
         assert_eq!(current(&base).unwrap(), SOURCES[1]);
-        let original = switch(&base, DEFAULT.into()).unwrap();
+        let original = switch(&base, &legacy, DEFAULT.into()).unwrap();
         assert!(original.report.is_none());
         assert_eq!(current(&base).unwrap(), DEFAULT);
-        assert!(switch(&base, SOURCES[1].into()).is_ok());
+        assert!(switch(&base, &legacy, SOURCES[1].into()).is_ok());
     }
 }
