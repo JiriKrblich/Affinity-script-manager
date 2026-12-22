@@ -1,8 +1,31 @@
 use super::{Bridge, Result, text};
+use asm_core::api::{Scan, Status, parser};
 use asm_core::docs::{self, Snapshot, Topic};
 use serde_json::json;
 
 impl Bridge {
+    pub async fn scan_compatibility(&self, status: &Status) -> Result<Scan> {
+        let mut report = Scan::default();
+        if !status.changes.iter().any(|c| c.kind != "added") {
+            return Ok(report);
+        }
+        for title in self.titles().await? {
+            if title == "{}" {
+                continue;
+            }
+            let result = self
+                .read(&title)
+                .await
+                .and_then(|code| parser::affected(&code, &status.changes));
+            match result {
+                Ok(calls) if !calls.is_empty() => report.scripts.push((title, calls)),
+                Err(_) => report.failed += 1,
+                _ => (),
+            }
+        }
+        Ok(report)
+    }
+
     pub async fn sdk_version(&self) -> Result<String> {
         let output=self.execute("const { Application } = require('/application.js'); console.log(Application.shortVersion);").await?;
         let version = output.trim();

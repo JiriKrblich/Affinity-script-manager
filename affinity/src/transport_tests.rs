@@ -12,6 +12,7 @@ use std::{
 };
 
 enum Response {
+    Text(&'static str),
     Ok,
     Drop,
     Silence,
@@ -127,6 +128,10 @@ impl Server {
                                     .push(req["params"]["arguments"].clone());
                             }
                             match responses.pop_front().unwrap_or(Response::Ok) {
+                                Response::Text(text) => {
+                                    reply["result"] =
+                                        json!({"content":[{"type":"text","text":text}]})
+                                }
                                 Response::Drop => {
                                     stream.take();
                                     continue;
@@ -362,4 +367,42 @@ async fn run_then_preview_never_installs_or_replays_the_user_script() {
         );
         assert!(trace.writes.is_empty());
     }
+}
+
+#[tokio::test]
+async fn compatibility_scan_only_lists_and_reads() {
+    use asm_core::api::{
+        Status,
+        parser::{Modules, compare},
+    };
+    let server = Server::new(vec![
+        Response::Text("One,Two,Three,Four"),
+        Response::Text("Grid.create(1);"),
+        Response::Text("// Grid.create()"),
+        Response::Tool,
+        Response::Text("Grid.create("),
+    ]);
+    let before = Modules::from([("nodes.js".into(), "class Grid {create(x) {}}".into())]);
+    let status = Status {
+        changes: compare(&before, &Modules::new()).unwrap(),
+        ..Default::default()
+    };
+    let report = server.bridge.scan_compatibility(&status).await.unwrap();
+    assert_eq!(
+        report.scripts,
+        vec![("One".to_owned(), vec!["Grid.create".to_owned()])]
+    );
+    assert_eq!(report.failed, 2);
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(
+        trace.tools,
+        [
+            "list_library_scripts",
+            "read_library_script",
+            "read_library_script",
+            "read_library_script",
+            "read_library_script"
+        ]
+    );
+    assert!(trace.writes.is_empty());
 }
