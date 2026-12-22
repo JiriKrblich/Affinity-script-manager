@@ -27,6 +27,28 @@ pub enum Receipt {
     },
 }
 
+pub const STATS_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Only public counters cross the webview boundary. Bind each to the exact
+/// registry record so a refresh cannot attach data to a different release.
+#[derive(Serialize, Deserialize)]
+pub struct Statistics {
+    pub version: String,
+    pub url: String,
+    pub counts: Counts,
+}
+pub type Snapshot = std::collections::HashMap<String, Statistics>;
+
+impl Entry {
+    pub fn refreshed_counts(&self, snapshot: &Snapshot) -> Option<Counts> {
+        if self.source != DEFAULT_REPO || self.problem.is_some() {
+            return None;
+        }
+        let row = snapshot.get(&self.id)?;
+        (self.version == row.version && self.download_url == row.url).then(|| row.counts.clone())
+    }
+}
+
 pub const DEFAULT_REPO: &str = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq, Eq)]

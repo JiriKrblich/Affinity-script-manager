@@ -62,7 +62,11 @@ pub fn Detail(
     </div>
     <h2>{entry.name.clone()}</h2>
     <div class="community-detail-author">
-    {entry.stats.map(|s|view!{<span class="download-summary">{move||w.t("community.downloadSummary").replace("{total}",&s.downloads.to_string()).replace("{week}",&s.week.to_string()).replace("{month}",&s.month.to_string())}</span>})}
+    {move ||b.catalog.with(|catalog| item.with_value(|selected| {
+        catalog.entries.iter().find(|row| row.source == selected.source && row.id == selected.id
+            && row.version == selected.version && row.download_url == selected.download_url)
+            .and_then(|row|row.stats.clone())
+    })).map(|stats|view!{<span class="download-summary">{move||summary(w,&stats)}</span>})}
     <span>{move||w.t("community.by").replace("{author}",&entry.author)}</span>
     {(!entry.contributors.is_empty()).then(||view!{<span class="community-detail-separator">"|"</span><span>{move||w.t("community.contributors")}" · "{entry.contributors}</span>})}
     </div>

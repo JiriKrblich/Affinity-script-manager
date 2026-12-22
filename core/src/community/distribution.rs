@@ -147,6 +147,21 @@ impl Index {
             .get(&entry.id)
             .filter(|a| a.version == entry.version && a.url == entry.download_url)
     }
+    pub fn statistics(&self) -> Snapshot {
+        self.0
+            .iter()
+            .filter_map(|(id, asset)| {
+                Some((
+                    id.clone(),
+                    Statistics {
+                        counts: asset.stats.clone()?,
+                        version: asset.version.clone(),
+                        url: asset.url.clone(),
+                    },
+                ))
+            })
+            .collect()
+    }
     pub fn annotate(&self, entries: &mut [Entry]) {
         for e in entries.iter_mut().filter(|e| e.source == DEFAULT_REPO) {
             if e.problem == Some(Problem::Missing) {
@@ -193,15 +208,28 @@ mod tests {
         assert!(asset.verify(b"ok").is_ok());
         assert!(asset.verify(b"bad").is_err());
         index.annotate(std::slice::from_mut(&mut entry));
-        assert_eq!(entry.stats.as_ref().unwrap().week, 2);
+        let snapshot = index.statistics();
+        let counts = Counts {
+            downloads: 12,
+            week: 2,
+            month: 7,
+        };
+        assert_eq!(entry.stats.as_ref(), Some(&counts));
+        assert_eq!(entry.refreshed_counts(&snapshot), Some(counts));
+        entry.problem = Some(Problem::Duplicate);
+        assert_eq!(entry.refreshed_counts(&snapshot), None);
+        entry.problem = None;
         entry.source = "custom".into();
         assert!(index.lookup(&entry).is_none());
+        assert_eq!(entry.refreshed_counts(&snapshot), None);
         entry.source = DEFAULT_REPO.into();
         entry.version = "2".into();
         assert!(index.lookup(&entry).is_none());
+        assert_eq!(entry.refreshed_counts(&snapshot), None);
         entry.version = "1".into();
         entry.download_url.push('x');
         assert!(index.lookup(&entry).is_none());
+        assert_eq!(entry.refreshed_counts(&snapshot), None);
     }
     #[test]
     fn malformed_index() {

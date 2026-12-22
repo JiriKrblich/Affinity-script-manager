@@ -2,13 +2,28 @@ mod detail;
 mod featured;
 use crate::{call, icon, settings::Workspace};
 use asm_core::{
-    community::{Catalog, Entry, filter::Filters},
+    community::{Catalog, Entry, STATS_TTL, Snapshot, filter::Filters},
     metadata::{Script, stem},
 };
 use leptos::prelude::*;
 use serde_json::json;
 use std::collections::{BTreeSet, HashSet};
 use wasm_bindgen_futures::spawn_local;
+
+fn count_label(w: Workspace, value: u64) -> String {
+    w.prefs.with(|p| {
+        js_sys::Number::from(value as f64)
+            .to_locale_string(&p.language)
+            .into()
+    })
+}
+
+fn summary(w: Workspace, stats: &asm_core::community::Counts) -> String {
+    w.t("community.downloadSummary")
+        .replace("{total}", &count_label(w, stats.downloads))
+        .replace("{week}", &count_label(w, stats.week))
+        .replace("{month}", &count_label(w, stats.month))
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Browser {
@@ -20,6 +35,46 @@ pub struct Browser {
     pub detail: RwSignal<Option<Entry>>,
 }
 impl Browser {
+    fn watch_statistics(self) {
+        Effect::new(move |_| {
+            if self.loading.get() {
+                return;
+            }
+            // Restart the timer after a manual refresh. Disposing this panel
+            // also invalidates any response still in flight.
+            let active = RwSignal::new(true);
+            if let Ok(timer) = leptos::leptos_dom::helpers::set_interval_with_handle(
+                move || {
+                    spawn_local(async move {
+                        let Ok(snapshot) =
+                            call::<Snapshot>("community_statistics", json!({})).await
+                        else {
+                            return;
+                        };
+                        if active.is_disposed() || self.loading.get_untracked() {
+                            return;
+                        }
+                        let changed = self.catalog.with_untracked(|c| {
+                            c.entries
+                                .iter()
+                                .any(|e| e.stats != e.refreshed_counts(&snapshot))
+                        });
+                        if changed {
+                            self.catalog.update(|c| {
+                                for entry in &mut c.entries {
+                                    entry.stats = entry.refreshed_counts(&snapshot);
+                                }
+                            });
+                        }
+                    });
+                },
+                STATS_TTL,
+            ) {
+                on_cleanup(move || timer.clear());
+            }
+        });
+    }
+
     pub(crate) fn load(self, refresh: bool) {
         if self.loading.get_untracked() {
             return;
@@ -204,7 +259,7 @@ fn Card(
     <span class="tag">"v"{e.version}</span>
     <button class="icon-btn c-favorite" class:active=move||starred.with(|s|s.contains(&key)) title=move||w.t("community.favorites") on:click=move|_|toggle.run(Some(target.clone()))>{icon("star",14)}</button>
     </div></div>
-    <div class="author">{e.stats.map(|s|view!{<span class="community-downloads" title=move||w.t("community.downloadSummary").replace("{total}",&s.downloads.to_string()).replace("{week}",&s.week.to_string()).replace("{month}",&s.month.to_string())>{icon("download",13)}{s.downloads}</span>})}{move||w.t("community.by").replace("{author}",&e.author)}</div>
+    <div class="author">{e.stats.map(|s|{let accessible=s.clone();let total=s.downloads;view!{<span class="community-downloads" title=move||summary(w,&s) aria-label=move||summary(w,&accessible)>{icon("download",13)}{move||count_label(w,total)}</span>}})}{move||w.t("community.by").replace("{author}",&e.author)}</div>
     <div class="desc">{e.description}</div>
     {e.problem.map(|_|view!{<div class="community-unavailable-note">{move||w.t("community.scriptUnavailableHelp")}</div>})}
     <div class="foot"><span class="tag">{e.category.to_lowercase()}</span>
@@ -226,6 +281,7 @@ pub fn Panel(
     toggle: Callback<Option<String>>,
     b_actions: Actions,
 ) -> impl IntoView {
+    b.watch_statistics();
     let rows = Memo::new(move |_| {
         b.catalog.with(|c| {
             starred.with(|stars| {

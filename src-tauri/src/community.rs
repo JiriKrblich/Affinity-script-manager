@@ -2,7 +2,7 @@ pub mod download;
 pub mod history;
 use asm_core::{
     community::{
-        Catalog, DEFAULT_REPO, Entry, Problem, RepoError,
+        Catalog, DEFAULT_REPO, Entry, Problem, RepoError, STATS_TTL, Snapshot,
         distribution::{INDEX_URL, Index},
         registry,
     },
@@ -19,7 +19,7 @@ use tauri::{AppHandle, State};
 use tokio::sync::Mutex;
 
 const CATALOG_TTL: Duration = Duration::from_secs(45);
-const STATS_TTL: Duration = Duration::from_secs(900);
+
 const RETRY: Duration = Duration::from_secs(30);
 const TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -73,6 +73,22 @@ pub async fn community_catalog(
 ) -> Result<Catalog, String> {
     let repos = sources(&crate::profiles::active(&app)?)?;
     service.0.lock().await.load(repos, refresh).await
+}
+
+async fn fetch_statistics(http: &Client) -> Option<Index> {
+    json_file(http, INDEX_URL)
+        .await
+        .ok()
+        .and_then(|b| Index::parse(&b).ok())
+}
+
+#[tauri::command]
+pub async fn community_statistics(service: State<'_, Service>) -> Result<Snapshot, String> {
+    let mut cache = service.0.lock().await;
+    let http = cache.http()?;
+    cache
+        .statistics(Instant::now(), fetch_statistics(&http))
+        .await
 }
 
 pub(crate) fn client() -> Result<Client, String> {
@@ -174,6 +190,21 @@ impl Cache {
         }
         Ok(self.http.clone().unwrap())
     }
+    fn expired(&self, now: Instant) -> bool {
+        self.index.as_ref().is_none_or(|(expiry, _)| *expiry <= now)
+    }
+
+    async fn statistics(
+        &mut self,
+        now: Instant,
+        fetch: impl Future<Output = Option<Index>>,
+    ) -> Result<Snapshot, String> {
+        if self.expired(now) {
+            self.update_index(fetch.await)?;
+        }
+        Ok(self.index.as_ref().unwrap().1.statistics())
+    }
+
     fn update_index(&mut self, latest: Option<Index>) -> Result<(), String> {
         let now = Instant::now();
         if let Some(index) = latest {
@@ -192,15 +223,12 @@ impl Cache {
             .catalog
             .as_ref()
             .filter(|(list, expiry, _)| !refresh && list == &repos && *expiry > now);
-        let need_index = self.index.as_ref().is_none_or(|(expiry, _)| *expiry <= now) || refresh;
+        let need_index = self.expired(now) || refresh;
         let fetch_index = async {
             if !need_index {
                 return None;
             }
-            json_file(&http, INDEX_URL)
-                .await
-                .ok()
-                .and_then(|b| Index::parse(&b).ok())
+            fetch_statistics(&http).await
         };
         let fetch_catalog = async {
             if let Some((_, _, catalog)) = cached {
@@ -295,6 +323,42 @@ mod tests {
         assert_eq!(change(root, &list[1], true).unwrap(), [DEFAULT_REPO]);
         assert_eq!(profile::favorites(root).unwrap(), ["example"]);
     }
+    #[tokio::test]
+    async fn statistics_refresh_at_expiry_and_survive_an_outage() {
+        let index = |total| {
+            let data = serde_json::json!({"schema":1,"entries":[{
+                "id":"test","version":"1",
+                "url":"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/test.js",
+                "tag":format!("scripts-{}", "a".repeat(40)), "sha256":"0".repeat(64),
+                "downloads":total,"week":2,"month":7
+            }]});
+            Index::parse(&serde_json::to_vec(&data).unwrap()).unwrap()
+        };
+        let mut cache = Cache::default();
+        assert_eq!(STATS_TTL, Duration::from_secs(900));
+        let initial = cache
+            .statistics(Instant::now(), async { Some(index(12)) })
+            .await
+            .unwrap();
+        let expiry = cache.index.as_ref().unwrap().0;
+        let cached = cache
+            .statistics(expiry - Duration::from_millis(1), async {
+                panic!("premature request")
+            })
+            .await
+            .unwrap();
+        assert_eq!(initial["test"].counts, cached["test"].counts);
+        let fresh = cache
+            .statistics(expiry, async { Some(index(15)) })
+            .await
+            .unwrap();
+        assert_eq!(fresh["test"].counts.downloads, 15);
+        let expiry = cache.index.as_ref().unwrap().0;
+        let offline = cache.statistics(expiry, async { None }).await.unwrap();
+        assert_eq!(offline["test"].counts, fresh["test"].counts);
+        assert!(cache.catalog.is_none());
+    }
+
     #[test]
     fn removal_survives_outage() {
         let mut cache = Cache::default();

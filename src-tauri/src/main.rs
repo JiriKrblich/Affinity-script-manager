@@ -91,6 +91,7 @@ fn main() {
             community::repositories,
             community::change_repository,
             community::community_catalog,
+            community::community_statistics,
             community::download::community_script,
             community::history::script_history,
             community::history::save_revision,
