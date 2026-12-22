@@ -1,0 +1,137 @@
+use crate::language::initial_language;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Preferences {
+    pub language: String,
+    pub appearance: String,
+    pub tone: String,
+    pub glass: bool,
+    pub size: u8,
+    pub wrap: bool,
+    pub tabs: bool,
+    pub tab_size: u8,
+    pub collapsed: bool,
+    pub start: String,
+    pub details: bool,
+    pub featured: bool,
+    pub local_view: String,
+    pub favorites_view: String,
+    pub updates_view: String,
+    pub community_view: String,
+    pub editor_sort: String,
+}
+pub const TONES: [&str; 5] = ["Midnight", "Ink", "Slate", "Graphite", "Charcoal"];
+pub const SIZES: [u8; 8] = [11, 12, 13, 14, 15, 16, 18, 20];
+pub const STARTS: [&str; 5] = ["local", "favorites", "updates", "community", "develop"];
+pub const VIEWS: [&str; 3] = ["list", "compact", "grid"];
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self::from_legacy(&Value::Null, &Value::Null, "en", cfg!(target_os = "macos"))
+    }
+}
+
+impl Preferences {
+    pub fn from_legacy(config: &Value, storage: &Value, locale: &str, mac: bool) -> Self {
+        let get = |key: &str| storage[format!("workspace.{key}")].as_str();
+        let flag = |key: &str, fallback: bool| match get(key) {
+            Some("yes") => true,
+            Some("no") => false,
+            _ => fallback,
+        };
+        let choice = |key: &str, choices: &[&str], fallback: &str| {
+            get(key)
+                .filter(|v| choices.contains(v))
+                .unwrap_or(fallback)
+                .to_owned()
+        };
+        Self {
+            language: initial_language(config["language"].as_str().unwrap_or(locale)).into(),
+            appearance: choice("appearance", &["light", "dark"], "dark"),
+            tone: choice("tone", &TONES, "Midnight"),
+            glass: flag("liquidGlass", mac),
+            size: get("size")
+                .and_then(|v| v.parse().ok())
+                .filter(|v| SIZES.contains(v))
+                .unwrap_or(13),
+            wrap: flag("wrap", true),
+            tabs: config["editorIndentStyle"] == "tabs",
+            tab_size: config["editorTabSize"]
+                .as_u64()
+                .filter(|v| (1..=8).contains(v))
+                .unwrap_or(2) as u8,
+            collapsed: storage["sidebar-collapsed"]
+                .as_str()
+                .map(|v| v == "1")
+                .or(config["sidebarCollapsed"].as_bool())
+                .unwrap_or(false),
+            start: choice("start", &STARTS, "local"),
+            details: flag("details", true),
+            featured: flag("featured", true),
+            local_view: choice("view.local", &VIEWS, "list"),
+            favorites_view: choice("view.favorites", &VIEWS, "list"),
+            updates_view: choice("view.updates", &VIEWS, "compact"),
+            community_view: choice("view.community", &VIEWS, "grid"),
+            editor_sort: choice("sort.editor", &["name", "modified", "size"], "name"),
+        }
+    }
+
+    pub fn valid(&self) -> bool {
+        initial_language(&self.language) == self.language
+            && matches!(self.appearance.as_str(), "light" | "dark")
+            && TONES.contains(&self.tone.as_str())
+            && SIZES.contains(&self.size)
+            && (1..=8).contains(&self.tab_size)
+            && STARTS.contains(&self.start.as_str())
+            && [
+                &self.local_view,
+                &self.favorites_view,
+                &self.updates_view,
+                &self.community_view,
+            ]
+            .iter()
+            .all(|v| VIEWS.contains(&v.as_str()))
+            && matches!(self.editor_sort.as_str(), "name" | "modified" | "size")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn platform_defaults_and_bad_values() {
+        for mac in [false, true] {
+            let pref = Preferences::from_legacy(
+                &json!({"editorTabSize":-1}),
+                &json!({"workspace.size":"600","workspace.tone":"custom","workspace.start":"none"}),
+                "cs-CZ",
+                mac,
+            );
+            assert!(pref.valid());
+            assert_eq!(pref.language, "cs");
+            assert_eq!(pref.glass, mac);
+            assert_eq!(pref.appearance, "dark");
+            assert_eq!(pref.tab_size, 2);
+            assert_eq!(pref.size, 13);
+        }
+    }
+    #[test]
+    fn exported_settings_win_over_defaults() {
+        let old = serde_json::from_str(include_str!("../tests/fixtures/profile.json")).unwrap();
+        let pref = Preferences::from_legacy(
+            &old,
+            &json!({"workspace.appearance":"light","workspace.liquidGlass":"no","workspace.wrap":"no","sidebar-collapsed":"0","workspace.view.local":"grid"}),
+            "en",
+            true,
+        );
+        assert!(pref.valid());
+        assert!(!pref.collapsed && !pref.glass && !pref.wrap && pref.tabs);
+        assert_eq!(pref.tab_size, 4);
+        assert_eq!(pref.local_view, "grid");
+        assert_eq!(pref.appearance, "light");
+    }
+}
