@@ -34,6 +34,11 @@ pub(crate) fn validate(file: &str) -> io::Result<()> {
 impl Library {
     pub fn open(root: &Path) -> io::Result<Self> {
         fs::create_dir_all(root)?;
+        Self::existing(root)
+    }
+
+    /// Read-only discovery must never recreate a missing external volume.
+    pub fn existing(root: &Path) -> io::Result<Self> {
         if !fs::symlink_metadata(root)?.is_dir() {
             return Err(io::Error::other("Expected a script directory"));
         }

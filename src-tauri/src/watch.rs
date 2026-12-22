@@ -1,14 +1,36 @@
-use asm_core::profile;
+use asm_core::{library::Library, profile};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 const QUIET: Duration = Duration::from_millis(300);
 const RECHECK: Duration = Duration::from_secs(3);
-const FALLBACK: Duration = Duration::from_secs(60);
+const FALLBACK: Duration = Duration::from_secs(15);
+const CHECK_NAMES: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+struct Directory {
+    modified: Option<SystemTime>,
+    files: Option<Vec<String>>,
+}
+impl Directory {
+    fn check(&mut self, dir: &Path) -> bool {
+        let modified = std::fs::metadata(dir).and_then(|m| m.modified()).ok();
+        if self.modified == modified {
+            return false;
+        }
+        self.modified = modified;
+        let files = modified.and_then(|_| Library::existing(dir).and_then(|lib| lib.list()).ok());
+        if files == self.files {
+            return false;
+        }
+        self.files = files;
+        true
+    }
+}
 
 #[derive(Default)]
 pub struct Monitor(Mutex<Session>);
@@ -23,6 +45,8 @@ struct Session {
     refreshed: Option<Instant>,
     retry: bool,
     settling: bool,
+    names: Vec<Directory>,
+    names_checked: Option<Instant>,
 }
 
 impl Session {
@@ -53,12 +77,24 @@ impl Session {
                 self.subscribe();
                 if changed || !self.retry {
                     // Reconcile edits made before the OS subscription is fully active.
+                    self.names = self
+                        .directories
+                        .iter()
+                        .map(|_| Directory::default())
+                        .collect();
+                    self.check_names();
                     self.settling = true;
                     self.refreshed = Some(Instant::now());
                     return Ok(true);
                 }
             }
         }
+        // Some drives coalesce create/delete into a directory notification.
+        // Stat only the directories while idle and list names on timestamp change.
+        let membership = self
+            .names_checked
+            .is_none_or(|t| t.elapsed() >= CHECK_NAMES)
+            && self.check_names();
         let mut pending = self.pending.lock().map_err(|e| e.to_string())?;
         let fallback = if self.settling {
             Duration::from_secs(1)
@@ -67,15 +103,29 @@ impl Session {
         } else {
             FALLBACK
         };
+        if membership && pending.is_none() {
+            *pending = Some(Instant::now());
+        }
         if pending.is_some_and(|t| t.elapsed() >= QUIET)
             || self.refreshed.is_none_or(|t| t.elapsed() >= fallback)
         {
             self.settling = false;
             *pending = None;
+            drop(pending);
+            self.check_names();
             self.refreshed = Some(Instant::now());
             return Ok(true);
         }
         Ok(false)
+    }
+
+    fn check_names(&mut self) -> bool {
+        let mut changed = false;
+        for (dir, state) in self.directories.iter().zip(&mut self.names) {
+            changed |= state.check(dir);
+        }
+        self.names_checked = Some(Instant::now());
+        changed
     }
 
     fn subscribe(&mut self) {
@@ -133,6 +183,7 @@ mod tests {
     use super::*;
     use std::{fs, thread::sleep};
 
+    #[track_caller]
     fn wait(s: &mut Session, root: &Path) {
         let start = Instant::now();
         while !s.poll(root).unwrap() {
@@ -142,6 +193,31 @@ mod tests {
             );
             sleep(Duration::from_millis(30));
         }
+    }
+
+    #[test]
+    fn lost_events_reconcile_without_reloading_for_other_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("MyScripts");
+        fs::create_dir(&path).unwrap();
+        let mut session = Session::default();
+        assert!(session.poll(dir.path()).unwrap());
+        session.watcher = None;
+        session.pending = Arc::default();
+        session.settling = false;
+        fs::write(path.join("note.txt"), "unrelated").unwrap();
+        session.names_checked = None;
+        assert!(!session.poll(dir.path()).unwrap());
+        assert!(session.pending.lock().unwrap().is_none());
+        let file = path.join("new.js");
+        fs::write(&file, "new").unwrap();
+        session.names_checked = None;
+        wait(&mut session, dir.path());
+        assert!(!session.poll(dir.path()).unwrap());
+        fs::remove_file(file).unwrap();
+        session.names_checked = None;
+        wait(&mut session, dir.path());
+        assert!(!session.poll(dir.path()).unwrap());
     }
 
     #[test]

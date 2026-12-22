@@ -150,7 +150,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 ### Události směrem do UI
 
-- [ ] `local-scripts-changed`
+- [x] `local-scripts-changed`
 - [ ] `repos-changed`
 - [ ] `sdk-docs-progress`
 - [x] `update-available` přes signál Leptos
@@ -242,3 +242,5 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Samostatná aplikace ASM Editor Check otevřela Grid.js a přes Cmd+F a Enter zvýraznila druhý ze dvou výskytů. Na macOS se při reloadu nezobrazil window.confirm. ASM Dialog Check po opravě ukázala nativní potvrzení, Escape zachoval dočasnou úpravu a Return obnovil původní soubor. Vložení více řádků s českými znaky a emoji fungovalo. Cmd+Z po vložení neobnovilo text ani po omezení programových zápisů do textarea. Zbývá ověřit undo/redo a IME. Clippy prošlo na obou cílech. Z celkem 120 nativních testů původně selhaly dvě integrace (MCP preamble a časový limit watcheru), opakovaný celý běh prošel.
 - Oprava výsledku kontroly editoru. Testovací nástroj na české QWERTZ posílal při pokusu o Cmd+Z znak Y. Po zohlednění fyzického rozložení se v ASM Undo Check po vložení češtiny a emoji vrátil obsah, redo jej obnovilo a druhé undo odstranilo značku změn. Cmd+S uložilo další úpravu do Check.js. Kontrola bajtů potvrdila UTF-8 a všech pět CRLF. Stav úprav se odvozuje od uloženého jména a textu, včetně původního vzdáleného zdroje, který nemá právo přepsat lokální soubor.
 - Podklady pro kontrolní seznam IPC. Verze, stav Affinity, výpis, čtení a zápis byly viditelné v testovacích aplikacích. Plánování a změnu složky pokrývají all_choices_and_partial_move a cross_volume. Přidání, výpis a odebrání sledovaných složek pokrývá offline_duplicate_and_remove. Další ověření poskytují rename_preserves_content_and_favorite, original_exports a original_batch. Pro čtení MCP, běh, náhled a stažení s exportem prošly live_read_only, edit_save_run_preview_reopen a live_download_and_export. Repozitáře, oblíbené, statistiky a historii ověřují persist_sources_without_losing_favorites, removal_survives_outage, live_catalog, github_snapshot a copies_restore_and_conflicts. Funkční testy v dočasných složkách neprokazují průchod všemi nativními dialogy.
+- V ASM Close Check červené tlačítko zobrazilo dotaz, ale výchozí Cmd+Q obešlo událost Tauri. V ASM Quit Check po změně položky menu zobrazilo Cmd+Q i Cmd+W potvrzení. Escape zachoval šablonu a potvrzení ukončilo pouze testovací aplikaci. Ukončení přes Dock a odhlášení z macOS nejsou ověřené.
+- V otevřeném editoru ASM Undo Check se po externím vytvoření dočasného skriptu změnil počet z jedné na dvě položky a po smazání zpět na jednu. Obsah Check.js zůstal otevřený. Po dřívějším timeoutu nativního watcheru přibylo porovnání názvů při změně času složky. Oba testy včetně vypnutí watcheru prošly v celé sadě i ve třech dalších bězích. Prošlo všech 123 testů včetně živých dotazů při --test-threads=1 a obě kontroly Clippy.
