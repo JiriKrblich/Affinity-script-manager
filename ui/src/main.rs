@@ -193,17 +193,36 @@ fn App() -> impl IntoView {
     let scanning = RwSignal::new(false);
     let connecting = RwSignal::new(false);
     let local_error = RwSignal::new(None::<String>);
-    let refresh_local = move || {
-        scanning.set(true);
-        local_error.set(None);
+    let scan_id = RwSignal::new(0u64);
+    let scan_files = move |background: bool| {
+        let id = scan_id.get_untracked().wrapping_add(1);
+        scan_id.set(id);
+        if !background {
+            scanning.set(true);
+            local_error.set(None);
+        }
         spawn_local(async move {
-            match call("local_files", json!({})).await {
-                Ok(files) => local_files.set(files),
+            let result = call("local_files", json!({})).await;
+            if scan_id.get_untracked() != id {
+                return;
+            }
+            match result {
+                Ok(files) => {
+                    if local_error.with_untracked(Option::is_some) {
+                        local_error.set(None);
+                    }
+                    if local_files.with_untracked(|current| current != &files) {
+                        local_files.set(files);
+                    }
+                }
                 Err(e) => local_error.set(Some(e)),
             }
-            scanning.set(false);
+            if !background {
+                scanning.set(false);
+            }
         })
     };
+    let refresh_local = move || scan_files(false);
     refresh_local();
     let refresh = move || {
         connecting.set(true);
@@ -348,6 +367,37 @@ fn App() -> impl IntoView {
     };
     let watched = watched::Watched::default();
     watched.refresh();
+    let polling = RwSignal::new(false);
+    let deferred = RwSignal::new(false);
+    if let Ok(timer) = leptos::leptos_dom::helpers::set_interval_with_handle(
+        move || {
+            if polling.get_untracked()
+                || busy.get_untracked()
+                || scanning.get_untracked()
+                || watched.is_busy()
+            {
+                return;
+            }
+            polling.set(true);
+            spawn_local(async move {
+                if deferred.get_untracked()
+                    || matches!(call::<bool>("scripts_changed", json!({})).await, Ok(true))
+                {
+                    let wait =
+                        busy.get_untracked() || scanning.get_untracked() || watched.is_busy();
+                    deferred.set(wait);
+                    if !wait {
+                        scan_files(true);
+                        watched.reconcile();
+                    }
+                }
+                polling.set(false);
+            });
+        },
+        std::time::Duration::from_millis(500),
+    ) {
+        on_cleanup(move || timer.clear());
+    }
     let inventory = Memo::new(move |_| {
         local_files.with(|items| {
             scripts.with(|titles| {

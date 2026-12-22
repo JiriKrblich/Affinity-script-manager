@@ -8,19 +8,33 @@ use wasm_bindgen_futures::spawn_local;
 pub struct Watched {
     pub folders: RwSignal<Vec<Folder>>,
     pub active: RwSignal<bool>,
+    generation: RwSignal<u64>,
     busy: RwSignal<bool>,
     error: RwSignal<String>,
 }
 impl Watched {
+    pub fn is_busy(self) -> bool {
+        self.busy.get_untracked()
+    }
     pub fn refresh(self) {
-        self.change(None);
+        self.load(None, false);
+    }
+    pub fn reconcile(self) {
+        self.load(None, true);
     }
     fn change(self, action: Option<Option<String>>) {
+        self.load(action, false);
+    }
+    fn load(self, action: Option<Option<String>>, background: bool) {
         if self.busy.get_untracked() {
             return;
         }
-        self.busy.set(true);
-        self.error.set(String::new());
+        let generation = self.generation.get_untracked().wrapping_add(1);
+        self.generation.set(generation);
+        if !background {
+            self.busy.set(true);
+            self.error.set(String::new());
+        }
         spawn_local(async move {
             let result = async {
                 match action {
@@ -33,11 +47,23 @@ impl Watched {
                 call::<Vec<Folder>>("watched_folders", json!({})).await
             }
             .await;
+            if self.generation.get_untracked() != generation {
+                return;
+            }
             match result {
-                Ok(folders) => self.folders.set(folders),
+                Ok(folders) => {
+                    if self.error.with_untracked(|error| !error.is_empty()) {
+                        self.error.set(String::new());
+                    }
+                    if self.folders.with_untracked(|current| current != &folders) {
+                        self.folders.set(folders)
+                    }
+                }
                 Err(e) => self.error.set(e),
             }
-            self.busy.set(false);
+            if !background {
+                self.busy.set(false);
+            }
         });
     }
     pub fn count(self) -> usize {
