@@ -660,6 +660,7 @@ fn App() -> impl IntoView {
                         <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
                           <input type="text" placeholder=move||format!("{}.js",w.t("rename.fileName")) aria-label=move||w.t("rename.fileName") prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
                         </div>
+                        <div class="editor-file-actions">
                         <Show when=move||edited_file.with(Option::is_some)>
                           <button class="gh-btn compact" id="ed-reload" title=move||w.t("editor.reloadTitle") disabled=move||busy.get() on:click=move |_|open_source(selected.get_untracked(),true)>{move||w.t("editor.reload")}</button>
                         </Show>
@@ -668,6 +669,7 @@ fn App() -> impl IntoView {
                         <button class="accent-btn compact" id="ed-save" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
                           {move ||if edited_file.with(Option::is_some) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
                         </button>
+                        </div>
                       </div>
                       <div class="editor-host"><editor::Editor w code busy/></div>
                       {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}

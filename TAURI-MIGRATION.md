@@ -360,3 +360,10 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 
 - Izolovaný profil, čeština, světlý motiv, 960 × 640, otevřené podrobnosti. Dvě hvězdičky zobrazily jednu místní a jednu komunitní položku. Kliknutí na Markdown import to text frame otevřelo odpovídající výsledek v Komunitě. Ověřeno také oddělení komunitní sekce v mřížce.
 - Ze tří aktualizací hledání Bento vybralo jednu. Dialog správně zobrazil v0.1 → v1.3 a upozornění pro nainstalovaný skript. Zavřeno bez instalace. Po úpravě rozložení se v kompaktním režimu vešly všechny tři názvy na jeden řádek a obnovení nepřekrývalo hledání. Filtr bez výsledků zobrazil „Výběru neodpovídá žádný skript.“
+
+### Editor na macOS v okně 960 × 640
+
+- Syntetický soubor Long.js (684 048 bajtů, CRLF, 12 002 řádků). Cmd+F a dotaz „PŘÍLIŠ žluťoučký 🐈“ našel jediný výskyt na konci. Zobrazení se posunulo na správný řádek a po Escape nativní výběr přesně pokryl nalezený text. Nad 512 KiB zůstává syntaxe jednobarevná, hledání dál zvýrazňuje aktuální shodu.
+- Samostatný profil s dlouhým jménem a českými znaky. Záhlaví po úpravě zkracuje název výpustkou a přesouvá ovládání na další řádek. Plný název zůstal v editovatelném poli.
+- Při deseti souběžných spojeních testovacích aplikací s Affinity vypršely čtyři živé testy MCP. Po ukončení tří instancí prošlo všech 22 testů asm-affinity bez restartu Affinity. Není tím potvrzen pevný limit připojení.
+- Nativní IME má při skládání textu přednost před zvýrazněním. Fyzické zadání přes IME zbývá ověřit.

@@ -60,3 +60,20 @@
 }
 .code-find input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); }
 .code-hit { background: #eaae3966; outline: 1px solid #eaae39; border-radius: 2px; }
+
+.editor-pane .editor-filename.new {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.editor-pane .editor-filename.new input {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.editor-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
