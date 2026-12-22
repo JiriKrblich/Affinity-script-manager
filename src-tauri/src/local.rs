@@ -33,11 +33,10 @@ async fn with_library<T: Send + 'static>(
 #[tauri::command]
 pub async fn local_files(app: AppHandle) -> Result<Vec<Script>, String> {
     with_library(app, |lib| {
-        let files = lib.list()?;
         LOCAL_INDEX
             .lock()
             .map_err(|_| std::io::Error::other("Index lock failed"))?
-            .full_scan(|index| index.scan(lib, &files, false))
+            .local_listing(lib)
     })
     .await
 }

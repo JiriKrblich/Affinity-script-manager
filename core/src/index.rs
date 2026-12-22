@@ -37,6 +37,13 @@ fn local_header(code: &str) -> &str {
     code
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum ReadMode {
+    Listing,
+    Verify,
+    Watched,
+}
+
 struct Cached {
     stamp: Stamp,
     row: Script,
@@ -73,18 +80,39 @@ impl Index {
         }
     }
 
+    pub fn local_listing(&mut self, library: &Library) -> io::Result<Vec<Script>> {
+        let files = library.list()?;
+        self.full_scan(|index| {
+            let mut rows = Vec::with_capacity(files.len());
+            for file in files {
+                match index.entry(library, &file, ReadMode::Listing) {
+                    Ok(row) => rows.push(row),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(e),
+                }
+            }
+            Ok(rows)
+        })
+    }
+
     pub fn scan(
         &mut self,
         library: &Library,
         files: &[String],
         watched: bool,
     ) -> io::Result<Vec<Script>> {
+        let mode = if watched {
+            ReadMode::Watched
+        } else {
+            ReadMode::Verify
+        };
         files
             .iter()
-            .map(|file| self.entry(library, file, watched))
+            .map(|file| self.entry(library, file, mode))
             .collect()
     }
-    fn entry(&mut self, library: &Library, file: &str, watched: bool) -> io::Result<Script> {
+    fn entry(&mut self, library: &Library, file: &str, mode: ReadMode) -> io::Result<Script> {
+        let watched = mode == ReadMode::Watched;
         validate(file)?;
         let path = library.0.join(file);
         let stat = fs::symlink_metadata(&path)?;
@@ -108,21 +136,7 @@ impl Index {
             }
             self.cache.remove(&path);
         }
-        let mut bytes = Vec::new();
-        fs::File::open(&path)?
-            .take(if watched { u64::MAX } else { 16384 })
-            .read_to_end(&mut bytes)?;
-        #[cfg(test)]
-        {
-            self.reads += 1;
-        }
-        let code = String::from_utf8_lossy(&bytes);
-        let header = if watched {
-            &code[..]
-        } else {
-            local_header(&code)
-        };
-        let item = Script {
+        let row = |header: &str| Script {
             file: file.to_owned(),
             info: parse(header, file),
             size: stamp.size,
@@ -133,6 +147,25 @@ impl Index {
                 .as_millis() as u64,
             folder: watched.then(|| library.0.to_string_lossy().into_owned()),
         };
+        let mut bytes = Vec::new();
+        if let Err(error) = fs::File::open(&path).and_then(|input| {
+            input
+                .take(if watched { u64::MAX } else { 16384 })
+                .read_to_end(&mut bytes)
+        }) {
+            // Only the local list may fall back to the filename. Never cache
+            // this placeholder or use it for an operation on a selected file.
+            if mode == ReadMode::Listing && error.kind() != io::ErrorKind::NotFound {
+                return Ok(row(""));
+            }
+            return Err(error);
+        }
+        #[cfg(test)]
+        {
+            self.reads += 1;
+        }
+        let code = String::from_utf8_lossy(&bytes);
+        let item = row(if watched { &code } else { local_header(&code) });
         if self.cache.len() < CAPACITY {
             self.cache.insert(
                 path,
@@ -149,6 +182,39 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_local_header_does_not_hide_other_scripts_or_allow_mutation() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let path = lib.0.join("locked.js");
+        fs::write(&path, "/**name: Hidden*/").unwrap();
+        fs::write(lib.0.join("other.js"), "/**name: Visible*/").unwrap();
+        let permissions = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        // Privileged CI containers may still have read access.
+        if fs::File::open(&path).is_ok() {
+            fs::set_permissions(&path, permissions).unwrap();
+            return;
+        }
+        let mut index = Index::default();
+        let rows = index.local_listing(&lib).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].info.name, "locked");
+        assert_eq!(rows[1].info.name, "Visible");
+        assert!(!index.cache.contains_key(&path));
+        assert!(index.scan(&lib, &["locked.js".into()], false).is_err());
+        assert!(index.scan(&lib, &["locked.js".into()], true).is_err());
+        assert!(lib.install_revision(&rows[0]).is_err());
+        assert!(
+            lib.remove(&rows[0], |_| panic!("unexpected trash request"))
+                .is_err()
+        );
+        fs::set_permissions(&path, permissions).unwrap();
+        assert_eq!(index.local_listing(&lib).unwrap()[0].info.name, "Hidden");
+    }
+
     #[test]
     fn local_header_limit_counts_utf16_units_and_preserves_watched_headers() {
         let dir = tempfile::tempdir().unwrap();
