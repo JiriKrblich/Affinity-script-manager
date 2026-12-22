@@ -315,6 +315,29 @@ impl Cache {
     }
     async fn load(&mut self, repos: Vec<String>, refresh: bool) -> Result<Catalog, String> {
         let http = self.http()?;
+        let client = &http;
+        self.load_with(
+            repos,
+            refresh,
+            fetch_statistics(client),
+            |source| async move { load_repo(client, &source).await },
+            |url| async move { probe(client, &url).await },
+        )
+        .await
+    }
+
+    async fn load_with<R, P>(
+        &mut self,
+        repos: Vec<String>,
+        refresh: bool,
+        statistics: impl Future<Output = Option<Index>>,
+        registry: impl Fn(String) -> R,
+        probe: impl Fn(String) -> P + Sync,
+    ) -> Result<Catalog, String>
+    where
+        R: Future<Output = Result<Vec<Entry>, RepoError>>,
+        P: Future<Output = Availability> + Send,
+    {
         let now = Instant::now();
         let cached = self
             .catalog
@@ -325,22 +348,17 @@ impl Cache {
             if !need_index {
                 return None;
             }
-            fetch_statistics(&http).await
+            statistics.await
         };
         let fetch_catalog = async {
             if let Some((_, _, catalog)) = cached {
                 return catalog.clone();
             }
             let mut catalog = Catalog::default();
-            let results = stream::iter(
-                repos
-                    .iter()
-                    .map(|source| load_repo(&http, source))
-                    .collect::<Vec<_>>(),
-            )
-            .buffered(6)
-            .collect::<Vec<_>>()
-            .await;
+            let results = stream::iter(repos.iter().cloned().map(registry).collect::<Vec<_>>())
+                .buffered(6)
+                .collect::<Vec<_>>()
+                .await;
             for result in results {
                 match result {
                     Ok(rows) => catalog.entries.extend(rows),
@@ -360,18 +378,19 @@ impl Cache {
             .1
             .annotate(&mut catalog.entries);
         if !reused {
-            self.check_custom(&mut catalog.entries, now, |url| {
-                let http = &http;
-                async move { probe(http, &url).await }
-            })
-            .await;
+            if refresh {
+                self.probes.clear();
+            }
+            self.check_custom(&mut catalog.entries, now, probe).await;
         }
         let expiry = if reused {
             self.catalog.as_ref().unwrap().1
         } else if catalog.errors.is_empty() {
             Instant::now() + CATALOG_TTL
         } else {
-            now
+            // A batch resolves every script against this catalog. Avoid retrying
+            // an unavailable repository for every file in the same batch.
+            Instant::now() + RETRY
         };
         self.catalog = Some((repos, expiry, catalog.clone()));
         Ok(catalog)
@@ -381,6 +400,73 @@ impl Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn partial_catalog_is_reused_and_manual_refresh_rechecks_every_source() {
+        use std::future::ready;
+        let sources = vec!["first".to_string(), "second".to_string()];
+        let row = |source: String| Entry {
+            download_url: format!("https://raw.githubusercontent.com/user/repo/main/{source}.js"),
+            source,
+            ..Default::default()
+        };
+        let mut cache = Cache::default();
+        let partial = cache
+            .load_with(
+                sources.clone(),
+                false,
+                ready(None),
+                |source| {
+                    ready(if source == "first" {
+                        Ok(vec![row(source)])
+                    } else {
+                        Err(RepoError {
+                            source,
+                            reason: "unreachable".into(),
+                            detail: "timeout".into(),
+                        })
+                    })
+                },
+                |_| ready(Availability::Available),
+            )
+            .await
+            .unwrap();
+        assert_eq!(partial.entries.len(), 1);
+        assert_eq!(partial.entries[0].source, "first");
+        assert_eq!(partial.errors[0].source, "second");
+        let cached = cache
+            .load_with(
+                sources.clone(),
+                false,
+                async { panic!("retried index") },
+                |_| async { panic!("retried registry") },
+                |_| async { panic!("retried probe") },
+            )
+            .await
+            .unwrap();
+        assert_eq!(cached, partial);
+        let fresh = cache
+            .load_with(
+                sources,
+                true,
+                ready(None),
+                |source| ready(Ok(vec![row(source)])),
+                |url| {
+                    ready(if url.ends_with("/first.js") {
+                        Availability::Missing
+                    } else {
+                        Availability::Available
+                    })
+                },
+            )
+            .await
+            .unwrap();
+        assert!(fresh.errors.is_empty());
+        assert_eq!(fresh.entries.len(), 2);
+        assert_eq!(fresh.entries[0].problem, Some(Problem::Missing));
+        assert_eq!(fresh.entries[1].source, "second");
+        assert_eq!(fresh.entries[1].problem, None);
+    }
+
     #[tokio::test]
     async fn only_valid_custom_entries_are_probed_and_only_success_is_cached() {
         let source = "https://raw.githubusercontent.com/user/repo/main/registry.json";
