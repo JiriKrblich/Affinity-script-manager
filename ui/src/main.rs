@@ -1,5 +1,6 @@
 mod community;
 mod folders;
+mod share;
 mod transfer;
 mod updates;
 mod watched;
@@ -71,9 +72,13 @@ fn App() -> impl IntoView {
     let selected = RwSignal::new(String::new());
     let dirty = RwSignal::new(false);
     let busy = RwSignal::new(false);
+    let share = share::Share::new(None);
     let target = RwSignal::new(None::<run::Target>);
-    let confirm =
-        Memo::new(move |_| target.with(Option::is_some) || browser.detail.with(Option::is_some));
+    let confirm = Memo::new(move |_| {
+        share.with(Option::is_some)
+            || target.with(Option::is_some)
+            || browser.detail.with(Option::is_some)
+    });
     let request_run = Callback::new(move |script: run::Target| {
         if !busy.get_untracked() && !confirm.get_untracked() {
             target.set(Some(script));
@@ -469,6 +474,7 @@ fn App() -> impl IntoView {
                         on:click=move |_|w.persist(|p|if page.get_untracked()=="community"{p.community_view=mode.into()}else if updates.page.get_untracked(){p.updates_view=mode.into()}else if saved.get_untracked(){p.favorites_view=mode.into()}else{p.local_view=mode.into()})>{icon(mode,15)}</button>
                      }).collect_view()}
                     </div></div></Show></Show>
+                    <Show when=move||page.get()=="community"><community::Menu w b=browser share open navigate busy/></Show>
                   </div>
                   <button class="icon-btn" id="btn-brand-gh" title="GitHub" on:click=move |_|open.run("github")>{icon("github",15)}</button>
                   <button class="accent-btn compact" id="btn-open-upload" disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
@@ -479,7 +485,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">
@@ -521,6 +527,7 @@ fn App() -> impl IntoView {
               <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.get()}</button><span id="brand-version">"v" {env!("CARGO_PKG_VERSION")}</span></footer>
             </div>
           </div>
+          {move||share.get().map(|source|view!{<share::Dialog source w busy share/>})}
           <updates::Dialog w updates actions=community_actions inventory/>
           <import::Dialog w import busy edit refresh=refresh_tab may_replace=allow_edit/>
           {move ||target.get().map(|target|view!{<run::Dialog w target busy close=close_run editor_output=output editor_preview=preview/>})}

@@ -44,20 +44,60 @@ impl Browser {
 pub fn Tools(w: Workspace, b: Browser) -> impl IntoView {
     let f = b.filters;
     view! {
-    <select id="c-category" class="view-select" aria-label=move||w.t("community.category") on:change=move|ev|f.update(|x|x.category=event_target_value(&ev))>
+    <div class="category-field"><select id="c-category" class="view-select" aria-label=move||w.t("community.category") on:change=move|ev|f.update(|x|x.category=event_target_value(&ev))>
     <option value="" selected=move||f.with(|v|v.category.is_empty())>{move||w.t("community.all")}</option>
     <option value="__favorites" selected=move||f.with(|v|v.category=="__favorites")>{move||w.t("community.favorites")}</option>
     {move||b.catalog.with(|c|c.entries.iter().map(|e|e.category.to_lowercase()).collect::<BTreeSet<_>>()).into_iter().map(|cat|{
     let active=cat.clone();view!{<option value=cat.clone() selected=move||f.with(|v|v.category==active)>{cat.clone()}</option>}
     }).collect_view()}
-    </select>
+    </select>{icon("chevronD",14)}</div>
+    <button class="icon-btn" class:filtered=move||f.with(|v|!v.state.is_empty()||!v.order.is_empty()) title=move||format!("{} · {}",w.t("community.filterLabel"),w.t("ui.sort")) popovertarget="community-filters" style="anchor-name:--filters">{icon("filters",15)}</button>
+    <div class="tool-menu" id="community-filters" popover="auto" style="position-anchor:--filters">
+    <label>{move||w.t("community.filterLabel")}
     <select id="c-library-filter" aria-label=move||w.t("community.filterLabel") on:change=move|ev|f.update(|x|x.state=event_target_value(&ev))>
     {[("","allStates"),("present","inLibrary"),("missing","notInLibrary"),("update","updatesAvailable")].into_iter().map(|(value,key)|view!{<option value=value selected=move||f.with(|v|v.state==value)>{move||w.t(&format!("community.{key}"))}</option>}).collect_view()}
-    </select>
+    </select></label>
+    <label>{move||w.t("ui.sort")}
     <select id="c-sort" aria-label=move||w.t("ui.sort") on:change=move|ev|f.update(|x|x.order=event_target_value(&ev))>
     {[("",""),("downloads","mostDownloaded"),("week","trending"),("recent","recentlyAdded"),("category","category"),("author","author")].into_iter().map(|(value,key)|view!{<option value=value selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(&format!("community.{key}"))}}</option>}).collect_view()}
-    </select>
-    <button class="icon-btn" title=move||w.t("affinityStatus.refresh") disabled=b.loading on:click=move|_|b.load(true)>{icon("update",14)}</button>
+    </select></label></div>
+    }
+}
+#[component]
+pub fn Menu(
+    w: Workspace,
+    b: Browser,
+    share: crate::share::Share,
+    open: Callback<&'static str>,
+    navigate: Callback<&'static str>,
+    busy: RwSignal<bool>,
+) -> impl IntoView {
+    let summary = move || {
+        b.catalog.with(|c| {
+            let sources = c
+                .entries
+                .iter()
+                .map(|e| &e.source)
+                .chain(c.errors.iter().map(|e| &e.source))
+                .collect::<HashSet<_>>()
+                .len();
+            w.t(if sources == 1 {
+                "ui.oneRepo"
+            } else {
+                "community.countSummary"
+            })
+            .replace("{scripts}", &c.entries.len().to_string())
+            .replace("{repositories}", &sources.to_string())
+        })
+    };
+    view! {
+    <button class="icon-btn" title=move||w.t("nav.community") popovertarget="community-actions" style="anchor-name:--more">{icon("more",15)}</button>
+    <div class="tool-menu" id="community-actions" popover="auto" style="position-anchor:--more">
+    <div id="c-summary">{summary}</div>
+    <button class="gh-btn compact" popovertarget="community-actions" popovertargetaction="hide" on:click=move|_|open.run("community")>{icon("github",13)}{move||w.t("community.source")}</button>
+    <button class="gh-btn compact" popovertarget="community-actions" popovertargetaction="hide" on:click=move|_|{w.repositories_requested.set(true);navigate.run("app-settings")}>{icon("gear",13)}{move||w.t("community.manageRepos")}</button>
+    <button class="accent-btn compact" popovertarget="community-actions" popovertargetaction="hide" disabled=busy on:click=move|_|share.set(Some(asm_core::community::share::Source::Template))>{icon("plus",13)}{move||w.t("community.submitScript")}</button>
+    <button class="gh-btn compact" popovertarget="community-actions" popovertargetaction="hide" title=move||w.t("affinityStatus.refresh") disabled=b.loading on:click=move|_|b.load(true)>{icon("update",14)}{move||w.t("affinityStatus.refresh")}</button></div>
     }
 }
 

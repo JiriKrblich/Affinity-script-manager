@@ -8,6 +8,7 @@ use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
     match target.as_str() {
         "issues" => open::that("https://github.com/JiriKrblich/Affinity-script-manager/issues"),
+        "community" => open::that("https://github.com/JiriKrblich/Affinity-Community-Scripts"),
         "official" => open::that("https://sdk.affinity.studio/"),
         "mcp" => open::that("https://github.com/Stolgeth/mcp.af"),
         "guide" => open::that("https://bolloplayer.github.io/affinity-mcp-setup/"),

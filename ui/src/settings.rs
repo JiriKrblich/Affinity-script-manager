@@ -28,6 +28,7 @@ struct Report {
 pub struct Workspace {
     pub prefs: RwSignal<Preferences>,
     pub open: RwSignal<bool>,
+    pub repositories_requested: RwSignal<bool>,
     settings: RwSignal<Settings>,
     error: RwSignal<String>,
     labels: RwSignal<Dictionary>,
@@ -39,6 +40,7 @@ impl Workspace {
         let this = Self {
             prefs,
             open: RwSignal::new(false),
+            repositories_requested: RwSignal::new(false),
             settings: RwSignal::new(Settings::default()),
             error: RwSignal::new(String::new()),
             labels: RwSignal::new(Dictionary::new("en")),
@@ -110,7 +112,12 @@ pub fn Panel(
     let pending = RwSignal::new(false);
     let active = w.settings.with_untracked(|s| s.active.clone());
     let chosen = RwSignal::new(active.clone());
-    let category = RwSignal::new("general");
+    let category = RwSignal::new(if w.repositories_requested.get_untracked() {
+        "repositories"
+    } else {
+        "general"
+    });
+    w.repositories_requested.set(false);
     let hidden = move |section: &str, keys: &[&str]| {
         let text = query.get().trim().to_lowercase();
         if text.is_empty() {

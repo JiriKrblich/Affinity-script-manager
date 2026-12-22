@@ -18,6 +18,7 @@ pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Resu
 
 #[component]
 pub fn Library(
+    share: crate::share::Share,
     updates: crate::updates::Updates,
     request_run: Callback<crate::run::Target>,
     edited_file: Memo<Option<String>>,
@@ -163,6 +164,11 @@ pub fn Library(
                           <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.saveAs")
                             on:click=move |e|{e.stop_propagation();crate::transfer::export(file.get_value(),true,busy);}>{icon("folderDown",15)}</button>
                         </Show>
+                        <button class="icon-btn" title=move||w.t("share.heading") disabled=busy on:click=move|ev|{
+                            ev.stop_propagation();
+                            use asm_core::community::share::Source;
+                            share.set(Some(if local.get_untracked(){Source::Local(file.get_value())}else{Source::Affinity(file.get_value())}));
+                        }>{icon("github",14)}</button>
                         <Show when=move ||local.get()&&!installed()>
                           <button class="icon-btn" title=move ||w.t("community.install") disabled=move ||busy.get()||!connected.get()
                             on:click=move |e|{e.stop_propagation();install.run(item.get_value());}>{icon("install",15)}</button>
