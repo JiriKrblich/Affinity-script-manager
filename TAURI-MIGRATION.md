@@ -400,3 +400,4 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Přenosy byly ověřeny s náhradou sítě a instalace, běh a náhled samostatně přes MCP. Žádný komunitní skript nebyl spuštěn v uživatelově dokumentu.
 
 - V samostatném profilu na macOS se katalog obnovil po přidání i odebrání repozitáře bez restartu. Při chybě 404 druhého zdroje zůstaly dostupné skripty hlavního katalogu. Test `committed_repository_change_cancels_waiting_loads_only` ověřuje, že čekající načítání se zruší až po úspěšném zápisu změny zdrojů.
+- V testovací aplikaci na macOS Enter uvnitř `{}` přesunul kurzor na odsazený řádek. Po vložení znaku a výběru celého bloku fungovaly Tab, Cmd+Z, Cmd+Shift+Z a Shift+Tab. Cmd+S uložilo přesně tři očekávané řádky včetně dvou mezer. Pokud WebView nepodporuje příkaz pro vložení textu, editor použije přímou náhradu výběru bez záruky historie změn.

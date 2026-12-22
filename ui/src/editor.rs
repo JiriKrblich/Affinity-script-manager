@@ -1,5 +1,5 @@
 use crate::{icons::icon, settings::Workspace};
-use asm_core::editor::{find, indent, selected, selection};
+use asm_core::editor::{find, indent, newline, selected, selection};
 use leptos::{html, prelude::*};
 
 #[component]
@@ -138,7 +138,7 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             close();
             return;
         }
-        if ev.key() == "Tab"
+        if (ev.key() == "Tab" || (ev.key() == "Enter" && !ev.shift_key()))
             && !ev.meta_key()
             && !ev.ctrl_key()
             && !ev.alt_key()
@@ -151,19 +151,47 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             } else {
                 " ".repeat(width)
             };
-            if let Some(edit) = indent(&area.value(), a, b, &unit, width, ev.shift_key()) {
+            let source = area.value();
+            let edit = if ev.key() == "Enter" {
+                newline(&source, a, b, &unit)
+            } else {
+                indent(&source, a, b, &unit, width, ev.shift_key())
+            };
+            if let Some(edit) = edit {
+                use wasm_bindgen::JsCast;
                 ev.prevent_default();
-                if area
-                    .set_range_text_with_start_and_end_and_mode(
-                        &edit.replacement,
-                        edit.start,
-                        edit.end,
-                        "end",
-                    )
-                    .is_ok()
+                if area.set_selection_range(edit.start, edit.end).is_err() {
+                    return;
+                }
+                // Native editing commands preserve the WebView undo history.
+                let applied = document()
+                    .dyn_ref::<web_sys::HtmlDocument>()
+                    .is_some_and(|doc| {
+                        if edit.replacement.is_empty() {
+                            doc.exec_command("delete")
+                        } else {
+                            doc.exec_command_with_show_ui_and_value(
+                                "insertText",
+                                false,
+                                &edit.replacement,
+                            )
+                        }
+                        .unwrap_or(false)
+                    });
+                if applied
+                    || area
+                        .set_range_text_with_start_and_end_and_mode(
+                            &edit.replacement,
+                            edit.start,
+                            edit.end,
+                            "end",
+                        )
+                        .is_ok()
                 {
                     let _ = area.set_selection_range(edit.selection.0, edit.selection.1);
                     update();
+                } else {
+                    let _ = area.set_selection_range(a, b);
                 }
             }
         }

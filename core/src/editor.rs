@@ -96,6 +96,39 @@ pub struct Edit {
     pub selection: (u32, u32),
 }
 
+/// Preserve leading whitespace on Enter. Leave plain newlines to the WebView.
+pub fn newline(source: &str, a: u32, b: u32, unit: &str) -> Option<Edit> {
+    let start = byte_at(source, a)?;
+    let end = byte_at(source, b)?;
+    source.get(start..end)?;
+    let line = source[..start].rsplit('\n').next()?;
+    let prefix = &line[..line.len() - line.trim_start_matches([' ', '\t']).len()];
+    let closing = match line.trim_end().chars().next_back() {
+        Some('{') => Some('}'),
+        Some('[') => Some(']'),
+        Some('(') => Some(')'),
+        _ => None,
+    };
+    if prefix.is_empty() && closing.is_none() {
+        return None;
+    }
+    let mut replacement = format!("\n{prefix}");
+    if closing.is_some() {
+        replacement.push_str(unit);
+    }
+    let cursor = a + replacement.encode_utf16().count() as u32;
+    if closing.is_some_and(|c| source[end..].starts_with(c)) {
+        replacement.push('\n');
+        replacement.push_str(prefix);
+    }
+    Some(Edit {
+        start: a,
+        end: b,
+        replacement,
+        selection: (cursor, cursor),
+    })
+}
+
 pub fn indent(
     source: &str,
     a: u32,
@@ -219,6 +252,20 @@ mod tests {
         assert_eq!(undo.replacement, "🐈\nx\n");
         assert_eq!(undo.selection, (0, 5));
     }
+    #[test]
+    fn enter_keeps_indentation_and_splits_matching_brackets() {
+        let edit = newline("🐈\n  {}", 6, 6, "  ").unwrap();
+        assert_eq!(edit.replacement, "\n    \n  ");
+        assert_eq!(edit.selection, (11, 11));
+        assert_eq!(
+            newline("\tcall(x)", 6, 7, "\t").unwrap().replacement,
+            "\n\t\t\n\t"
+        );
+        assert_eq!(newline("  foo", 5, 5, "  ").unwrap().replacement, "\n  ");
+        assert!(newline("foo", 3, 3, "  ").is_none());
+        assert!(newline("🐈", 1, 1, "  ").is_none());
+    }
+
     #[test]
     fn tab_and_shift_tab() {
         let edit = indent("🐈a", 2, 3, "\t", 4, false).unwrap();
