@@ -1,15 +1,11 @@
 use asm_core::library::Library;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 async fn with_library<T: Send + 'static>(
     app: AppHandle,
     task: impl FnOnce(&Library) -> std::io::Result<T> + Send + 'static,
 ) -> Result<T, String> {
-    let path = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("MyScripts");
+    let path = crate::profiles::library_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         Library::open(&path)
             .and_then(|lib| task(&lib))

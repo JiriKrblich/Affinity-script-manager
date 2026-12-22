@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod local;
+mod profiles;
 use asm_affinity::Bridge;
 
 use tauri::State;
@@ -29,6 +30,9 @@ fn main() {
     tauri::Builder::default()
         .manage(Bridge::default())
         .invoke_handler(tauri::generate_handler![
+            profiles::settings,
+            profiles::save_settings,
+            profiles::switch_profile,
             library,
             read_script,
             run,

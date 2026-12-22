@@ -27,7 +27,7 @@ fn read_json(path: &Path) -> io::Result<Value> {
     regular(path)?;
     serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)
 }
-fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+pub fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
     let mut tmp = NamedTempFile::new_in(path.parent().ok_or_else(|| invalid("Invalid target"))?)?;
     serde_json::to_writer_pretty(&mut tmp, value)?;
     tmp.flush()?;
