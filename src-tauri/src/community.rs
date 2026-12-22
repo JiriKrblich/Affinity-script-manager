@@ -1,0 +1,341 @@
+use asm_core::{
+    community::{
+        Catalog, DEFAULT_REPO, Entry, Problem, RepoError,
+        distribution::{INDEX_URL, Index},
+        registry,
+    },
+    profile,
+};
+use futures_util::{StreamExt, stream};
+use reqwest::{Client, Response, StatusCode};
+use std::{
+    collections::HashMap,
+    path::Path,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, State};
+use tokio::sync::Mutex;
+
+const CATALOG_TTL: Duration = Duration::from_secs(45);
+const STATS_TTL: Duration = Duration::from_secs(900);
+const RETRY: Duration = Duration::from_secs(30);
+const TIMEOUT: Duration = Duration::from_secs(6);
+
+#[derive(Default)]
+pub struct Service(Mutex<Cache>);
+#[derive(Default)]
+struct Cache {
+    http: Option<Client>,
+    catalog: Option<(Vec<String>, Instant, Catalog)>,
+    index: Option<(Instant, Index)>,
+    probes: HashMap<String, Instant>,
+}
+fn sources(root: &Path) -> Result<Vec<String>, String> {
+    let config = profile::configuration(root).map_err(|e| e.to_string())?;
+    serde_json::from_value(config["repositories"].clone()).map_err(|e| e.to_string())
+}
+fn change(root: &Path, url: &str, remove: bool) -> Result<Vec<String>, String> {
+    let target = if remove {
+        url.to_owned()
+    } else {
+        registry::normalize(url)?
+    };
+    if remove && target == DEFAULT_REPO {
+        return Err("Cannot remove the default registry".into());
+    }
+    profile::update_configuration(root, |config| {
+        let mut list: Vec<String> = serde_json::from_value(config["repositories"].clone())?;
+        if remove {
+            list.retain(|v| v != &target);
+        } else if !list.contains(&target) {
+            list.push(target);
+        }
+        config["repositories"] = serde_json::json!(list);
+        Ok(list)
+    })
+    .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn repositories(app: AppHandle) -> Result<Vec<String>, String> {
+    sources(&crate::profiles::active(&app)?)
+}
+#[tauri::command]
+pub fn change_repository(app: AppHandle, url: String, remove: bool) -> Result<Vec<String>, String> {
+    change(&crate::profiles::active(&app)?, &url, remove)
+}
+#[tauri::command]
+pub async fn community_catalog(
+    app: AppHandle,
+    service: State<'_, Service>,
+    refresh: bool,
+) -> Result<Catalog, String> {
+    let repos = sources(&crate::profiles::active(&app)?)?;
+    service.0.lock().await.load(repos, refresh).await
+}
+
+fn client() -> Result<Client, String> {
+    Client::builder()
+        .https_only(true)
+        .user_agent(concat!(
+            "Affinity-Script-Manager/",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(TIMEOUT)
+        .build()
+        .map_err(|e| e.to_string())
+}
+async fn bytes(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
+    let mut buffer = vec![];
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| e.without_url().to_string())?
+    {
+        if buffer.len() + chunk.len() > limit {
+            return Err("Response too large".into());
+        }
+        buffer.extend_from_slice(&chunk);
+    }
+    Ok(buffer)
+}
+async fn json_file(http: &Client, url: &str) -> Result<Vec<u8>, RepoError> {
+    let error = |reason: &str, detail: String| RepoError {
+        source: url.to_string(),
+        reason: reason.into(),
+        detail,
+    };
+    let response = http.get(url).timeout(TIMEOUT).send().await.map_err(|e| {
+        error(
+            "unreachable",
+            if e.is_timeout() {
+                "Connection timed out".into()
+            } else {
+                e.without_url().to_string()
+            },
+        )
+    })?;
+    if !response.status().is_success() {
+        return Err(error("unavailable", response.status().to_string()));
+    }
+    bytes(response, 8 * 1024 * 1024)
+        .await
+        .map_err(|e| error("unreachable", e))
+}
+async fn load_repo(http: &Client, source: &str) -> Result<Vec<Entry>, RepoError> {
+    let invalid = |detail: String| RepoError {
+        source: source.into(),
+        reason: "invalid-json".into(),
+        detail,
+    };
+    let url = registry::normalize(source).map_err(invalid)?;
+    let featured = registry::https(&url)
+        .unwrap()
+        .join("featured.json")
+        .map_err(|e| invalid(e.to_string()))?;
+    let (registry, featured) =
+        tokio::join!(json_file(http, &url), json_file(http, featured.as_str()));
+    registry::parse(&url, &registry?, &featured.unwrap_or_default()).map_err(invalid)
+}
+
+async fn missing(http: &Client, url: &str) -> bool {
+    if !registry::https(url)
+        .is_some_and(|u| u.host_str() == Some("raw.githubusercontent.com") && u.port().is_none())
+    {
+        return false;
+    }
+    let Ok(mut response) = http.head(url).timeout(TIMEOUT).send().await else {
+        return false;
+    };
+    if matches!(
+        response.status(),
+        StatusCode::METHOD_NOT_ALLOWED | StatusCode::NOT_IMPLEMENTED
+    ) {
+        let Ok(next) = http
+            .get(url)
+            .header("Range", "bytes=0-0")
+            .timeout(TIMEOUT)
+            .send()
+            .await
+        else {
+            return false;
+        };
+        response = next;
+    }
+    matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::GONE)
+}
+
+impl Cache {
+    fn http(&mut self) -> Result<Client, String> {
+        if self.http.is_none() {
+            self.http = Some(client()?);
+        }
+        Ok(self.http.clone().unwrap())
+    }
+    fn update_index(&mut self, latest: Option<Index>) -> Result<(), String> {
+        let now = Instant::now();
+        if let Some(index) = latest {
+            self.index = Some((now + STATS_TTL, index));
+        } else if let Some((deadline, _)) = &mut self.index {
+            *deadline = now + RETRY;
+        } else {
+            self.index = Some((now + RETRY, Index::bundled()?));
+        }
+        Ok(())
+    }
+    async fn load(&mut self, repos: Vec<String>, refresh: bool) -> Result<Catalog, String> {
+        let http = self.http()?;
+        let now = Instant::now();
+        let cached = self
+            .catalog
+            .as_ref()
+            .filter(|(list, expiry, _)| !refresh && list == &repos && *expiry > now);
+        let need_index = self.index.as_ref().is_none_or(|(expiry, _)| *expiry <= now) || refresh;
+        let fetch_index = async {
+            if !need_index {
+                return None;
+            }
+            json_file(&http, INDEX_URL)
+                .await
+                .ok()
+                .and_then(|b| Index::parse(&b).ok())
+        };
+        let fetch_catalog = async {
+            if let Some((_, _, catalog)) = cached {
+                return catalog.clone();
+            }
+            let mut catalog = Catalog::default();
+            let results = stream::iter(
+                repos
+                    .iter()
+                    .map(|source| load_repo(&http, source))
+                    .collect::<Vec<_>>(),
+            )
+            .buffered(6)
+            .collect::<Vec<_>>()
+            .await;
+            for result in results {
+                match result {
+                    Ok(rows) => catalog.entries.extend(rows),
+                    Err(error) => catalog.errors.push(error),
+                }
+            }
+            catalog
+        };
+        let (latest, mut catalog) = tokio::join!(fetch_index, fetch_catalog);
+        let reused = cached.is_some();
+        if need_index {
+            self.update_index(latest)?;
+        }
+        self.index
+            .as_ref()
+            .unwrap()
+            .1
+            .annotate(&mut catalog.entries);
+        if !reused {
+            self.probes.retain(|_, expiry| *expiry > now);
+            let checks = stream::iter(
+                catalog
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| {
+                        e.source != DEFAULT_REPO
+                            && e.problem.is_none()
+                            && !self.probes.contains_key(&e.download_url)
+                    })
+                    .map(|(i, e)| {
+                        let http = &http;
+                        async move { (i, missing(http, &e.download_url).await) }
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .buffer_unordered(16)
+            .collect::<Vec<_>>()
+            .await;
+            for (i, missing) in checks {
+                let row = &mut catalog.entries[i];
+                if missing {
+                    row.problem = Some(Problem::Missing);
+                } else {
+                    self.probes
+                        .insert(row.download_url.clone(), now + Duration::from_secs(300));
+                }
+            }
+        }
+        let expiry = if reused {
+            self.catalog.as_ref().unwrap().1
+        } else if catalog.errors.is_empty() {
+            Instant::now() + CATALOG_TTL
+        } else {
+            now
+        };
+        self.catalog = Some((repos, expiry, catalog.clone()));
+        Ok(catalog)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn persist_sources_without_losing_favorites() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        profile::toggle(root, "Example").unwrap();
+        let list = change(root, "https://github.com/user/repo.git", false).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            change(root, "https://github.com/user/repo", false).unwrap(),
+            list
+        );
+        assert!(change(root, DEFAULT_REPO, true).is_err());
+        assert_eq!(change(root, &list[1], true).unwrap(), [DEFAULT_REPO]);
+        assert_eq!(profile::favorites(root).unwrap(), ["example"]);
+    }
+    #[test]
+    fn removal_survives_outage() {
+        let mut cache = Cache::default();
+        cache.update_index(None).unwrap();
+        let entry=Entry{source:DEFAULT_REPO.into(),id:"helloworldexample".into(),version:"1.0".into(),download_url:"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/helloworldexample.js".into(),..Default::default()};
+        assert!(cache.index.as_ref().unwrap().1.lookup(&entry).is_some());
+        cache
+            .update_index(Some(Index::parse(br#"{"schema":1,"entries":[]}"#).unwrap()))
+            .unwrap();
+        assert!(
+            cache
+                .index
+                .as_ref()
+                .unwrap()
+                .0
+                .duration_since(Instant::now())
+                > Duration::from_secs(890)
+        );
+        cache.update_index(None).unwrap();
+        assert!(cache.index.as_ref().unwrap().1.lookup(&entry).is_none());
+    }
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "read-only GitHub registry, features and statistics"]
+    async fn live_catalog() {
+        let mut cache = Cache::default();
+        let sources = vec![
+            DEFAULT_REPO.into(),
+            "https://invalid.example/registry.json".into(),
+        ];
+        let response = cache.load(sources, false).await.unwrap();
+        println!(
+            "{} entries, {} featured, {} with counts, errors: {:?}",
+            response.entries.len(),
+            response.entries.iter().filter(|e| e.featured).count(),
+            response
+                .entries
+                .iter()
+                .filter(|e| e.stats.is_some())
+                .count(),
+            response.errors
+        );
+        assert_eq!(response.errors.len(), 1);
+        assert!(response.entries.iter().any(|e| e.stats.is_some()));
+        assert!(cache.probes.is_empty());
+    }
+}

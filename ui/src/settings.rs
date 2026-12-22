@@ -151,7 +151,7 @@ pub fn Panel(
         <div class="screen app-settings-screen">
          <nav class="settings-categories" aria-label=move ||w.t("settings.categoriesLabel")>
             {["general","folders","editor","repositories"].into_iter().map(|name|view!{
-              <button data-settings-category=name class:active=move ||category.get()==name disabled=name=="repositories"
+              <button data-settings-category=name class:active=move ||category.get()==name
                 on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(&format!("settings.{name}"))}</button>
             }).collect_view()}
          </nav>
@@ -213,7 +213,82 @@ pub fn Panel(
          {report.map(|r|view!{<small>{move ||format!("{} {} {}", w.t("profiles.summary").replace("{n}",&r.scripts.to_string()).replace("{m}",&r.missing_folders.to_string()),if r.has_workspace{String::new()}else{w.t("profiles.noExport")},if r.custom_folder{w.t("profiles.linked")}else{String::new()})}</small>})}
          {move ||dirty.get().then(||w.t("profiles.unsaved"))}
          </section>
+         <section class="settings-card" id="settings-repositories" data-settings-panel="repositories" hidden=move ||hidden("repositories",&["settings.repositories","settings.repositoriesDescription","settings.repoUrl"])>
+           <Repositories w/>
+         </section>
          <div role="alert" class="settings-error">{move ||w.error.get()}</div>
         </div></main>
+    }
+}
+
+#[component]
+fn Repositories(w: Workspace) -> impl IntoView {
+    let repos = RwSignal::new(Vec::<String>::new());
+    let pending = RwSignal::new(true);
+    let input = RwSignal::new(String::new());
+    let error = RwSignal::new(String::new());
+    spawn_local(async move {
+        match call("repositories", json!({})).await {
+            Ok(rows) => {
+                repos.try_set(rows);
+            }
+            Err(e) => {
+                error.try_set(e);
+            }
+        }
+        pending.try_set(false);
+    });
+    let change = move |url: String, remove: bool| {
+        if pending.get_untracked() || url.trim().is_empty() {
+            return;
+        }
+        if remove
+            && !window()
+                .confirm_with_message(&format!("{} · {url}?", untrack(|| w.t("action.remove"))))
+                .unwrap_or(false)
+        {
+            return;
+        }
+        error.set(String::new());
+        pending.set(true);
+        spawn_local(async move {
+            match call("change_repository", json!({"url":url,"remove":remove})).await {
+                Ok(rows) => {
+                    repos.try_set(rows);
+                    if !remove {
+                        input.try_set(String::new());
+                    }
+                }
+                Err(e) => {
+                    error.try_set(e);
+                }
+            }
+            pending.try_set(false);
+        });
+    };
+    view! {
+        <h2>{move ||w.t("settings.repositories")}</h2>
+        <p>{move ||w.t("settings.repositoriesDescription")}</p>
+        <form class="add-repo" on:submit=move |ev|{ev.prevent_default();change(input.get_untracked(),false)}>
+          <input id="settings-repo-input" type="text" aria-label=move ||w.t("settings.repoUrl") placeholder="https://github.com/user/repository" autocomplete="off" disabled=move ||pending.get() prop:value=move ||input.get() on:input=move |ev|input.set(event_target_value(&ev))/>
+          <button type="submit" class="accent-btn compact" disabled=move ||pending.get()||input.with(|s|s.trim().is_empty())>{move ||w.t("action.add")}</button>
+        </form>
+        <p role="alert" class="settings-error">{error}</p>
+        <div class="settings-repo-list">
+            <For each=move ||repos.get() key=|url|url.clone() children=move |url|{
+                let name=url.strip_prefix("https://raw.githubusercontent.com/").map(|s|s.split('/').take(2).collect::<Vec<_>>().join("/")).unwrap_or_else(||url.clone());
+                let default=url==asm_core::community::DEFAULT_REPO;
+                view!{
+                    <div class="repo-row">
+                        <div class="name" title=url.clone()>{name}</div>
+                        {if default{
+                            view!{<span class="kind">{move ||w.t("settings.defaultRepo")}</span>}.into_any()
+                        }else{
+                            view!{<button class="gh-btn compact danger" disabled=move ||pending.get() on:click=move |_|change(url.clone(),true)>{move ||w.t("action.remove")}</button>}.into_any()
+                        }}
+                    </div>
+                }
+            }/>
+        </div>
     }
 }

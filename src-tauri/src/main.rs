@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod community;
 mod files;
 mod folders;
 mod local;
@@ -36,6 +37,7 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(community::Service::default())
         .manage(files::Imports::default())
         .on_window_event(files::drop_event)
         .manage(folders::Pending::default())
@@ -44,6 +46,9 @@ fn main() {
             folders::main_folder,
             folders::plan_folder,
             folders::apply_folder,
+            community::repositories,
+            community::change_repository,
+            community::community_catalog,
             profiles::settings,
             profiles::save_settings,
             profiles::switch_profile,
