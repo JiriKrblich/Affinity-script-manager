@@ -35,6 +35,19 @@ fn App() -> impl IntoView {
     let busy = RwSignal::new(false);
     let confirm = RwSignal::new(false);
     let output = RwSignal::new(String::new());
+    let preview = RwSignal::new(None::<String>);
+    let render = move |_| {
+        busy.set(true);
+        spawn_local(async move {
+            preview.set(None);
+            match call::<Option<String>>("preview", json!({})).await {
+                Ok(Some(image)) => preview.set(Some(image)),
+                Ok(None) => output.set("No active document".into()),
+                Err(e) => output.set(e),
+            }
+            busy.set(false);
+        });
+    };
     let refresh = move || {
         status.set("Connecting…".into());
         spawn_local(async move {
@@ -63,6 +76,7 @@ fn App() -> impl IntoView {
                 Ok(source) => {
                     code.set(source);
                     selected.set(title);
+                    preview.set(None);
                     dirty.set(false);
                     output.set(String::new());
                 }
@@ -73,6 +87,7 @@ fn App() -> impl IntoView {
     };
     let run = move |_| {
         confirm.set(false);
+        preview.set(None);
         busy.set(true);
         let source = code.get_untracked();
         spawn_local(async move {
@@ -103,7 +118,9 @@ fn App() -> impl IntoView {
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title">"My Scripts"</h1>
                 <div id="page-search"><input type="search" placeholder="Search scripts" on:input=move |ev|query.set(event_target_value(&ev))/></div>
-                <div class="top-actions"><button class="accent-btn compact" disabled=move ||busy.get()||code.get().is_empty() on:click=move |_|confirm.set(true)>"Run in Affinity"</button></div>
+                <div class="top-actions">
+                  <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>"Preview"</button>
+                  <button class="accent-btn compact" disabled=move ||busy.get()||code.get().is_empty() on:click=move |_|confirm.set(true)>"Run in Affinity"</button></div>
               </header>
               <div class="work-area">
                 <main class="main">
@@ -120,6 +137,7 @@ fn App() -> impl IntoView {
                  <textarea aria-label="JavaScript" spellcheck="false" disabled=move ||busy.get()
                     style="flex:1;width:100%;font:13px/1.6 monospace;background:var(--bg-app);color:var(--text);padding:16px;resize:none"
                     prop:value=move ||code.get() on:input=move |ev|{code.set(event_target_value(&ev));dirty.set(true);}></textarea>
+                 {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                  <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
                 </aside>
               </div>

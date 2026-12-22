@@ -136,6 +136,53 @@ impl Session {
 }
 
 impl Bridge {
+    pub async fn titles(&self) -> Result<Vec<String>> {
+        let list = self.call("list_library_scripts", json!({})).await?;
+        let mut titles = Vec::new();
+        for title in text(&list)
+            .split([',', '\n'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if !titles.iter().any(|s| s == title) {
+                titles.push(title.to_owned());
+            }
+        }
+        Ok(titles)
+    }
+
+    pub async fn read(&self, title: &str) -> Result<String> {
+        let code = text(
+            &self
+                .call("read_library_script", json!({"title":title}))
+                .await?,
+        );
+        if code.is_empty() {
+            return Err("Empty script".into());
+        }
+        Ok(code)
+    }
+
+    pub async fn execute(&self, code: &str) -> Result<String> {
+        let result = self.call("execute_script", json!({"script":code})).await?;
+        Ok(text(&result))
+    }
+
+    pub async fn preview(&self) -> Result<Option<String>> {
+        let id=self.execute("const { Document } = require('/document'); console.log(Document.current ? Document.current.sessionUuid : '');").await?;
+        let id = id.trim();
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let result = self
+            .call(
+                "render_spread",
+                json!({"document_session_uuid":id,"spread_index":0}),
+            )
+            .await?;
+        image(&result).map(Some)
+    }
+
     pub async fn call(&self, name: &str, args: Value) -> Result<Value> {
         let mut guard = self.0.lock().await;
         // Removing the session also prevents reusing it after cancellation.
@@ -155,6 +202,39 @@ impl Bridge {
         }
         Ok(result)
     }
+}
+
+fn image(result: &Value) -> Result<String> {
+    let item = result["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|i| i["type"] == "image");
+    let (kind, encoded) = if let Some(item) = item {
+        (
+            item["mimeType"].as_str().unwrap_or("image/jpeg"),
+            item["data"].as_str().unwrap_or("").to_owned(),
+        )
+    } else {
+        let value = text(result);
+        let value = value.trim();
+        if let Some((kind, data)) = value
+            .strip_prefix("data:")
+            .and_then(|v| v.split_once(";base64,"))
+        {
+            return image(&json!({"content":[{"type":"image","mimeType":kind,"data":data}]}));
+        }
+        ("image/jpeg", value.to_owned())
+    };
+    if !matches!(kind, "image/jpeg" | "image/png")
+        || encoded.is_empty()
+        || !encoded
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+    {
+        return Err("Invalid preview image".into());
+    }
+    Ok(format!("data:{kind};base64,{encoded}"))
 }
 
 pub fn text(result: &Value) -> String {
@@ -187,12 +267,38 @@ mod tests {
     #[ignore = "requires running Affinity with MCP enabled"]
     async fn live_read_only() {
         let bridge = Bridge::default();
-        let list = bridge
-            .call("list_library_scripts", json!({}))
-            .await
-            .unwrap();
-        assert!(list["content"].is_array());
-        let version=bridge.call("execute_script",json!({"script":"const { Application } = require('/application.js'); console.log(Application.shortVersion);"})).await.unwrap();
-        assert!(text(&version).trim().starts_with('3'));
+        let titles = bridge.titles().await.unwrap();
+        if let Some(title) = titles.first() {
+            assert!(!bridge.read(title).await.unwrap().is_empty());
+        }
+        let version=bridge.execute("const { Application } = require('/application.js'); console.log(Application.shortVersion);").await.unwrap();
+        assert!(version.trim().starts_with('3'));
+        let preview = bridge.preview().await.unwrap();
+        println!(
+            "Read source: {}, active preview: {}",
+            !titles.is_empty(),
+            preview.is_some()
+        );
+        // Simulate a discarded connection without closing the user's app.
+        bridge.0.lock().await.take();
+        bridge.titles().await.unwrap();
+    }
+
+    #[test]
+    fn preview_formats() {
+        for value in [
+            json!({"type":"text","text":"data:image/jpeg;base64,YQ=="}),
+            json!({"type":"image","data":"YQ=="}),
+            json!({"type":"text","text":"YQ=="}),
+        ] {
+            assert_eq!(
+                image(&json!({"content":[value]})).unwrap(),
+                "data:image/jpeg;base64,YQ=="
+            );
+        }
+        assert!(
+            image(&json!({"content":[{"type":"text","text":"data:text/html;base64,YQ=="}]}))
+                .is_err()
+        );
     }
 }

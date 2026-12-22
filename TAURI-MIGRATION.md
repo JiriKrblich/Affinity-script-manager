@@ -172,3 +172,9 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 - `cargo test -p asm-core` ověřuje volbu jazyka, shodu všech osmi slovníků, syntetický soubor i kolekci, neplatné rozsahy, zkrácené záznamy, CRC a nepodporované moduly. Test `ASM_SAMPLE_DIR=… cargo test -p asm-core original_exports -- --ignored` prošel také na obou původních uživatelských exportech. Původní soubory nejsou součástí repozitáře.
 - Hotový je pouze dekodér. Napojení na výběr, drag & drop, ukládání a instalaci čeká na další kroky.
+
+### První okno Tauri
+
+- Na macOS arm64 funguje `cargo tauri dev --no-watch` po instalaci `rustup target add wasm32-unknown-unknown`, `cargo install trunk --locked` a `cargo install tauri-cli --version '^2' --locked`. Trunk sestavuje UI před spuštěním. Při změnách UI příkaz spustit znovu.
+- První okno vykreslilo 118 názvů ze skutečného Affinity přes Tauri IPC. Živý Rust test přečetl zdroj, získal náhled aktivního dokumentu a znovu připojil klienta po zahození relace. Skutečný restart Affinity, výpadek během běhu a alternativní OS zatím neověřeny.
+- Zatím jde o vývojovou obrazovku. Editor má jen dočasný buffer. Nezapisuje do knihovny. Příkaz Run předá aktuální text do Affinity po potvrzení a může změnit otevřený dokument.
