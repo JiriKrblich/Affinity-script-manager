@@ -12,6 +12,7 @@ type Events = BoxStream<'static, Result<(String, String)>>;
 #[derive(Default)]
 pub struct Bridge {
     session: Mutex<Option<Session>>,
+    installing: Mutex<()>,
     #[cfg(test)]
     test_server: Option<(Url, Duration)>,
 }
@@ -214,6 +215,42 @@ impl Bridge {
             return Err("Empty script".into());
         }
         Ok(code)
+    }
+
+    /// Only for an explicit installation. MCP can hide categories, so neither
+    /// the list nor a failed read authorizes background installation.
+    pub async fn install(&self, file: &str, code: &str) -> Result<bool> {
+        let meta = asm_core::metadata::parse(code, file);
+        if meta.name.trim().is_empty() || code.trim().is_empty() {
+            return Err("Empty script or title".into());
+        }
+        let _guard = self.installing.lock().await;
+        let script = asm_core::metadata::Script {
+            file: file.to_owned(),
+            info: meta,
+            ..Default::default()
+        };
+        let titles = self.titles().await?;
+        if asm_core::listing::Inventory::new(std::slice::from_ref(&script), &titles, &[])
+            .includes(&script)
+        {
+            return Ok(false);
+        }
+        let title = &script.info.name;
+        match self
+            .checked_call("read_library_script", json!({"title":title}))
+            .await
+        {
+            Ok(_) => return Ok(false),
+            Err(Failure::Tool(msg)) if msg.trim() == "Script not found" => (),
+            Err(err) => return Err(err.into()),
+        }
+        self.checked_call(
+            "save_script_to_library",
+            json!({"title":title,"description":script.info.description,"code":code}),
+        )
+        .await?;
+        Ok(true)
     }
 
     pub async fn execute(&self, code: &str) -> Result<String> {
@@ -421,3 +458,16 @@ mod tests {
 
 #[cfg(test)]
 mod transport_tests;
+
+#[tokio::test]
+#[ignore]
+async fn live_missing_title_response() {
+    let bridge = Bridge::default();
+    let result = bridge
+        .checked_call(
+            "read_library_script",
+            json!({"title":"ASM Missing 4983afd6-d14c-457a-a11b-dc8a4218c05c"}),
+        )
+        .await;
+    assert_eq!(result, Err(Failure::Tool("Script not found".into())));
+}

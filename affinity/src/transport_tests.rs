@@ -18,11 +18,13 @@ enum Response {
     Tool,
     Rpc,
     Malformed,
+    Missing,
 }
 #[derive(Default, Debug)]
 struct Trace {
     sessions: usize,
     tools: Vec<String>,
+    writes: Vec<Value>,
 }
 struct Server {
     bridge: Bridge,
@@ -115,6 +117,13 @@ impl Server {
                                 .unwrap()
                                 .tools
                                 .push(req["params"]["name"].as_str().unwrap().into());
+                            if req["params"]["name"] == "save_script_to_library" {
+                                trace
+                                    .lock()
+                                    .unwrap()
+                                    .writes
+                                    .push(req["params"]["arguments"].clone());
+                            }
                             match responses.pop_front().unwrap_or(Response::Ok) {
                                 Response::Drop => {
                                     stream.take();
@@ -124,6 +133,9 @@ impl Server {
                                 Response::Rpc => {
                                     reply["error"] =
                                         json!({"code":-32602,"message":"invalid input"})
+                                }
+                                Response::Missing => {
+                                    reply["result"] = json!({"isError":true,"content":[{"type":"text","text":"Script not found"}]})
                                 }
                                 Response::Tool => {
                                     reply["result"] = json!({"isError":true,"content":[{"type":"text","text":"denied"}]})
@@ -150,6 +162,7 @@ impl Server {
             stop,
             trace,
             bridge: Bridge {
+                installing: Mutex::new(()),
                 session: Mutex::new(None),
                 test_server: Some((base, Duration::from_millis(500))),
             },
@@ -255,4 +268,59 @@ async fn concurrent_reads_share_session() {
     let trace = server.trace.lock().unwrap();
     assert_eq!(trace.sessions, 1);
     assert_eq!(trace.tools.len(), 2);
+}
+
+#[tokio::test]
+async fn install_checks_visible_and_hidden_titles() {
+    let server = Server::new(vec![Response::Ok, Response::Ok, Response::Ok]);
+    assert!(
+        !server
+            .bridge
+            .install("grid.js", "// original")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !server
+            .bridge
+            .install("hidden.js", "// hidden")
+            .await
+            .unwrap()
+    );
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(
+        trace.tools,
+        [
+            "list_library_scripts",
+            "list_library_scripts",
+            "read_library_script"
+        ]
+    );
+    assert!(trace.writes.is_empty());
+}
+#[tokio::test]
+async fn install_does_not_treat_read_errors_as_absence() {
+    for reply in [Response::Tool, Response::Rpc, Response::Malformed] {
+        let server = Server::new(vec![Response::Ok, reply]);
+        assert!(server.bridge.install("x.js", "// original").await.is_err());
+        assert!(server.trace.lock().unwrap().writes.is_empty());
+    }
+}
+#[tokio::test]
+async fn install_sends_exact_script_once() {
+    for (reply, success) in [(Response::Ok, true), (Response::Drop, false)] {
+        let server = Server::new(vec![Response::Ok, Response::Missing, reply]);
+        let code = "/**\n * name: Custom Title\n * description: A B\n */\n// license";
+        let result = server.bridge.install("file.js", code).await;
+        if success {
+            assert_eq!(result, Ok(true));
+        } else {
+            assert!(result.is_err());
+        }
+        let trace = server.trace.lock().unwrap();
+        assert_eq!(
+            trace.writes,
+            [json!({"title":"Custom Title","description":"A B","code":code})]
+        );
+    }
 }
