@@ -1,0 +1,279 @@
+use super::*;
+use asm_core::{
+    community::history::{
+        Revision, RevisionAction, Saved,
+        native::{Location, commits, valid_sha},
+    },
+    library::Library,
+    metadata::{self, Script, stem},
+};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::Manager;
+
+#[derive(serde::Deserialize)]
+pub struct Key {
+    source: String,
+    id: String,
+    version: String,
+}
+async fn resolve(app: &AppHandle, service: &Service, key: &Key) -> Result<(Entry, Client), String> {
+    let repos = sources(&crate::profiles::active(app)?)?;
+    let mut cache = service.0.lock().await;
+    let entries = cache.load(repos, false).await?.entries;
+    let entry = entries
+        .into_iter()
+        .find(|e| {
+            e.source == key.source
+                && e.id == key.id
+                && e.version == key.version
+                && e.problem.is_none()
+        })
+        .ok_or("Script changed or unavailable")?;
+    Ok((entry, cache.http()?))
+}
+#[tauri::command]
+pub async fn author_link(
+    app: AppHandle,
+    service: State<'_, Service>,
+    key: Key,
+    email: bool,
+) -> Result<(), String> {
+    let (entry, _) = resolve(&app, &service, &key).await?;
+    let destination = if email {
+        let address = entry.email.trim();
+        if !address.contains('@')
+            || !address
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._+-@".contains(&b))
+        {
+            return Err("Invalid email".into());
+        }
+        format!("mailto:{address}")
+    } else {
+        registry::https(&entry.homepage)
+            .ok_or("Invalid homepage")?
+            .into()
+    };
+    open::that(destination).map_err(|e| e.to_string())
+}
+async fn recent(http: &Client, loc: &Location) -> Result<Vec<Revision>, String> {
+    let data = json_file(http, &loc.api()).await.map_err(|e| e.detail)?;
+    commits(&data)
+}
+#[tauri::command]
+pub async fn script_history(
+    app: AppHandle,
+    service: State<'_, Service>,
+    key: Key,
+) -> Result<Vec<Revision>, String> {
+    let (entry, http) = resolve(&app, &service, &key).await?;
+    let loc = Location::parse(&entry.download_url)?;
+    let rows = recent(&http, &loc).await?;
+    let jobs = rows
+        .into_iter()
+        .map(|mut row| {
+            let raw = loc.raw(&row.sha);
+            let http = http.clone();
+            async move {
+                if let Ok(url) = raw
+                    && let Ok(data) = download::get(http, url).await
+                    && let Ok(code) = std::str::from_utf8(&data)
+                {
+                    row.version = metadata::parse(code, "").version;
+                }
+                row
+            }
+        })
+        .collect::<Vec<_>>();
+    Ok(stream::iter(jobs).buffered(4).collect().await)
+}
+
+fn unique(lib: &Library, base: &str, code: &str) -> Result<String, String> {
+    for n in 1..=100 {
+        let file = if n == 1 {
+            format!("{base}.js")
+        } else {
+            format!("{base}-{n}.js")
+        };
+        match lib.save(&file, code, None) {
+            Ok(()) => return Ok(file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("No free filename".into())
+}
+
+fn write(
+    lib: &Library,
+    entry: &Entry,
+    sha: &str,
+    action: RevisionAction,
+    code: &str,
+    previous: Option<(Script, String)>,
+) -> Result<(Saved, String), String> {
+    if !valid_sha(sha) || code.trim().is_empty() {
+        return Err("Invalid revision".into());
+    }
+    let meta = metadata::parse(code, &entry.name);
+    let base = stem(&entry.name);
+    let mut historical = Entry {
+        name: meta.name,
+        ..Default::default()
+    };
+    let mut backup = None;
+    let (file, content) = if action == RevisionAction::Copy {
+        let short = &sha[..7];
+        historical.name.push_str(&format!(" (rev {short})"));
+        let content = download::header(&historical, code);
+        (unique(lib, &format!("{base}-{short}"), &content)?, content)
+    } else {
+        if meta.author.is_empty() {
+            historical.author.clone_from(&entry.author)
+        }
+        if meta.description.is_empty() {
+            historical.description.clone_from(&entry.description)
+        }
+        let content = download::header(&historical, code);
+        let file = if action == RevisionAction::Downgrade {
+            let (item, original) = previous.ok_or("Local script required")?;
+            if item.folder.is_some()
+                || stem(&item.file) != base
+                || !item.info.name.eq_ignore_ascii_case(entry.name.trim())
+            {
+                return Err("Local script does not match".into());
+            }
+            let mut index = asm_core::index::Index::default();
+            let current = index
+                .scan(lib, std::slice::from_ref(&item.file), false)
+                .map_err(|e| e.to_string())?;
+            if current.first() != Some(&item)
+                || lib.read(&item.file).map_err(|e| e.to_string())? != original
+            {
+                return Err("Local script changed".into());
+            }
+            let millis = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis();
+            backup = Some(unique(lib, &format!("{base}-backup-{millis}"), &original)?);
+            lib.save(&item.file, &content, Some(&original))
+                .map_err(|e| e.to_string())?;
+            item.file
+        } else {
+            let file = format!("{base}.js");
+            lib.save(&file, &content, None).map_err(|e| e.to_string())?;
+            file
+        };
+        (file, content)
+    };
+    Ok((
+        Saved {
+            file,
+            backup,
+            installation: None,
+        },
+        content,
+    ))
+}
+#[tauri::command]
+pub async fn save_revision(
+    app: AppHandle,
+    service: State<'_, Service>,
+    key: Key,
+    sha: String,
+    action: RevisionAction,
+    previous: Option<Script>,
+) -> Result<Saved, String> {
+    if !valid_sha(&sha) {
+        return Err("Invalid revision".into());
+    }
+    let path = crate::profiles::library_path(&app)?;
+    let root = crate::profiles::active(&app)?;
+    let before = if action == RevisionAction::Downgrade {
+        let item = previous.ok_or("Local script required")?;
+        let original = Library::open(&path)
+            .and_then(|lib| lib.read(&item.file))
+            .map_err(|e| e.to_string())?;
+        Some((item, original))
+    } else {
+        None
+    };
+    let (entry, http) = resolve(&app, &service, &key).await?;
+    let loc = Location::parse(&entry.download_url)?;
+    if !recent(&http, &loc).await?.iter().any(|r| r.sha == sha) {
+        return Err("Revision no longer in recent history".into());
+    }
+    let data = download::get(http, loc.raw(&sha)?).await?;
+    let code = String::from_utf8(data).map_err(|_| "Invalid script encoding")?;
+    if root != crate::profiles::active(&app)?
+        || path != crate::profiles::library_path(&app)?
+        || !sources(&root)?.contains(&entry.source)
+    {
+        return Err("Script library or source changed".into());
+    }
+    let lib = Library::open(&path).map_err(|e| e.to_string())?;
+    let (mut saved, content) = write(&lib, &entry, &sha, action, &code, before)?;
+    if action == RevisionAction::Install {
+        saved.installation = Some(
+            app.state::<asm_affinity::Bridge>()
+                .install(&saved.file, &content)
+                .await,
+        )
+    }
+    Ok(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn copies_restore_and_conflicts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = Library::open(tmp.path()).unwrap();
+        let entry = Entry {
+            name: "Grid A".into(),
+            version: "3".into(),
+            ..Default::default()
+        };
+        let sha = "a".repeat(40);
+        let old = "/**\n * version: 1\n */\nold();";
+        let latest = "/**\n * name: Grid A\n * version: 3\n */\nnewer();";
+        lib.save("grid-a.js", latest, None).unwrap();
+        let item = asm_core::index::Index::default()
+            .scan(&lib, &["grid-a.js".into()], false)
+            .unwrap()
+            .remove(0);
+        for name in ["grid-a-aaaaaaa.js", "grid-a-aaaaaaa-2.js"] {
+            let (saved, content) =
+                write(&lib, &entry, &sha, RevisionAction::Copy, old, None).unwrap();
+            assert_eq!(saved.file, name);
+            assert_eq!(metadata::parse(&content, name).name, "Grid A (rev aaaaaaa)");
+        }
+        assert!(write(&lib, &entry, &sha, RevisionAction::Install, old, None).is_err());
+        assert!(
+            write(
+                &lib,
+                &entry,
+                &sha,
+                RevisionAction::Downgrade,
+                old,
+                Some((item.clone(), "changed".into()))
+            )
+            .is_err()
+        );
+        assert_eq!(lib.read("grid-a.js").unwrap(), latest);
+        let (saved, content) = write(
+            &lib,
+            &entry,
+            &sha,
+            RevisionAction::Downgrade,
+            old,
+            Some((item, latest.into())),
+        )
+        .unwrap();
+        assert_eq!(lib.read(&saved.backup.unwrap()).unwrap(), latest);
+        assert_eq!(lib.read("grid-a.js").unwrap(), content);
+        assert_eq!(metadata::parse(&content, "grid-a.js").version, "1");
+    }
+}

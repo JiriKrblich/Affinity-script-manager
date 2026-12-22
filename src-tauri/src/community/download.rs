@@ -9,7 +9,7 @@ fn allowed(url: &str, hosts: &[&str]) -> bool {
         .is_some_and(|u| u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
 }
 
-async fn get(http: Client, url: String) -> Result<Vec<u8>, String> {
+pub(super) async fn get(http: Client, url: String) -> Result<Vec<u8>, String> {
     let mut url = url;
     for hop in 0..=2 {
         let response = http
@@ -75,7 +75,7 @@ async fn read<F: Future<Output = Result<Vec<u8>, String>>>(
     Ok(code)
 }
 
-fn header(entry: &Entry, code: &str) -> String {
+pub(super) fn header(entry: &Entry, code: &str) -> String {
     let fields = [
         ("name", &entry.name),
         ("description", &entry.description),
