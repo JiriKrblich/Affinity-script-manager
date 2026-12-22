@@ -430,6 +430,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_statistics_and_availability_share_one_index_until_download() {
+        use std::cell::Cell;
+        let service = Service::default();
+        let requests = Cell::new(0);
+        let load = async || {
+            let mut cache = service.0.lock().await;
+            cache
+                .statistics(Instant::now(), async {
+                    requests.set(requests.get() + 1);
+                    tokio::task::yield_now().await;
+                    Some(example().1)
+                })
+                .await
+                .unwrap()
+        };
+        let (first, second) = tokio::join!(load(), load());
+        assert_eq!(requests.get(), 1);
+        assert_eq!(first["test"].counts, second["test"].counts);
+        let cache = service.0.lock().await;
+        let index = &cache.index.as_ref().unwrap().1;
+        let entry = example().0;
+        let unknown = Entry {
+            id: "unknown".into(),
+            ..entry.clone()
+        };
+        let mut rows = [entry, unknown];
+        index.annotate(&mut rows);
+        assert!(rows[0].problem.is_none());
+        assert_eq!(rows[1].problem, Some(Problem::Missing));
+        assert_eq!(requests.get(), 1);
+        let code = read(&rows[0], index.lookup(&rows[0]), |url| {
+            assert_eq!(url, format!("https://github.com/JiriKrblich/Affinity-Community-Scripts/releases/download/scripts-{}/test-v1.js", "a".repeat(40)));
+            requests.set(requests.get() + 1);
+            ready(Ok(b"ok".to_vec()))
+        }).await.unwrap();
+        assert_eq!(code, "ok");
+        assert_eq!(requests.get(), 2);
+    }
+
+    #[tokio::test]
     async fn fallback_only_on_transport_error() {
         let (e, index) = example();
         let mut calls = vec![];
@@ -447,6 +487,16 @@ mod tests {
         assert_eq!(code, "ok");
         assert_eq!(calls.len(), 2);
         assert_eq!(calls[1], e.download_url);
+        let mismatch = read(&e, index.lookup(&e), |url| {
+            ready(if url == e.download_url {
+                Ok(b"bad".to_vec())
+            } else {
+                Err("offline".into())
+            })
+        })
+        .await
+        .unwrap_err();
+        assert!(mismatch.contains("checksum"));
         calls.clear();
         assert!(
             read(&e, index.lookup(&e), |url| {

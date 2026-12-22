@@ -30,7 +30,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 - [ ] Zjistit skutečný Electron `userData` pro každý OS. Migrovat `config.json`, `MyScripts`, `docs_versions` a `sdk_docs_snapshot.json`. Vlastní a sledované adresáře pouze odkázat. Zachovat repozitáře, oblíbené včetně starších klíčů, sidebar, jazyk a odsazení.
 - [x] Vyřešit oddělené úložiště Electronu. Ještě před přechodem připravit export `workspace.*` a starého `sidebar-collapsed` z původní aplikace do verzovaného JSON. Otestovat i přímý přechod bez exportu a oznámit, které vizuální preference se obnovit nepodařilo.
 - [ ] Záloha, validace, atomický zápis, značka úspěšné migrace a návrat k původnímu profilu. Testovat dvojí spuštění, přerušenou migraci, chybějící disk a poškozený JSON. Dvě verze nesmějí současně synchronizovat stejnou složku.
-- [ ] Přenést `language.js`, všech 8 slovníků, náhradní angličtinu a kontrolu parametrů překladů. Ověřit tmavý výchozí motiv a Liquid Glass zapnutý ve výchozím stavu jen na macOS.
+- [x] Přenést `language.js`, všech 8 slovníků, náhradní angličtinu a kontrolu parametrů překladů. Ověřit tmavý výchozí motiv a Liquid Glass zapnutý ve výchozím stavu jen na macOS.
 
 ## 3. Místní knihovna a import
 
@@ -154,6 +154,34 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [ ] `repos-changed`
 - [ ] `sdk-docs-progress`
 - [x] `update-available` přes signál Leptos
+
+## Pokrytí původních 21 testů
+
+Názvy odpovídají souborům v původním adresáři `test` bez přípony `.test.js`. Náhrady lze spustit přes `cargo test -p asm-core -p affinity-script-manager`. Test překladů kontroluje statická volání v Leptosu. Dostupnost a distribuce používají místní odpovědi a neovlivní počítadla na GitHubu.
+
+| Původní soubor | Původní test | Testy v Rustu |
+| --- | --- | --- |
+| affinity-import | read UTF-8 fields as data, never evaluate the source | `unicode_source_is_data` |
+| affinity-import | preserve category, titles and ordering of multiple script records | `ordered_collection`, `subset_order_and_duplicates` |
+| affinity-import | reject truncated, wrong-type, corrupt, excessive and module archives | `reject_invalid` |
+| api-monitor | detects reordered arguments without treating the method as removed | `parameter_order_and_call_sites` |
+| community-availability | marks missing files and malformed registry entries without hiding valid scripts | `only_valid_custom_entries_are_probed_and_only_success_is_cached` |
+| community-availability | a file becomes available on the next check and network errors do not disable it | `only_valid_custom_entries_are_probed_and_only_success_is_cached` |
+| community-availability | validates malformed entries before the network checks | `validate_before_fetch_and_ignore_spoofed_source` |
+| community-distribution | one index request, no release access until download | `concurrent_statistics_and_availability_share_one_index_until_download` |
+| community-distribution | failed release transport permits only an identical raw copy | `fallback_only_on_transport_error` |
+| community-distribution | reject stale versions, mismatched paths, ambiguous entries and injected tags | `integrity_and_provenance`, `malformed_index` |
+| community-distribution | custom catalogs retain direct downloads | `custom_source_is_separate` |
+| community-distribution | updates preserve the previous file and abort if the backup cannot be saved | `backup_failure_and_stale_selection_preserve_original` |
+| community-distribution | availability uses a single catalog request and never probes release assets | `concurrent_statistics_and_availability_share_one_index_until_download`, `only_valid_custom_entries_are_probed_and_only_success_is_cached` |
+| community-distribution | outages use pinned files only and never invent counts or override removals | `no_invented_stats_and_no_fallback_after_removal`, `removal_survives_outage` |
+| language | selects supported first-run languages and falls back to English | `supported_languages` |
+| locale | English dictionary covers referenced translation keys | `english_covers_ui_keys` |
+| locale | topic count message has its interpolation placeholder | `translations_match` |
+| locale | all shipped languages cover the English catalog and preserve placeholders | `translations_match` |
+| script-index | reuse unchanged metadata, refresh edits and preserve input order across batches | `cache_in_order_refresh_and_disappear` |
+| sdk-docs | parses SDK topic list and excludes the preamble | `topic_paths_and_errors` |
+| sdk-docs | exports a versioned Markdown file and searches its topic contents | `search_limits_and_fences` |
 
 ## Záznam ověření
 
