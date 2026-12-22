@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod language;
 
+pub mod api;
 pub mod community;
 pub mod docs;
 pub mod health;

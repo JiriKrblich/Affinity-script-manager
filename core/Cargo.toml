@@ -10,6 +10,11 @@ serde_json.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 crc32fast = "1"
+oxc_allocator = "0.95"
+oxc_ast = "0.95"
+oxc_ast_visit = "0.95"
+oxc_parser = "0.95"
+oxc_span = "0.95"
 url = "2"
 percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
