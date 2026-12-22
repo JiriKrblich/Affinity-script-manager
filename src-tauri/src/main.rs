@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod api;
 mod community;
 mod docs;
 mod files;
@@ -40,6 +41,7 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 fn main() {
     tauri::Builder::default()
         .manage(community::Service::default())
+        .manage(api::Monitor::default())
         .manage(docs::Service::default())
         .manage(files::Imports::default())
         .on_window_event(files::drop_event)
@@ -68,6 +70,8 @@ fn main() {
             transfer::download_script,
             transfer::export_script,
             affinity_health,
+            api::api_status,
+            api::scan_compatibility,
             docs::docs_list,
             docs::docs_read,
             docs::docs_search,

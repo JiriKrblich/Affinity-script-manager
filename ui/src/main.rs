@@ -1,3 +1,4 @@
+mod api;
 mod community;
 mod docs;
 mod folders;

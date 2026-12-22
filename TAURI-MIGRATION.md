@@ -58,7 +58,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 ## 6. Dokumentace a kompatibilita
 
 - [ ] Přepsat `sdk-docs.js` a načítání témat přes MCP. Zachovat průběh, vyhledávání, export Markdownu a poslední úplnou offline kopii i po přerušené aktualizaci. Nahradit Marked bezpečným vykreslením Markdownu v Rustu.
-- [ ] Přepsat `api-monitor.js`. Ověřit Rust parser JavaScriptu místo Acornu na skutečných JSLib souborech. Porovnat verzované snímky, změny pořadí argumentů a volitelný sken dotčených skriptů bez spouštění jejich obsahu.
+- [x] Přepsat `api-monitor.js`. Ověřit Rust parser JavaScriptu místo Acornu na skutečných JSLib souborech. Porovnat verzované snímky, změny pořadí argumentů a volitelný sken dotčených skriptů bez spouštění jejich obsahu.
 
 ## 7. Kontrola celého UI
 
@@ -138,13 +138,13 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [ ] 49 `open-external-repo`
 - [ ] 50 `open-url`
 
-- [ ] 51 `fetch-docs`
-- [ ] 52 `read-doc-topic`
-- [ ] 53 `search-docs`
-- [ ] 54 `export-docs`
-- [ ] 55 `get-api-monitor`
-- [ ] 56 `sync-api-monitor`
-- [ ] 57 `scan-api-compatibility`
+- [x] 51 `fetch-docs`
+- [x] 52 `read-doc-topic`
+- [x] 53 `search-docs`
+- [x] 54 `export-docs`
+- [x] 55 `get-api-monitor`
+- [x] 56 `sync-api-monitor`
+- [x] 57 `scan-api-compatibility`
 
 - [ ] 58 `check-updates`
 
@@ -230,3 +230,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Dva testy šablony ověřily dlouhý kód, oddělovače Markdownu a speciální znaky v názvu. Tři testy se simulovanou schránkou a prohlížečem ověřily pořadí, selhání a ochranu obsahu schránky při otevření prázdné šablony. Skutečná schránka zůstala nedotčená a žádné issue se nevytvořilo.
 - Dokumentace v Rustu a Leptosu načítá seznam a témata z MCP, podporuje Enter ve vyhledávání, průběh přípravy snímku, export Markdownu a offline kopii. Snímek se zveřejní až po ověření témat a shody verze před a po stažení. Souběžné žádosti sdílí připravený snímek. Čtečka zobrazuje zdrojový kód jako text, u Markdownu filtruje HTML a externí obsah.
 - Živé Affinity 3.3.4.5118 poskytlo 108 témat. Test live_complete_sdk v izolované složce ověřil opětovné načtení, hledání a shodu Markdownu (1 276 344 bajtů). Test legacy_snapshot s ASM_LEGACY_SDK_ROOT ukazujícím na původní Electron profil pouze přečetl 138 témat verze 3.3.1.4940. Další testy pokryly neúplný přenos, neplatná jména, limity hledání, text a Markdown. Trunk a Clippy prošly. Vizuální ověření a monitor změn API ještě zbývají.
+- Monitor API používá nativní Rust parser Oxc. Na 27 modulech ze tří uložených verzí Affinity se shodlo všech 8 949 záznamů metod s výsledky Acornu. Test acorn_parity používá ASM_API_ROOT (docs_versions v původním profilu) a ASM_ACORN_BASELINE (JSON verzí, modulů a map metod získaných z původní funkce signatures). Test legacy_diffs porovnal všech 142 a 22 změn včetně pořadí argumentů. Snímky jsou omezené na tři verze, neúplné a syntakticky chybné snímky se nezveřejní.
+- Test live_version_comparison v izolovaném profilu načetl devět modulů z Affinity 3.3.4.5118, porovnal s 3.3.3.5004 a ověřil všech 22 změn po opakovaném načtení. Simulovaný transport při volitelném skenu zaznamenal jediný výpis a čtyři čtení, žádné zápisy ani spuštění. Komentáře a řetězce se ignorují, výpadek čtení i chyba parseru se započítají mezi nezkontrolované položky. Statická kontrola neřeší dynamické odkazy ani aliasy.
+- V celé nativní sadě prošlo 106 testů s jedinou výjimkou vynechanou pomocí `--skip live_catalog`. U položek 51–57 toto ověření pokrývá funkce SDK a monitoru. Vizuální a interaktivní kontrola obrazovky zůstává součástí fáze 7.
+- Sestavení Trunk a Clippy pro Wasm i nativní část prošly. V původní aplikaci prošlo všech 21 testů Node.

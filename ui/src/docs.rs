@@ -79,20 +79,25 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
     let error = RwSignal::new(String::new());
     let progress = RwSignal::new((0usize, 0usize));
     let main = NodeRef::<leptos::html::Main>::new();
-    spawn_local(async move {
-        let answer = call::<(Vec<String>, Option<String>)>("docs_list", json!({})).await;
-        if loading.is_disposed() {
-            return;
-        }
-        match answer {
-            Ok((list, version)) => {
-                topics.set(list);
-                docs.offline.set(version);
+    let reload = Callback::new(move |()| {
+        loading.set(true);
+        error.set(String::new());
+        spawn_local(async move {
+            let answer = call::<(Vec<String>, Option<String>)>("docs_list", json!({})).await;
+            if loading.is_disposed() {
+                return;
             }
-            Err(e) => error.set(e),
-        }
-        loading.set(false);
+            match answer {
+                Ok((list, version)) => {
+                    topics.set(list);
+                    docs.offline.set(version);
+                }
+                Err(e) => error.set(e),
+            }
+            loading.set(false);
+        });
     });
+    reload.run(());
     Effect::new(move |_| {
         let _ = docs.reader.get();
         if let Some(el) = main.get() {
@@ -163,6 +168,7 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
        {move||w.t("docs.exportProgress").replace("{done}",&progress.get().0.to_string()).replace("{total}",&progress.get().1.to_string())}
        </div></Show></div></div>
        </Show>
+       <div hidden=move||docs.reader.with(Option::is_some)><crate::api::Monitor w reload/></div>
        <div class="subhead" role="status">{docs.message}</div>
        {move||docs.offline.get().map(|version|view!{<p class="subhead">{w.t("docs.cachedVersion").replace("{version}",&version)}</p>})}
        <Show when=move||docs.reader.with(Option::is_some) fallback=move||view!{
