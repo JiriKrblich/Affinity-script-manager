@@ -128,7 +128,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 40 `get-sidebar-collapsed`
 - [x] 41 `set-sidebar-collapsed`
 - [x] 42 `get-editor-settings`
-- [ ] 43 `get-locale`
+- [x] 43 `get-locale`
 - [x] 44 `get-app-language`
 - [x] 45 `set-app-language`
 - [x] 46 `set-editor-settings`
@@ -375,3 +375,8 @@ Po 120 sekundách bez požadavků klient zahodí nečinné SSE spojení. Časova
 ### Metadata skriptů pouze v Affinity
 
 Na macOS načteno 118 názvů z běžícího Affinity. V pohledu Jen v Affinity se řádek Custom Gradient Map shodoval s popisem v detailu, který navíc zobrazil autora a verzi. Ověřeno po filtrování i přepnutí do prázdné místní knihovny a zpět. Řádky žádají hlavičku až při vstupu do viditelné oblasti, detail sdílí stejný výsledek. Po vizuální kontrole upraveno odsazení popisu a stavu pro řádky bez hvězdičky.
+
+### Jazyk při prvním spuštění
+
+- Nový profil ukládá systémový jazyk při prvním načtení bez přepisu existujících předvoleb. Testy pokrývají změnu systémového prostředí, platné i neplatné hodnoty z Electronu, varianty čínštiny a anglickou náhradu pro jednotlivé chybějící klíče. Kontrola úplnosti všech osmi slovníků pracuje přímo s JSON.
+- Čistý testovací profil na macOS, 960 × 640. Při startu angličtina a tmavý motiv se zapnutým Liquid Glass. Přepnutí na němčinu okamžitě změnilo nastavení, knihovnu i boční lištu a zůstalo po restartu. V německém pohledu Nur in Affinity ověřeno také zarovnání popisu a stavu s názvem řádku bez hvězdičky.

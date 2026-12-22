@@ -32,12 +32,13 @@ pub struct Workspace {
     settings: RwSignal<Settings>,
     saving: RwSignal<bool>,
     error: RwSignal<String>,
-    labels: RwSignal<Dictionary>,
+    labels: Memo<Dictionary>,
 }
 
 impl Workspace {
     pub fn init(page: RwSignal<&'static str>) -> Self {
         let prefs = RwSignal::new(Preferences::default());
+        let language = Memo::new(move |_| prefs.with(|p| p.language.clone()));
         let this = Self {
             prefs,
             open: RwSignal::new(false),
@@ -45,7 +46,7 @@ impl Workspace {
             settings: RwSignal::new(Settings::default()),
             saving: RwSignal::new(false),
             error: RwSignal::new(String::new()),
-            labels: RwSignal::new(Dictionary::new("en")),
+            labels: Memo::new(move |_| language.with(|id| Dictionary::new(id))),
         };
         Effect::new(move |_| {
             let pref = prefs.get();
@@ -64,7 +65,7 @@ impl Workspace {
                     {
                         page.set(settings.preferences.start_page());
                     }
-                    this.apply(settings.preferences.clone());
+                    this.prefs.set(settings.preferences.clone());
                     this.settings.set(settings);
                     if window().location().hash().as_deref() == Ok("#settings") {
                         this.open.set(true);
@@ -77,10 +78,6 @@ impl Workspace {
             }
         });
         this
-    }
-    fn apply(self, pref: Preferences) {
-        self.labels.set(Dictionary::new(&pref.language));
-        self.prefs.set(pref);
     }
     pub fn persist(self, change: impl FnOnce(&mut Preferences)) {
         if self.settings.with_untracked(|s| s.profiles.is_empty()) {
@@ -107,7 +104,8 @@ impl Workspace {
                 match result {
                     Ok(()) => self.settings.update(|s| s.preferences = preferences),
                     Err(e) if latest => {
-                        self.apply(self.settings.with_untracked(|s| s.preferences.clone()));
+                        self.prefs
+                            .set(self.settings.with_untracked(|s| s.preferences.clone()));
                         self.error.set(e);
                         self.open.set(true);
                     }
@@ -228,7 +226,7 @@ pub fn Panel(
          <h2>{move ||w.t("settings.language")}</h2>
          <p>{move ||w.t("settings.languageDescription")}</p>
          <label class="option-row">{move ||w.t("settings.language")}
-           <select class="view-select" on:change=move |ev|{let language=event_target_value(&ev);w.labels.set(Dictionary::new(&language));w.persist(|v|v.language=language);}>
+           <select class="view-select" on:change=move |ev|{let language=event_target_value(&ev);w.persist(|v|v.language=language);}>
              {language_names.into_iter().map(|(id,name)|view!{<option value=id prop:selected=move ||p.with(|v|v.language==id)>{name}</option>}).collect_view()}
            </select>
          </label>

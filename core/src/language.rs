@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 pub const CATALOGS: [(&str, &str); 8] = [
     ("en", include_str!("../../locales/en.json")),
@@ -35,16 +35,27 @@ pub fn initial_language(locale: &str) -> &'static str {
         .map_or("en", |v| v.0)
 }
 
-pub struct Dictionary(BTreeMap<String, String>);
+type Messages = BTreeMap<String, String>;
+static ENGLISH: LazyLock<Messages> =
+    LazyLock::new(|| serde_json::from_str(CATALOGS[0].1).expect("invalid English translation"));
+
+#[derive(PartialEq)]
+pub struct Dictionary(Messages);
 
 impl Dictionary {
     pub fn new(language: &str) -> Self {
         let locale = initial_language(language);
+        if locale == "en" {
+            return Self(Messages::new());
+        }
         let source = CATALOGS.iter().find(|v| v.0 == locale).unwrap().1;
         Self(serde_json::from_str(source).expect("invalid bundled translation"))
     }
     pub fn get<'a>(&'a self, key: &'a str) -> &'a str {
-        self.0.get(key).map_or(key, String::as_str)
+        self.0
+            .get(key)
+            .or_else(|| ENGLISH.get(key))
+            .map_or(key, String::as_str)
     }
 }
 
@@ -86,14 +97,31 @@ mod tests {
     }
 
     #[test]
+    fn missing_translation_uses_english_then_the_key() {
+        let partial = Dictionary(Messages::from([(
+            "nav.community".into(),
+            "Komunita".into(),
+        )]));
+        assert_eq!(partial.get("nav.community"), "Komunita");
+        assert_eq!(
+            partial.get("docs.topicCount"),
+            Dictionary::new("en").get("docs.topicCount")
+        );
+        assert_eq!(partial.get("no.such.key"), "no.such.key");
+    }
+
+    #[test]
     fn translations_match() {
         let english = Dictionary::new("en");
         assert!(english.get("docs.topicCount").contains("{count}"));
-        for (language, _) in CATALOGS {
+        for (language, raw) in CATALOGS {
             let translated = Dictionary::new(language);
-            assert!(english.0.keys().eq(translated.0.keys()));
-            for (key, value) in &english.0 {
+            // Validate the actual file before applying any runtime fallback.
+            let messages: Messages = serde_json::from_str(raw).unwrap();
+            assert!(ENGLISH.keys().eq(messages.keys()));
+            for (key, value) in ENGLISH.iter() {
                 let t = translated.get(key);
+                assert_eq!(t, messages[key]);
                 assert!(!t.trim().is_empty(), "{language}: {key}");
                 assert_eq!(variables(value), variables(t), "{language}: {key}");
             }
