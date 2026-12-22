@@ -231,6 +231,7 @@ mod tests {
         );
         assert_eq!(s.search("nodes.js")[0].line, 1);
         assert!(s.search(" ").is_empty());
+        assert!(s.markdown().starts_with("# Affinity SDK 3.1.0\n"));
         assert!(s.markdown().contains("## nodes.js\n\n```js"));
         for i in 0..15 {
             s.topics.push(Topic {
@@ -250,6 +251,7 @@ mod tests {
         let s = cache::load(&path).unwrap();
         assert!(s.valid());
         assert!(!s.search("nodes.js").is_empty());
+        assert!(s.markdown().starts_with("# Affinity SDK 3.1.0\n"));
         assert!(s.markdown().contains("## nodes.js"));
         println!("{} · {} topics", s.version, s.topics.len());
     }
