@@ -14,7 +14,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 - [x] Inventura sledovaných souborů. 12 aplikačních JS souborů, 8 testovacích souborů, 58 příchozích IPC kanálů, 4 odchozí události a 8 jazyků. Výchozí `node --test` prošel 21/21.
 - [ ] Spustit referenci přes `npm run start`. Uložit snímky všech obrazovek v obou motivech při 960 × 640 a 1320 × 860. Změřit na stejném stroji čas do použitelné knihovny, přepnutí záložek, paměť včetně podprocesů a velikost balíčku. Oddělit studený a teplý start.
 - [ ] Připravit anonymní testovací profil, archiv jednotlivého skriptu i kolekce, offline odpovědi katalogu a MCP, duplicitní názvy a změny souborů. Žádné zápisy do živé knihovny při automatických testech.
-- [ ] Ke každé položce v příloze zaznamenat vstupy, úspěch, chyby a vedlejší účinky podle `preload.js` a `main.js`. Stávající testy převádět se službou, kterou pokrývají.
+- [x] Ke každé položce v příloze zaznamenat vstupy, úspěch, chyby a vedlejší účinky podle `preload.js` a `main.js`. Stávající testy převádět se službou, kterou pokrývají.
 
 ## 1. Ověřit proveditelnost před přepisem
 
@@ -154,6 +154,78 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [ ] `repos-changed`
 - [ ] `sdk-docs-progress`
 - [x] `update-available` přes signál Leptos
+
+## Převod rozhraní Electronu do Tauri
+
+Vstupy patří původnímu rozhraní z `preload.js`. Výsledek a dopady popisují převod funkcí z `main.js` do Rustu. Výběr cesty, identitu skriptu a schválení změn nově hlídá nativní část. Řádky popisují implementaci, stav ověření určuje kontrolní seznam výše.
+
+| Č. | Původní kanál | Vstupy | Náhrada | Výsledek | Vedlejší účinky a chyby |
+| --- | --- | --- | --- | --- | --- |
+| 01 | `app-version-sync` | — | `CARGO_PKG_VERSION` | Verze aplikace | Konstanta sestavení |
+| 02 | `get-affinity-health` | — | `affinity_health` | Verze MCP, odezva, oprávnění a kořeny | Čtení MCP, nedostupnost a chybná odpověď se liší |
+| 03 | `get-script-folders` | — | `main_folder, watched_folders` | Hlavní cesta, příznak výchozí složky a sledované cesty | Chyba konfigurace nebo jednotlivé složky |
+| 04 | `open-script-folder` | folder? | `open_target` | Otevření ve správci souborů | Neznámá nebo odpojená cesta se neotevře |
+| 05 | `choose-script-folder` | — | `plan_folder, add_watched_folder` | Nativní výběr adresáře | Zrušení neprovede změnu, cesta zůstává pod kontrolou Rustu |
+| 06 | `plan-script-folder-change` | target | `plan_folder` | Plán a konflikty | Kontrola cest, výchozí složka může vzniknout |
+| 07 | `apply-script-folder-change` | target, move, choices | `apply_folder` | Nová hlavní složka a výsledek přesunu | Zápis konfigurace a volitelný přesun, prošlý plán se odmítne |
+| 08 | `add-watched-folder` | folder | `add_watched_folder` | Složka zařazena | Zápis konfigurace, hlavní složka odmítnuta |
+| 09 | `remove-watched-folder` | folder | `remove_watched_folder` | Složka vyřazena | Zápis konfigurace bez mazání skriptů |
+| 10 | `list-watched-scripts` | — | `watched_folders` | Metadata seskupená podle složek | Nedostupná složka má vlastní chybu |
+| 11 | `push-watched-script` | folder, filename | `install_script` | Stav instalace | Čtení registrovaného souboru, zápis MCP jen po kontrole názvu a duplicit |
+| 12 | `list-local-scripts` | — | `local_files` | Seznam místních metadat | Čtení disku, problém s cestou nebo souborem |
+| 13 | `delete-local-script` | filename | `trash_local` | Přesun do koše | Změněná položka či chyba koše zastaví operaci |
+| 14 | `read-local-script` | filename | `local_read` | Aktuální kód | Chyba čtení nebo nepovolený název |
+| 15 | `save-local-script` | filename, code, createOnly | `local_save` | Uložený soubor | Atomický zápis, kolize či změněný originál zápis zastaví |
+| 16 | `rename-local-script` | filename, newName | `rename_local` | Nový název | Přejmenování a aktualizace oblíbených, konflikt cíle se odmítne |
+| 17 | `decode-affinity` | bytes, collection | `pick_scripts` | Rozbalená metadata a identifikátor dávky | Kontrola formátu a limitů, bez spuštění kódu |
+| 18 | `select-file` | — | `pick_scripts` | Vybrané soubory nebo zrušení | Nativní dialog, chyba při čtení |
+| 19 | `export-to-disk` | filename | `export_script` | Příznak dokončení | Dialog a zápis JS, zrušení nic nezapíše |
+| 20 | `push-to-mcp` | filename | `install_script` | Stav instalace | Čtení souboru, kontrola duplicit, zápis MCP může selhat |
+| 21 | `list-mcp-scripts` | — | `library` | Názvy v Affinity | Čtení MCP, odpojení nebo chyba serveru |
+| 22 | `execute-script` | code | `run` | Textový výstup | Běh v Affinity může změnit dokument, chyba se vrací bez automatického opakování |
+| 23 | `run-community-script` | downloadUrl | `community_script, run` | Ověřený kód k revizi a po potvrzení výstup | Stažení může zvýšit počítadlo, žádná lokální instalace, chyba integrity zastaví běh |
+| 24 | `render-active-preview` | — | `preview` | Náhled nebo prázdný výsledek | Render MCP, chyba připojení nebo chybějící dokument |
+| 25 | `save-script` | title, description, code, install, native | `save_import, install_script` | Stav každého souboru a případné instalace | Zápis JS bez přepsání, chyba MCP ponechá místní kopii |
+| 26 | `download-from-mcp` | mcpTitle, localName | `download_script` | Nový název nebo kolize | Čtení MCP, vytvoření místního souboru |
+| 27 | `build-share-issue` | filename | `prepare_issue` | Připravený návrh | Čtení místního kódu, schránka a prohlížeč, chyba kopírování zastaví otevření |
+| 28 | `build-share-issue-mcp` | mcpTitle | `prepare_issue` | Připravený návrh | Čtení MCP, schránka a prohlížeč, bez odeslání |
+| 29 | `read-mcp-metadata` | mcpTitle | `remote_metadata` | Hlavička skriptu | Čtení MCP, chyba nedostupného skriptu |
+| 30 | `export-mcp-to-disk` | mcpTitle | `export_script` | Příznak dokončení | Dialog, čtení MCP a zápis JS, zrušení bez zápisu |
+| 31 | `get-repos` | — | `repositories` | Seznam zdrojů | Čtení konfigurace, neplatný JSON |
+| 32 | `add-repo` | url | `change_repository` | Aktualizovaný seznam | Kontrola GitHub URL a uložení konfigurace |
+| 33 | `remove-repo` | url | `change_repository` | Aktualizovaný seznam | Odstranění zdroje, výchozí nelze odebrat |
+| 34 | `community-statistics` | — | `community_statistics` | Počty pro přesnou verzi | Obnova indexu, při výpadku poslední známá data nebo žádné počty |
+| 35 | `list-community-scripts` | verifyFiles | `community_catalog` | Katalog a chyby zdrojů | Načtení registrů a kontrola dostupnosti, bez stahování vydaných skriptů |
+| 36 | `list-script-history` | script | `script_history` | Nejvýše deset revizí | Čtení GitHub API, neznámý skript nebo chyba sítě |
+| 37 | `save-script-revision` | script, sha, action, filename | `save_revision` | Stav kopie či návratu verze | Kontrola revize, zápis kopie nebo zálohy, případně instalace MCP |
+| 38 | `get-favorites` | — | `favorites` | Klíče oblíbených | Čtení konfigurace, neplatná data |
+| 39 | `toggle-favorite` | stem | `toggle_favorite` | Nový seznam oblíbených | Zápis konfigurace, chyba disku |
+| 40 | `get-sidebar-collapsed` | — | `settings` | Sbalení lišty | Čtení profilu, chyba JSON |
+| 41 | `set-sidebar-collapsed` | collapsed | `save_settings` | Uložený stav lišty | Atomický zápis, kontrola aktivního profilu |
+| 42 | `get-editor-settings` | — | `settings` | Odsazení a předvolby editoru | Čtení profilu, neplatné hodnoty |
+| 43 | `get-locale` | language | `Dictionary::new` | Vestavěný slovník | Neznámé prostředí použije angličtinu, žádný přístup k cestě z UI |
+| 44 | `get-app-language` | — | `settings` | Jazyk profilu nebo systému | Čtení předvoleb, při neznámém jazyce angličtina |
+| 45 | `set-app-language` | language | `save_settings` | Uložený jazyk | Kontrola jazyka a profilu, při chybě návrat k uloženým hodnotám |
+| 46 | `set-editor-settings` | settings | `save_settings` | Uložené předvolby editoru | Kontrola rozsahů, atomický zápis |
+| 47 | `download-community-script` | url, filename, metadata | `community_script` | Lokální kopie a výsledek instalace | Ověření vydání, zápis JS a MCP, dílčí chyby hlášeny odděleně |
+| 48 | `save-community-script` | url, filename, metadata | `community_script` | Lokální kopie | Ověření vydání a zápis JS, kolize bez přepisu |
+| 49 | `open-external-repo` | — | `prepare_issue` | Otevření šablony GitHubu | Prohlížeč, bez změny schránky, chyba systému |
+| 50 | `open-url` | url | `open_target, author_link` | Otevření cíle | Pevně povolený cíl nebo ověřený kontakt autora, neplatné odkazy odmítnuty |
+| 51 | `fetch-docs` | — | `docs_list` | Seznam témat SDK | Čtení MCP, při výpadku uložená kopie nebo chyba |
+| 52 | `read-doc-topic` | filename | `docs_read` | Obsah tématu | Kontrola názvu, čtení MCP nebo kopie |
+| 53 | `search-docs` | query | `docs_search` | Shody s čísly řádků | Příprava snímku, při chybě zůstane poslední úplná kopie |
+| 54 | `export-docs` | — | `docs_export` | Verze a stav offline kopie | Dialog a zápis Markdownu, zrušení bez exportu |
+| 55 | `get-api-monitor` | — | `api_status` | Stav verzí a rozdíly | Sdílená synchronizace, při chybě uložený stav a upozornění |
+| 56 | `sync-api-monitor` | — | `api_status` | Aktualizovaný stav API | Čtení MCP a zápis snímku, při chybě zachování předchozího |
+| 57 | `scan-api-compatibility` | — | `scan_compatibility` | Skripty s dotčenými voláními a počet chyb | Čtení a analýza bez spuštění, chyby jednotlivých skriptů |
+| 58 | `check-updates` | — | `check_updates` | Novější verze nebo žádná | GitHub Releases, chyba sítě, bez instalace |
+
+| Událost | Vstup a reakce | Omezení a chyby |
+| --- | --- | --- |
+| `local-scripts-changed` | Bez parametrů. `scripts_changed` spouští nové čtení knihovny. | Více změn se slučuje, výpadek oznámení řeší kontrolní sken. |
+| `repos-changed` | Po úspěchu `change_repository` se znovu načte katalog. | Odpověď pro starou konfiguraci se zahodí. Chyba zápisu nemění katalog. |
+| `sdk-docs-progress` | `docs_progress` vrací počet hotových témat a celkový počet. | Stav se čte během přípravy snímku. Chybu načtení hlásí původní operace. |
+| `update-available` | Z verze a URL zůstala verze, UI nabídne otevření vydání. | Cíl je pevný. Chyba kontroly nezpůsobí instalaci. |
 
 ## Pokrytí původních 21 testů
 
