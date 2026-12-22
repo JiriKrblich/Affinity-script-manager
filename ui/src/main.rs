@@ -1,3 +1,4 @@
+use asm_core::listing::{Filters, Inventory};
 use asm_core::metadata::{Metadata, Script, stem};
 mod health;
 mod icons;
@@ -122,16 +123,23 @@ fn App() -> impl IntoView {
     });
     let original = RwSignal::new(None::<String>);
     let filename = RwSignal::new(String::new());
+    let scanning = RwSignal::new(false);
+    let connecting = RwSignal::new(false);
+    let local_error = RwSignal::new(None::<String>);
     let refresh_local = move || {
+        scanning.set(true);
+        local_error.set(None);
         spawn_local(async move {
             match call("local_files", json!({})).await {
                 Ok(files) => local_files.set(files),
-                Err(e) => output.set(e),
+                Err(e) => local_error.set(Some(e)),
             }
+            scanning.set(false);
         })
     };
     refresh_local();
     let refresh = move || {
+        connecting.set(true);
         status.set("Connecting…".into());
         spawn_local(async move {
             match call::<Vec<String>>("library", json!({})).await {
@@ -141,10 +149,12 @@ fn App() -> impl IntoView {
                     scripts.set(list);
                 }
                 Err(e) => {
+                    scripts.set(vec![]);
                     connected.set(false);
                     status.set(e)
                 }
             }
+            connecting.set(false);
         });
     };
     refresh();
@@ -276,35 +286,52 @@ fn App() -> impl IntoView {
             busy.set(false);
         });
     };
+    let inventory = Memo::new(move |_| {
+        local_files.with(|items| scripts.with(|titles| Inventory::new(items, titles)))
+    });
+    let filters = RwSignal::new([Filters::default(); 2]);
     let filtered = Memo::new(move |_| {
-        let q = query.get().to_lowercase();
+        let q = query.get().trim().to_lowercase();
         if local.get() {
             local_files.with(|items| {
                 starred.with(|keys| {
-                    items
+                    let mut rows = items
                         .iter()
                         .filter(|s| {
                             (!saved.get() || keys.contains(&stem(&s.file))) && s.matches(&q)
                         })
                         .cloned()
-                        .collect::<Vec<_>>()
+                        .collect::<Vec<_>>();
+                    if page.get() != "develop" {
+                        inventory.with(|inv| {
+                            filters.get()[usize::from(saved.get())].apply(
+                                &mut rows,
+                                connected.get().then_some(&inv.installed),
+                                keys,
+                            )
+                        });
+                    }
+                    rows
                 })
             })
         } else {
-            scripts.with(|titles| {
-                titles
-                    .iter()
-                    .filter(|s| s.to_lowercase().contains(&q))
-                    .map(|title| Script {
-                        file: title.clone(),
-                        info: Metadata {
-                            name: title.clone(),
-                            ..Default::default()
-                        },
+            let titles = if page.get() == "develop" {
+                scripts.get()
+            } else {
+                inventory.with(|i| i.remote_only.clone())
+            };
+            titles
+                .iter()
+                .filter(|s| s.to_lowercase().contains(&q))
+                .map(|title| Script {
+                    file: title.clone(),
+                    info: Metadata {
+                        name: title.clone(),
                         ..Default::default()
-                    })
-                    .collect()
-            })
+                    },
+                    ..Default::default()
+                })
+                .collect()
         }
     });
     let count = Memo::new(move |_| local_files.with(Vec::len));
@@ -387,7 +414,7 @@ fn App() -> impl IntoView {
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||matches!(page.get(),"local"|"favorites")>
-                    <div class="filter-group"><div class="view-buttons">
+                    <div class="filter-group"><Show when=move ||local.get()><library::Tools w filters saved connected/></Show><div class="view-buttons">
                      {["list","grid","compact"].into_iter().map(|mode|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
                         aria-pressed=move ||w.prefs.with(|p|(if saved.get(){&p.favorites_view}else{&p.local_view}==mode).to_string())
@@ -403,7 +430,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="app-settings"><settings::Panel workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library w saved starred pending update_favorites local files=filtered local_files scripts load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">

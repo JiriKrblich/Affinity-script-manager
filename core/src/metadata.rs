@@ -79,17 +79,12 @@ impl Script {
         .into_iter()
         .any(|s| s.to_lowercase().contains(query))
     }
-    pub fn installed(&self, titles: &[String]) -> bool {
-        let file = self
-            .file
-            .strip_suffix(".js")
-            .unwrap_or(&self.file)
-            .to_lowercase();
-        let name = self.info.name.to_lowercase();
-        titles.iter().any(|t| {
-            let title = t.to_lowercase();
-            title == file || title == name
-        })
+    pub fn aliases(&self) -> [String; 2] {
+        let file = self.file.to_lowercase();
+        [
+            file.strip_suffix(".js").unwrap_or(&file).to_owned(),
+            self.info.name.to_lowercase(),
+        ]
     }
 }
 #[cfg(test)]

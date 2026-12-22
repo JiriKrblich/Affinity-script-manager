@@ -12,7 +12,12 @@ pub fn Library(
     pending: RwSignal<bool>,
     update_favorites: Callback<Option<String>>,
     local_files: RwSignal<Vec<Script>>,
-    scripts: RwSignal<Vec<String>>,
+    inventory: Memo<Inventory>,
+    connected: RwSignal<bool>,
+    scanning: RwSignal<bool>,
+    connecting: RwSignal<bool>,
+    local_error: RwSignal<Option<String>>,
+    favorite_count: Memo<usize>,
     load: Callback<String>,
     open: Callback<&'static str>,
     refresh: Callback<bool>,
@@ -39,17 +44,28 @@ pub fn Library(
             <Show when=move || !saved.get()><div class="cat-tabs" id="local-tabs">
               <button class="cat-tab" class:active=move ||local.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
               <button class="cat-tab" disabled>{move ||w.t("local.tabWatched")}</button>
-              <button class="cat-tab" class:active=move ||!local.get() on:click=move |_|tab(false)>"Affinity"<span class="count">{move ||scripts.with(Vec::len)}</span></button>
+              <button class="cat-tab" class:active=move ||!local.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
               <button class="gh-btn compact" style="margin-left:auto" on:click=move |_|open.run("folder")>{move ||w.t("settings.openFolder")}</button>
             </div>
             </Show>
             <div id="local-content">
-              <Show when=move ||saved.get()&&files.with(Vec::is_empty)&&!pending.get()><div class="empty">{move ||w.t("community.emptyNoFavorites")}</div></Show>
+              <Show when=move ||files.with(Vec::is_empty)||local_error.with(Option::is_some)>
+                <div class="empty" role="status">{move ||{
+                  if let Some(error)=local_error.get(){return error;}
+                  w.t(if scanning.get()||(!local.get()&&connecting.get())||(saved.get()&&pending.get()){"common.loading"}
+                      else if !local.get()&&!connected.get(){"affinityStatus.offlineMyScripts"}
+                      else if saved.get()&&favorite_count.get()==0{"community.emptyNoFavorites"}
+                      else if !local.get()&&inventory.with(|i|i.remote_only.is_empty()){"local.noRemote"}
+                      else if local.get()&&local_files.with(Vec::is_empty){"local.empty"}
+                      else{"local.noMatches"})
+                }}</div>
+              </Show>
               <div class="library-table">
                <For each=move ||files.get() key=|s|s.clone() children=move |script|{
                   let key=StoredValue::new(stem(&script.file));
-                  let installed=Memo::new({let item=script.clone();move |_|scripts.with(|titles|item.installed(titles))});
+
                   let file=StoredValue::new(script.file);
+                  let installed=move ||!local.get()||inventory.with(|i|file.with_value(|name|i.installed.contains(name)));
                   let label=script.info.name;
                   let choose=move || {selected.set(Some(file.get_value()));details.set(true);};
                   view!{
@@ -64,7 +80,7 @@ pub fn Library(
                         on:keydown=move |e|e.stop_propagation()
                         on:click=move |e|{e.stop_propagation();update_favorites.run(Some(file.get_value()));}>{icon("star",13)}</button></Show>
                         <div class="row-name">{label}</div></div><div class="row-desc">{script.info.description}</div></div>
-                      <div class="script-meta">{move ||if installed.get(){w.t("ui.installed")}else{w.t("ui.notInstalled")}}</div>
+                      <div class="script-meta">{move ||if !connected.get(){w.t("local.tabLocal")}else if installed(){w.t("ui.installed")}else{w.t("ui.notInstalled")}}</div>
                       <div class="library-actions"><button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
                        on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button></div>
                     </div>
@@ -88,5 +104,52 @@ pub fn Library(
             </div>
           </aside>
         </Show>
+    }
+}
+
+use asm_core::listing::{Filters, Inventory, Order, Status};
+
+#[component]
+pub fn Tools(
+    w: Workspace,
+    filters: RwSignal<[Filters; 2]>,
+    saved: Memo<bool>,
+    connected: RwSignal<bool>,
+) -> impl IntoView {
+    let current = move || filters.with(|f| f[usize::from(saved.get())]);
+    let status = move || {
+        if connected.get() {
+            current().status
+        } else {
+            Status::All
+        }
+    };
+    view! {
+        <button class="icon-btn" class:filtered=move || status()!=Status::All||current().order!=Order::Favorites
+          title=move ||format!("{} · {}",w.t("local.status"),w.t("ui.sort"))
+          popovertarget="library-filters" style="anchor-name:--filters">{icon("filters",15)}</button>
+        <div class="tool-menu" id="library-filters" popover="auto" style="position-anchor:--filters">
+           <label>{move ||w.t("local.status")}
+              <select class="view-select" disabled=move ||!connected.get() on:change=move |e|{
+                let value=match event_target_value(&e).as_str(){"installed"=>Status::Installed,"local"=>Status::Local,_=>Status::All};
+                filters.update(|f|f[usize::from(saved.get_untracked())].status=value);
+              }>
+                <option value="all" prop:selected=move ||status()==Status::All>{move ||w.t("community.all")}</option>
+                <option value="installed" prop:selected=move ||status()==Status::Installed>{move ||w.t("ui.installed")}</option>
+                <option value="local" prop:selected=move ||status()==Status::Local>{move ||w.t("ui.notInstalled")}</option>
+              </select>
+           </label>
+           <label>{move ||w.t("ui.sort")}
+              <select class="view-select" on:change=move |e|{
+                let value=match event_target_value(&e).as_str(){"name"=>Order::Name,"modified"=>Order::Modified,"size"=>Order::Size,_=>Order::Favorites};
+                filters.update(|f|f[usize::from(saved.get_untracked())].order=value);
+              }>
+                <option value="fav" prop:selected=move ||current().order==Order::Favorites>{move ||w.t("community.favorites")}</option>
+                <option value="name" prop:selected=move ||current().order==Order::Name>"A – Z"</option>
+                <option value="modified" prop:selected=move ||current().order==Order::Modified>{move ||w.t("local.modified")}</option>
+                <option value="size" prop:selected=move ||current().order==Order::Size>{move ||w.t("local.size")}</option>
+              </select>
+           </label>
+        </div>
     }
 }
