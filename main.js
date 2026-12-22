@@ -1093,7 +1093,40 @@ function restartWatchers() {
   }
 }
 
+// Transitional exporter for users upgrading from the Electron build.
+// Run without loading a renderer, connecting to Affinity or starting watchers.
+async function exportWorkspace() {
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true },
+  });
+  // Chromium uses the same file origin as the app for this local asset.
+  await window.loadFile(path.join(__dirname, "assets", "icon.png"));
+  const storage = await window.webContents.executeJavaScript(`
+    Object.fromEntries(Object.keys(localStorage)
+      .filter(key => key === "sidebar-collapsed" || key.startsWith("workspace."))
+      .map(key => [key, localStorage.getItem(key)]))
+  `);
+  const file = path.join(app.getPath("userData"), "workspace-v1.json");
+  const temporary = file + "." + process.pid + ".tmp";
+  await fs.writeFile(temporary, JSON.stringify({ version: 1, storage }), {
+    flag: "wx", mode: 0o600,
+  });
+  await fs.rename(temporary, file);
+  console.log("Exported", Object.keys(storage).length, "preferences to", file);
+}
+
 app.whenReady().then(async () => {
+  if (process.argv.includes("--export-workspace")) {
+    try {
+      await exportWorkspace();
+      app.exit(0);
+    } catch (error) {
+      console.error(error);
+      app.exit(1);
+    }
+    return;
+  }
   defaultScriptsDir = path.join(app.getPath("userData"), "MyScripts");
   configPath = path.join(app.getPath("userData"), "config.json");
   await fs.mkdir(defaultScriptsDir, { recursive: true });
