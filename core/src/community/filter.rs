@@ -1,0 +1,124 @@
+use super::{Entry, compare_versions};
+use crate::metadata::{Script, stem};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Default, Clone, PartialEq, Eq)]
+pub struct Filters {
+    pub category: String,
+    pub state: String,
+    pub order: String,
+}
+impl Filters {
+    pub fn select(
+        &self,
+        entries: &[Entry],
+        query: &str,
+        stars: &HashSet<String>,
+        files: &[Script],
+    ) -> Vec<usize> {
+        let versions: HashMap<_, _> = files
+            .iter()
+            .flat_map(|f| {
+                f.aliases()
+                    .into_iter()
+                    .map(|name| (stem(&name), &f.info.version))
+            })
+            .collect();
+        let q = query.trim().to_lowercase();
+        let mut ids: Vec<_> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| {
+                let key = stem(&e.name);
+                let version = versions.get(&key);
+                let matches_state = match self.state.as_str() {
+                    "present" => version.is_some(),
+                    "missing" => version.is_none(),
+                    "update" => version
+                        .is_some_and(|v| !v.is_empty() && compare_versions(&e.version, v).is_gt()),
+                    _ => true,
+                };
+                let matches_category = match self.category.as_str() {
+                    "" | "all" => true,
+                    "__favorites" => stars.contains(&key),
+                    category => category == e.category.to_lowercase(),
+                };
+                matches_state
+                    && matches_category
+                    && (q.is_empty()
+                        || [&e.name, &e.author, &e.description]
+                            .iter()
+                            .any(|v| v.to_lowercase().contains(&q)))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        match self.order.as_str() {
+            "recent" => ids.reverse(),
+            "downloads" | "week" => ids.sort_by_cached_key(|&i| {
+                let e = &entries[i];
+                (
+                    std::cmp::Reverse(e.stats.as_ref().map(|s| {
+                        if self.order == "week" {
+                            s.week
+                        } else {
+                            s.downloads
+                        }
+                    })),
+                    e.name.to_lowercase(),
+                )
+            }),
+            key => ids.sort_by_cached_key(|&i| {
+                match key {
+                    "category" => &entries[i].category,
+                    "author" => &entries[i].author,
+                    _ => &entries[i].name,
+                }
+                .to_lowercase()
+            }),
+        }
+        ids
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{community::Counts, metadata::Metadata};
+    #[test]
+    fn filters_and_ranking() {
+        let entries = ["Zoom In", "Alpha", "Bravo"].map(|name| Entry {
+            name: name.into(),
+            version: "1.10".into(),
+            category: "Text".into(),
+            author: "Editor".into(),
+            stats: (name != "Alpha").then_some(Counts {
+                downloads: if name == "Zoom In" { 10 } else { 1 },
+                week: if name == "Zoom In" { 0 } else { 1 },
+                month: 1,
+            }),
+            ..Default::default()
+        });
+        let files = [Script {
+            file: "Zoom In.js".into(),
+            info: Metadata {
+                version: "1.9".into(),
+                ..Default::default()
+            },
+            size: 0,
+            modified: 0,
+            folder: None,
+        }];
+        let check = |order: &str, category: &str, state: &str| {
+            Filters {
+                order: order.into(),
+                category: category.into(),
+                state: state.into(),
+            }
+            .select(&entries, " Edi ", &HashSet::from(["alpha".into()]), &files)
+        };
+        assert_eq!(check("downloads", "text", ""), [0, 2, 1]);
+        assert_eq!(check("week", "", ""), [2, 0, 1]);
+        assert_eq!(check("name", "__favorites", "missing"), [1]);
+        assert_eq!(check("name", "", "update"), [0]);
+        assert_eq!(check("recent", "", "missing"), [2, 1]);
+    }
+}
