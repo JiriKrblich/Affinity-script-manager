@@ -1,3 +1,5 @@
+mod detail;
+mod featured;
 use crate::{call, icon, settings::Workspace};
 use asm_core::{
     community::{Catalog, Entry, filter::Filters},
@@ -15,6 +17,7 @@ pub struct Browser {
     pub(crate) loading: RwSignal<bool>,
     pub(crate) error: RwSignal<String>,
     notice: RwSignal<String>,
+    pub detail: RwSignal<Option<Entry>>,
 }
 impl Browser {
     pub(crate) fn load(self, refresh: bool) {
@@ -148,12 +151,12 @@ fn Card(
     let image = e.image;
     let preview = image.starts_with("https://raw.githubusercontent.com/");
     view! {
-    <div class="c-card">
+    <div class="c-card" tabindex="0" on:click=move|_|b.detail.set(Some(item.get_value())) on:keydown=move|ev|if ev.key()=="Enter"{b.detail.set(Some(item.get_value()))}>
     {preview.then(||view!{<div class="c-card-preview">
     <img src=image alt="" loading="lazy" referrerpolicy="no-referrer" hidden=broken on:error=move|_|broken.set(true)/>
     <Show when=move||broken.get()><div class="c-card-preview-ph">{move||w.t("community.previewUnavailable")}</div></Show>
     </div>})}
-    <div class="top-row"><h3>{e.name}</h3><div class="card-actions">
+    <div class="top-row"><h3>{e.name}</h3><div class="card-actions" on:click=move|ev|ev.stop_propagation() on:keydown=move|ev|ev.stop_propagation()>
     <Show when=move||e.featured && w.prefs.with(|p|p.featured)><span class="c-featured-badge">{move||w.t("community.featured")}</span></Show>
     <span class="tag">"v"{e.version}</span>
     <button class="icon-btn c-favorite" class:active=move||starred.with(|s|s.contains(&key)) title=move||w.t("community.favorites") on:click=move|_|toggle.run(Some(target.clone()))>{icon("star",14)}</button>
@@ -162,7 +165,7 @@ fn Card(
     <div class="desc">{e.description}</div>
     {e.problem.map(|_|view!{<div class="community-unavailable-note">{move||w.t("community.scriptUnavailableHelp")}</div>})}
     <div class="foot"><span class="tag">{e.category.to_lowercase()}</span>
-    <div style="display:flex;gap:6px;align-items:center">
+    <div style="display:flex;gap:6px;align-items:center" on:click=move|ev|ev.stop_propagation() on:keydown=move|ev|ev.stop_propagation()>
     <button class="icon-btn" title=move||w.t("community.runWithoutInstall") disabled=blocked on:click=move|_|start(Action::Run)>{icon("play",13)}</button>
     <button class="icon-btn c-save" title=move||w.t(if updating.get(){"update.saveOnly"}else{"community.saveCopy"}) disabled=blocked on:click=move|_|start(if updating.get_untracked(){Action::Update}else{Action::Save})>{icon("download",13)}</button>
     <button class="install-btn" class:update=updating disabled=blocked on:click=move|_|start(if updating.get_untracked(){Action::UpdateInstall}else{Action::Install})>{move||w.t(if updating.get(){"community.update"}else{"community.install"})}</button>
@@ -195,12 +198,14 @@ pub fn Panel(
         })
     });
     view! {
+    {move||b.detail.get().map(|entry|view!{<detail::Detail w b actions=b_actions entry starred toggle/>})}
     <main class="main" id="main"><div class="screen">
     <Show when=move||!b.notice.with(String::is_empty)><div role="status" class="community-error"><div class="community-error-text">{b.notice}</div><button class="icon-btn" disabled=b_actions.busy on:click=move|_|b.notice.set(String::new())>{icon("close",14)}</button></div></Show>
     <div class="community-errors" hidden=move||b.error.with(String::is_empty)&&b.catalog.with(|c|c.errors.is_empty())>{b.error}
     {move||b.catalog.get().errors.into_iter().map(|err|view!{<div class="community-error"><div class="community-error-text"><div class="community-error-url">{err.source}</div><div class="community-error-detail">{err.detail}</div></div></div>}).collect_view()}
     </div>
     <div class="community-grid" id="c-grid">
+    <featured::Featured w b actions=b_actions query/>
     <Show when=move||b.loading.get()&&rows.with(Vec::is_empty)>{(0..9).map(|_|view!{<div class="c-card c-skeleton"><div class="sk sk-preview"></div><div class="sk sk-title"></div><div class="sk sk-text"></div><div class="sk sk-text sk-text-short"></div><div class="sk sk-foot"></div></div>}).collect_view()}</Show>
     <Show when=move||!b.loading.get()&&rows.with(Vec::is_empty)><div class="empty">{move||w.t("community.emptyCategory")}</div></Show>
     {move||rows.get().into_iter().map(|e|view!{<Card w e starred toggle b b_actions/>}).collect_view()}

@@ -72,7 +72,8 @@ fn App() -> impl IntoView {
     let dirty = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let target = RwSignal::new(None::<run::Target>);
-    let confirm = Memo::new(move |_| target.with(Option::is_some));
+    let confirm =
+        Memo::new(move |_| target.with(Option::is_some) || browser.detail.with(Option::is_some));
     let request_run = Callback::new(move |script: run::Target| {
         if !busy.get_untracked() && !confirm.get_untracked() {
             target.set(Some(script));
