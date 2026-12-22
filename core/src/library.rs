@@ -4,9 +4,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-pub struct Library(PathBuf);
+pub struct Library(pub(crate) PathBuf);
 
-fn validate(file: &str) -> io::Result<()> {
+pub(crate) fn validate(file: &str) -> io::Result<()> {
     let stem = file.strip_suffix(".js").unwrap_or("");
     let device = stem
         .split('.')

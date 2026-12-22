@@ -5,7 +5,10 @@ pub mod language;
 pub mod health;
 pub mod highlight;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod index;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod library;
+pub mod metadata;
 pub mod preferences;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod profile;
