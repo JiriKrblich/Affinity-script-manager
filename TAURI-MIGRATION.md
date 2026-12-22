@@ -162,3 +162,8 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Referenční verze 1.4.2 se spustila přes `npm run start -- --user-data-dir=<dočasný adresář>`. Vytvořila oddělený profil a prázdnou knihovnu. Součet RSS hlavního procesu a tří pomocných procesů při jednom měření byl 421 220 KiB. RSS zahrnuje sdílené stránky. Samotný vývojový Electron.app měl 270 MiB. Jde o orientační hodnoty, měření distribuce a latence zbývá.
 - V místním ignorovaném adresáři `.codex/baseline` je 22 referenčních snímků z poslední kontroly Electronu s českými testovacími daty v obou motivech. Úzká velikost pokrývá knihovnu a dialog. Ostatní úzké obrazovky je třeba doplnit.
 - Vstupy bez osobních dat jsou v `core/tests/fixtures`. Doména example.invalid se používá pouze v testovacích datech.
+
+### MCP přes Rust na macOS arm64
+
+- `cargo test -p asm-affinity -- --include-ignored` ověřil proti spuštěnému Affinity 3 inicializaci SSE, načtení preamble, seznam knihovny a čtení verze přes execute_script v jedné relaci. Test nic neinstaluje. Spuštěný server při inicializaci vyžadoval protokol 2025-11-25. Samostatný test hlídá, že POST neopustí původní lokální server.
+- Zbývá otestovat čtení zdroje, náhled dokumentu, obnovu relace a chování při výpadcích.
