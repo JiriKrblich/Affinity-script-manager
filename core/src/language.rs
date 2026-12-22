@@ -12,12 +12,21 @@ pub const CATALOGS: [(&str, &str); 8] = [
 ];
 
 pub fn initial_language(locale: &str) -> &'static str {
-    let mut parts = locale.split(['-', '_']);
+    let mut parts = locale
+        .split(['.', '@'])
+        .next()
+        .unwrap_or_default()
+        .split(['-', '_']);
     let base = parts.next().unwrap_or_default();
     if base.eq_ignore_ascii_case("zh") {
-        return match parts.next().map(str::to_ascii_lowercase).as_deref() {
-            Some("cn" | "sg" | "hans") => "zh-CN",
-            _ => "en",
+        return if parts.any(|part| {
+            ["CN", "SG", "Hans"]
+                .iter()
+                .any(|tag| part.eq_ignore_ascii_case(tag))
+        }) {
+            "zh-CN"
+        } else {
+            "en"
         };
     }
     CATALOGS
@@ -50,6 +59,10 @@ mod tests {
             ("ko-KR", "ko"),
             ("zh-Hans-CN", "zh-CN"),
             ("zh_CN", "zh-CN"),
+            ("zh_CN.UTF-8", "zh-CN"),
+            ("zh-cmn-Hans-CN", "zh-CN"),
+            ("zh-Hant-TW", "en"),
+            ("cs_CZ.UTF-8", "cs"),
             ("zh-SG", "zh-CN"),
             ("zh-TW", "en"),
             ("de-DE", "de"),

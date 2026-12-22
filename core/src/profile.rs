@@ -27,24 +27,35 @@ fn read_json(path: &Path) -> io::Result<Value> {
     regular(path)?;
     serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)
 }
-pub fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+fn staged_json(path: &Path, value: &impl Serialize) -> io::Result<NamedTempFile> {
     let mut tmp = NamedTempFile::new_in(path.parent().ok_or_else(|| invalid("Invalid target"))?)?;
     serde_json::to_writer_pretty(&mut tmp, value)?;
     tmp.flush()?;
     tmp.as_file().sync_all()?;
-    tmp.persist(path)?;
+    Ok(tmp)
+}
+pub fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    staged_json(path, value)?.persist(path)?;
     Ok(())
 }
 
 pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
     let path = root.join(SETTINGS);
     if !path.try_exists()? {
-        return Ok(Preferences::from_legacy(
+        let initial = Preferences::from_legacy(
             &Value::Null,
             &Value::Null,
             locale,
             cfg!(target_os = "macos"),
-        ));
+        );
+        // Electron chooses the system language once. Never replace settings
+        // saved concurrently by another launch.
+        fs::create_dir_all(root)?;
+        match staged_json(&path, &initial)?.persist_noclobber(&path) {
+            Ok(_) => return Ok(initial),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => (),
+            Err(e) => return Err(e.error),
+        }
     }
     let pref: Preferences = serde_json::from_value(read_json(&path)?)?;
     if !pref.valid() {
@@ -228,6 +239,18 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+    #[test]
+    fn first_launch_language_survives_system_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("fresh");
+        let initial = preferences(&root, "zh_CN.UTF-8").unwrap();
+        assert_eq!(initial.language, "zh-CN");
+        assert_eq!(preferences(&root, "de-DE").unwrap(), initial);
+        let mut edited = initial;
+        edited.language = "ja".into();
+        save_preferences(&root, &edited).unwrap();
+        assert_eq!(preferences(&root, "cs-CZ").unwrap(), edited);
+    }
     #[test]
     fn failed_preference_writes_preserve_existing_data_and_clean_up() {
         let dir = tempdir().unwrap();

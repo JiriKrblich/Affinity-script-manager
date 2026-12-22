@@ -1,4 +1,4 @@
-use crate::language::initial_language;
+use crate::language::{CATALOGS, initial_language};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -84,7 +84,12 @@ impl Preferences {
                 .to_owned()
         };
         Self {
-            language: initial_language(config["language"].as_str().unwrap_or(locale)).into(),
+            language: match &config["language"] {
+                Value::Null => initial_language(locale),
+                Value::String(code) if CATALOGS.iter().any(|(id, _)| id == code) => code.as_str(),
+                _ => "en",
+            }
+            .into(),
             appearance: choice("appearance", &["light", "dark"], "dark"),
             tone: choice("tone", &TONES, "Midnight"),
             glass: flag("liquidGlass", mac),
@@ -143,6 +148,25 @@ impl Preferences {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn explicit_legacy_language_takes_precedence_over_the_system() {
+        for (id, _) in CATALOGS {
+            let pref =
+                Preferences::from_legacy(&json!({"language":id}), &Value::Null, "cs-CZ", false);
+            assert_eq!(pref.language, id);
+        }
+        for (value, expected) in [
+            (Value::Null, "cs"),
+            (json!(123), "en"),
+            (json!("de-AT"), "en"),
+            (json!("../cs"), "en"),
+        ] {
+            let pref =
+                Preferences::from_legacy(&json!({"language":value}), &Value::Null, "cs-CZ", false);
+            assert_eq!(pref.language, expected);
+        }
+    }
+
     #[test]
     fn platform_defaults_and_bad_values() {
         for mac in [false, true] {
