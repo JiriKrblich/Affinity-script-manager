@@ -176,7 +176,7 @@ impl Server {
             trace,
             bridge: Bridge {
                 installing: Mutex::new(()),
-                session: Mutex::new(None),
+                session: Default::default(),
                 test_server: Some((base, Duration::from_millis(500))),
             },
         }
@@ -498,4 +498,28 @@ async fn stalled_first_endpoint_falls_back_before_calling_any_tool() {
     let trace = server.trace.lock().unwrap();
     assert_eq!(trace.sessions, 1);
     assert!(trace.tools.is_empty());
+}
+
+#[tokio::test]
+async fn idle_connection_expires_and_next_read_opens_a_new_session() {
+    let server = Server::new(vec![Response::Ok, Response::Ok, Response::Ok]);
+    let cache = &server.bridge.session;
+    server.bridge.titles().await.unwrap();
+    {
+        let mut guard = cache.lock().await;
+        let session = guard.as_mut().unwrap();
+        session.expiry.take().unwrap().abort();
+        session.keep_alive(cache, Duration::from_millis(20));
+        // Simulate an exchange that holds the cache past the original deadline.
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        session.keep_alive(cache, Duration::from_millis(100));
+    }
+    tokio::task::yield_now().await;
+    assert!(cache.lock().await.is_some());
+    server.bridge.wait_for_idle_release().await;
+    assert_eq!(server.bridge.titles().await.unwrap(), ["Grid"]);
+    assert_eq!(server.bridge.titles().await.unwrap(), ["Grid"]);
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.sessions, 2);
+    assert_eq!(trace.tools, ["list_library_scripts"; 3]);
 }

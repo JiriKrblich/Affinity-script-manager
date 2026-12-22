@@ -367,3 +367,7 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 - Samostatný profil s dlouhým jménem a českými znaky. Záhlaví po úpravě zkracuje název výpustkou a přesouvá ovládání na další řádek. Plný název zůstal v editovatelném poli.
 - Při deseti souběžných spojeních testovacích aplikací s Affinity vypršely čtyři živé testy MCP. Po ukončení tří instancí prošlo všech 22 testů asm-affinity bez restartu Affinity. Není tím potvrzen pevný limit připojení.
 - Nativní IME má při skládání textu přednost před zvýrazněním. Fyzické zadání přes IME zbývá ověřit.
+
+### Životnost připojení MCP
+
+Po 120 sekundách bez požadavků klient zahodí nečinné SSE spojení. Časovač čeká na dokončení aktivní operace a kontroluje identitu relace. Test živého Affinity se zkrácenou lhůtou ověřil opětovné načtení knihovny po uvolnění spojení. Simulovaný server ověřil obnovu lhůty, přechod na další adresu i zachování obou chyb. Celá nativní sada včetně volitelných testů prošla sériově (35 + 2 + 25 + 79 + 1).

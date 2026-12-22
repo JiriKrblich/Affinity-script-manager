@@ -4,7 +4,7 @@ use eventsource_stream::Eventsource;
 use futures_util::{StreamExt, stream::BoxStream};
 use reqwest::{Client, Url, redirect::Policy};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::{sync::Mutex, time::timeout};
 
 type Result<T> = std::result::Result<T, String>;
@@ -12,7 +12,7 @@ type Events = BoxStream<'static, Result<(String, String)>>;
 
 #[derive(Default)]
 pub struct Bridge {
-    session: Mutex<Option<Session>>,
+    session: Arc<Mutex<Option<Session>>>,
     installing: Mutex<()>,
     #[cfg(test)]
     test_server: Option<(Url, Duration)>,
@@ -61,7 +61,11 @@ fn repeatable(name: &str) -> bool {
     )
 }
 
+const IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+
 struct Session {
+    idle_until: tokio::time::Instant,
+    expiry: Option<tokio::task::JoinHandle<()>>,
     http: Client,
     endpoint: Url,
     events: Events,
@@ -77,7 +81,45 @@ fn endpoint(base: &Url, path: &str) -> Result<Url> {
     Ok(url)
 }
 
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(task) = self.expiry.take() {
+            task.abort();
+        }
+    }
+}
+
 impl Session {
+    // One sleeping task per connection, never one per SDK topic. The caller
+    // holds the cache lock for the entire exchange, including the new deadline.
+    fn keep_alive(&mut self, cache: &Arc<Mutex<Option<Self>>>, idle: Duration) {
+        self.idle_until = tokio::time::Instant::now() + idle;
+        if self.expiry.is_some() {
+            return;
+        }
+        let cache = Arc::downgrade(cache);
+        let mut deadline = self.idle_until;
+        self.expiry = Some(tokio::spawn(async move {
+            loop {
+                tokio::time::sleep_until(deadline).await;
+                let Some(cache) = cache.upgrade() else { return };
+                let mut guard = cache.lock().await;
+                let Some(session) = guard.as_mut() else {
+                    return;
+                };
+                if session.expiry.as_ref().map(|task| task.id()) != Some(tokio::task::id()) {
+                    return;
+                }
+                deadline = session.idle_until;
+                if deadline <= tokio::time::Instant::now() {
+                    session.expiry.take();
+                    guard.take();
+                    return;
+                }
+            }
+        }));
+    }
+
     async fn connect(bases: Vec<Url>, per_host: Duration) -> Result<Self> {
         let http = Client::builder()
             .no_proxy()
@@ -116,6 +158,8 @@ impl Session {
             return Err("Expected endpoint event".into());
         }
         let mut s = Self {
+            idle_until: tokio::time::Instant::now(),
+            expiry: None,
             http,
             endpoint: endpoint(&base, path.trim())?,
             events,
@@ -194,6 +238,17 @@ impl Session {
 }
 
 impl Bridge {
+    #[cfg(test)]
+    async fn wait_for_idle_release(&self) {
+        timeout(Duration::from_secs(2), async {
+            while self.session.lock().await.is_some() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("idle MCP session was not released");
+    }
+
     pub async fn titles(&self) -> Result<Vec<String>> {
         let list = self.call("list_library_scripts", json!({})).await?;
         let mut titles = Vec::new();
@@ -363,6 +418,7 @@ impl Bridge {
             match result {
                 Ok(reply) => {
                     let version = session.version.clone();
+                    session.keep_alive(&self.session, IDLE_TIMEOUT);
                     *guard = Some(session);
                     return match reply {
                         Reply::Rejected(msg) => Err(Failure::Rpc(msg)),
@@ -460,8 +516,14 @@ mod tests {
             !titles.is_empty(),
             preview.is_some()
         );
-        // Simulate a discarded connection without closing the user's app.
-        bridge.session.lock().await.take();
+        // Exercise real expiry and reconnection without closing Affinity.
+        {
+            let mut guard = bridge.session.lock().await;
+            let session = guard.as_mut().unwrap();
+            session.expiry.take().unwrap().abort();
+            session.keep_alive(&bridge.session, Duration::from_millis(50));
+        }
+        bridge.wait_for_idle_release().await;
         bridge.titles().await.unwrap();
     }
 
