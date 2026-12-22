@@ -6,6 +6,7 @@ use asm_core::metadata::{Metadata, Script, stem};
 mod health;
 mod icons;
 mod library;
+mod mutation;
 mod nav;
 mod resources;
 use icons::icon;
@@ -121,6 +122,27 @@ fn App() -> impl IntoView {
     });
     let original = RwSignal::new(None::<String>);
     let filename = RwSignal::new(String::new());
+    let edited_file = Memo::new(move |_| original.with(|s| s.is_some()).then(|| selected.get()));
+    let file_changed = Callback::new(move |(old, new): (String, Option<String>)| {
+        if edited_file.get_untracked().as_ref() != Some(&old) {
+            return;
+        }
+        if let Some(new) = new {
+            selected.set(new.clone());
+            if filename.get_untracked() == old {
+                filename.set(new);
+            }
+        } else {
+            original.set(None);
+            selected.set(String::new());
+            if !dirty.get_untracked() {
+                filename.set(String::new());
+                code.set(String::new());
+                output.set(String::new());
+                preview.set(None);
+            }
+        }
+    });
     let scanning = RwSignal::new(false);
     let connecting = RwSignal::new(false);
     let local_error = RwSignal::new(None::<String>);
@@ -428,7 +450,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">

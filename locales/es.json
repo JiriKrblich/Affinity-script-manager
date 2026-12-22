@@ -218,6 +218,8 @@
   "upload.saveScript": "Guardar script",
   "download.toLibrary": "Descargar a la biblioteca",
   "download.saveAs": "Guardar como",
+  "local.trash": "Mover a la papelera",
+  "local.trashConfirm": "¿Mover {name} a la papelera? Se conservará cualquier copia instalada en Affinity.",
   "rename.heading": "Renombrar archivo",
   "rename.fileName": "Nombre del archivo",
   "rename.preview": "Se convertirá en {name}",

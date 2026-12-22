@@ -218,6 +218,8 @@
   "upload.saveScript": "Skript speichern",
   "download.toLibrary": "In Bibliothek herunterladen",
   "download.saveAs": "Speichern unter",
+  "local.trash": "In den Papierkorb",
+  "local.trashConfirm": "{name} in den Papierkorb verschieben? Eine installierte Kopie in Affinity bleibt erhalten.",
   "rename.heading": "Datei umbenennen",
   "rename.fileName": "Dateiname",
   "rename.preview": "Neuer Name: {name}",

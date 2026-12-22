@@ -218,6 +218,8 @@
   "upload.saveScript": "Enregistrer le script",
   "download.toLibrary": "Télécharger dans la bibliothèque",
   "download.saveAs": "Enregistrer sous",
+  "local.trash": "Mettre à la corbeille",
+  "local.trashConfirm": "Mettre {name} à la corbeille ? Toute copie installée dans Affinity sera conservée.",
   "rename.heading": "Renommer le fichier",
   "rename.fileName": "Nom du fichier",
   "rename.preview": "Deviendra {name}",

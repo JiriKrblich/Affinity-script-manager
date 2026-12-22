@@ -18,6 +18,9 @@ pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Resu
 
 #[component]
 pub fn Library(
+    edited_file: Memo<Option<String>>,
+    dirty: RwSignal<bool>,
+    file_changed: Callback<(String, Option<String>)>,
     watched: crate::watched::Watched,
     query: RwSignal<String>,
     w: Workspace,
@@ -60,6 +63,15 @@ pub fn Library(
         });
     });
     let selected = RwSignal::new(None::<String>);
+    let mutation = RwSignal::new(None::<(Script, bool)>);
+    let cancel_mutation = Callback::new(move |()| mutation.set(None));
+    let changed = Callback::new(move |(old, new): (String, Option<String>)| {
+        mutation.set(None);
+        selected.set(new.clone());
+        file_changed.run((old, new));
+        update_favorites.run(None);
+        refresh.run(true);
+    });
     let download = RwSignal::new(None::<String>);
     let close_download = Callback::new(move |()| download.set(None));
     let downloaded = Callback::new(move |file: String| {
@@ -85,6 +97,7 @@ pub fn Library(
     });
     let details = RwSignal::new(w.prefs.with_untracked(|p| p.details));
     view! {
+        {move ||mutation.get().map(|(item,remove)|view!{<crate::mutation::Dialog w item remove busy close=cancel_mutation changed/>})}
         {move ||download.get().map(|title|view!{<crate::transfer::Download w title busy close=close_download saved=downloaded/>})}
         <main class="main" id="main">
           <div class="screen">
@@ -135,15 +148,16 @@ pub fn Library(
                         <Show when=move ||!local.get()>
                           <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.toLibrary")
                             on:click=move |e|{e.stop_propagation();download.set(Some(file.get_value()));}>{icon("download",15)}</button>
+                          <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.saveAs")
+                            on:click=move |e|{e.stop_propagation();crate::transfer::export(file.get_value(),true,busy);}>{icon("folderDown",15)}</button>
                         </Show>
-                        <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.saveAs")
-                          on:click=move |e|{e.stop_propagation();crate::transfer::export(file.get_value(),!local.get_untracked(),busy);}>{icon("folderDown",15)}</button>
                         <Show when=move ||local.get()&&!installed()>
-                          <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:keydown=move |e|e.stop_propagation()
-                            on:click=move |e|{e.stop_propagation();install.run(item.get_value());}>{move ||w.t("community.install")}</button>
+                          <button class="icon-btn" title=move ||w.t("community.install") disabled=move ||busy.get()||!connected.get()
+                            on:click=move |e|{e.stop_propagation();install.run(item.get_value());}>{icon("install",15)}</button>
                         </Show>
                         <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
-                       on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button></div>
+                          on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button>
+                      </div>
                     </div>
                   }
                }/>
@@ -173,6 +187,16 @@ pub fn Library(
              </Show>
              <button class="accent-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("nav.codeEditor")}</button>
             </div>
+            <Show when=move ||local.get()>
+              <div class="detail-more">
+                <button class="icon-btn" title=move ||w.t("action.rename") disabled=move ||busy.get()||pending.get()
+                  on:click=move |_|if let Some(s)=choice.get_untracked(){mutation.set(Some((s,false)))}>{icon("rename",15)}</button>
+                <button class="icon-btn" title=move ||w.t("download.saveAs") disabled=move ||busy.get()
+                  on:click=move |_|if let Some(s)=choice.get_untracked(){crate::transfer::export(s.file,false,busy)}>{icon("download",15)}</button>
+                <button class="icon-btn danger" title=move ||w.t("local.trash") disabled=move ||busy.get()||pending.get()||(dirty.get()&&choice.with(|s|s.as_ref().is_some_and(|s|edited_file.get().as_ref()==Some(&s.file))))
+                  on:click=move |_|if let Some(s)=choice.get_untracked(){mutation.set(Some((s,true)))}>{icon("trash",15)}</button>
+              </div>
+            </Show>
           </aside>
         </Show>
     }

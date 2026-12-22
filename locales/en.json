@@ -218,6 +218,8 @@
   "upload.saveScript": "Save Script",
   "download.toLibrary": "Download to Library",
   "download.saveAs": "Save as",
+  "local.trash": "Move to Trash",
+  "local.trashConfirm": "Move {name} to the system trash? This keeps any installed copy in Affinity.",
   "rename.heading": "Rename File",
   "rename.fileName": "File name",
   "rename.preview": "Will become {name}",

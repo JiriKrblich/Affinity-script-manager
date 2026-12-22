@@ -218,6 +218,8 @@
   "upload.saveScript": "스크립트 저장",
   "download.toLibrary": "라이브러리에 다운로드",
   "download.saveAs": "다른 이름으로 저장",
+  "local.trash": "휴지통으로 이동",
+  "local.trashConfirm": "{name}을(를) 휴지통으로 이동하시겠습니까? Affinity에 설치된 사본은 유지됩니다.",
   "rename.heading": "파일 이름 변경",
   "rename.fileName": "파일 이름",
   "rename.preview": "변경될 이름: {name}",

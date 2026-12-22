@@ -218,6 +218,8 @@
   "upload.saveScript": "Uložit skript",
   "download.toLibrary": "Stáhnout do knihovny",
   "download.saveAs": "Uložit jako",
+  "local.trash": "Přesunout do koše",
+  "local.trashConfirm": "Přesunout soubor {name} do koše? Nainstalovaná kopie v Affinity zůstane zachovaná.",
   "rename.heading": "Přejmenovat soubor",
   "rename.fileName": "Název souboru",
   "rename.preview": "Nový název: {name}",
