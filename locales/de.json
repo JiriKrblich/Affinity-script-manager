@@ -233,6 +233,8 @@
   "local.trash": "In den Papierkorb",
   "local.trashConfirm": "{name} in den Papierkorb verschieben? Eine installierte Kopie in Affinity bleibt erhalten.",
   "rename.heading": "Datei umbenennen",
+  "ui.toggleSidebar": "Seitenleiste ein- oder ausblenden",
+  "ui.scriptCount": "Skripte ({count})",
   "rename.fileName": "Dateiname",
   "rename.preview": "Neuer Name: {name}",
   "rename.invalid": "Geben Sie einen gültigen Namen ein.",

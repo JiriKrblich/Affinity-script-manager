@@ -233,6 +233,8 @@
   "local.trash": "ゴミ箱に移動",
   "local.trashConfirm": "{name} をゴミ箱に移動しますか？Affinity にインストール済みのコピーは残ります。",
   "rename.heading": "ファイル名を変更",
+  "ui.toggleSidebar": "サイドバーの表示切り替え",
+  "ui.scriptCount": "スクリプト ({count})",
   "rename.fileName": "ファイル名",
   "rename.preview": "変更後: {name}",
   "rename.invalid": "有効な名前を入力してください。",

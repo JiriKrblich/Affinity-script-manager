@@ -39,7 +39,7 @@ pub fn Status(
     w: Workspace,
     query: RwSignal<String>,
     connected: RwSignal<bool>,
-    status: RwSignal<String>,
+    status: RwSignal<crate::BridgeStatus>,
 ) -> impl IntoView {
     let result = RwSignal::new(None::<Result<Health, String>>);
     let entries = RwSignal::new(Vec::<Entry>::new());
@@ -62,14 +62,7 @@ pub fn Status(
                 return;
             }
             connected.set(reply.is_ok());
-            status.set(format!(
-                "Affinity · {}",
-                t(if reply.is_ok() {
-                    "connected"
-                } else {
-                    "disconnected"
-                })
-            ));
+            status.set(crate::BridgeStatus::Health(reply.is_ok()));
             match &reply {
                 Ok(health) => {
                     log(

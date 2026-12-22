@@ -233,6 +233,8 @@
   "local.trash": "移到废纸篓",
   "local.trashConfirm": "将 {name} 移到废纸篓？已安装在 Affinity 中的副本将保留。",
   "rename.heading": "重命名文件",
+  "ui.toggleSidebar": "切换侧边栏",
+  "ui.scriptCount": "脚本 ({count})",
   "rename.fileName": "文件名",
   "rename.preview": "将更名为 {name}",
   "rename.invalid": "请输入有效名称。",

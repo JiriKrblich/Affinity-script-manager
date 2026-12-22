@@ -233,6 +233,8 @@
   "local.trash": "휴지통으로 이동",
   "local.trashConfirm": "{name}을(를) 휴지통으로 이동하시겠습니까? Affinity에 설치된 사본은 유지됩니다.",
   "rename.heading": "파일 이름 변경",
+  "ui.toggleSidebar": "사이드바 전환",
+  "ui.scriptCount": "스크립트 ({count})",
   "rename.fileName": "파일 이름",
   "rename.preview": "변경될 이름: {name}",
   "rename.invalid": "올바른 이름을 입력하세요.",

@@ -233,6 +233,8 @@
   "local.trash": "Mover a la papelera",
   "local.trashConfirm": "¿Mover {name} a la papelera? Se conservará cualquier copia instalada en Affinity.",
   "rename.heading": "Renombrar archivo",
+  "ui.toggleSidebar": "Mostrar u ocultar la barra lateral",
+  "ui.scriptCount": "Scripts ({count})",
   "rename.fileName": "Nombre del archivo",
   "rename.preview": "Se convertirá en {name}",
   "rename.invalid": "Introduce un nombre válido.",

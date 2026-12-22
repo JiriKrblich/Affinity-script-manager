@@ -49,7 +49,7 @@ pub fn Sidebar(
     view! {
         <aside class="sidebar" class:collapsed=collapsed>
           <div class="brand-lockup" data-tauri-drag-region="">
-             <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label="Toggle sidebar"
+             <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label=move||w.t("ui.toggleSidebar")
                 on:click=move |_|w.persist(|p|p.collapsed = !p.collapsed)>{icon("chevronL",14)}</button>
           </div>
           <nav class="nav" id="nav">

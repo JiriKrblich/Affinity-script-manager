@@ -233,6 +233,8 @@
   "local.trash": "Přesunout do koše",
   "local.trashConfirm": "Přesunout soubor {name} do koše? Nainstalovaná kopie v Affinity zůstane zachovaná.",
   "rename.heading": "Přejmenovat soubor",
+  "ui.toggleSidebar": "Přepnout postranní lištu",
+  "ui.scriptCount": "Skripty ({count})",
   "rename.fileName": "Název souboru",
   "rename.preview": "Nový název: {name}",
   "rename.invalid": "Zadejte platný název.",

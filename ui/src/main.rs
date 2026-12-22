@@ -50,6 +50,26 @@ async fn message(text: String, confirm: bool) -> bool {
         .unwrap_or(false)
 }
 
+enum BridgeStatus {
+    Checking,
+    Library(usize),
+    Health(bool),
+    Error(String),
+}
+
+impl BridgeStatus {
+    fn label(&self, w: settings::Workspace) -> String {
+        let detail = match self {
+            Self::Checking => return w.t("affinityStatus.checking"),
+            Self::Library(count) => w.t("ui.scriptCount").replace("{count}", &count.to_string()),
+            Self::Health(true) => w.t("affinityStatus.connected"),
+            Self::Health(false) => w.t("affinityStatus.disconnected"),
+            Self::Error(error) => return error.clone(),
+        };
+        format!("Affinity · {detail}")
+    }
+}
+
 async fn discard(w: settings::Workspace, dirty: Memo<bool>) -> bool {
     !dirty.get_untracked() || message(untrack(|| w.t("editor.discard")), true).await
 }
@@ -106,7 +126,7 @@ fn App() -> impl IntoView {
     let docs = docs::Docs::default();
     let browser = community::Browser::default();
     let query = RwSignal::new(String::new());
-    let status = RwSignal::new(String::new());
+    let status = RwSignal::new(BridgeStatus::Checking);
     let code = RwSignal::new(String::new());
     let selected = RwSignal::new(String::new());
 
@@ -155,7 +175,7 @@ fn App() -> impl IntoView {
             };
             match call(command, json!({"name":name})).await {
                 Ok(keys) => favorites.set(keys),
-                Err(e) => status.set(e),
+                Err(e) => status.set(BridgeStatus::Error(e)),
             }
             pending.set(false);
         });
@@ -192,7 +212,7 @@ fn App() -> impl IntoView {
         let question = dirty.get().then(|| w.t("editor.discard"));
         spawn_local(async move {
             if let Err(e) = call::<()>("protect_editor", json!({"question":question})).await {
-                status.set(e);
+                status.set(BridgeStatus::Error(e));
             }
         });
     });
@@ -266,18 +286,18 @@ fn App() -> impl IntoView {
     refresh_local();
     let refresh = move || {
         connecting.set(true);
-        status.set("Connecting…".into());
+        status.set(BridgeStatus::Checking);
         spawn_local(async move {
             match call::<Vec<String>>("library", json!({})).await {
                 Ok(list) => {
                     connected.set(true);
-                    status.set(format!("Affinity · {} scripts", list.len()));
+                    status.set(BridgeStatus::Library(list.len()));
                     scripts.set(list);
                 }
                 Err(e) => {
                     scripts.set(vec![]);
                     connected.set(false);
-                    status.set(e)
+                    status.set(BridgeStatus::Error(e))
                 }
             }
             connecting.set(false);
@@ -522,7 +542,7 @@ fn App() -> impl IntoView {
     let open = Callback::new(move |target: &'static str| {
         spawn_local(async move {
             if let Err(e) = call::<()>("open_target", json!({"target":target})).await {
-                status.set(e);
+                status.set(BridgeStatus::Error(e));
             }
         })
     });
@@ -642,7 +662,7 @@ fn App() -> impl IntoView {
                       <div class="editor-header">
                         <button class="gh-btn compact" id="ed-back" title=move ||w.t("nav.myScripts") on:click=move |_|navigate.run("local")>{icon("back",15)}</button>
                         <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
-                          <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
+                          <input type="text" placeholder=move||format!("{}.js",w.t("rename.fileName")) aria-label=move||w.t("rename.fileName") prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
                         </div>
                         <Show when=move||edited_file.with(Option::is_some)>
                           <button class="gh-btn compact" id="ed-reload" title=move||w.t("editor.reloadTitle") disabled=move||busy.get() on:click=move |_|open_source(selected.get_untracked(),true)>{move||w.t("editor.reload")}</button>
@@ -662,7 +682,7 @@ fn App() -> impl IntoView {
                 </main>
                </Show>
               </div>
-              <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.get()}</button><button id="brand-version" title=move||w.t("release.check") disabled=move||checking.get() on:click=move |_|check_release(true)>
+              <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.with(|state|state.label(w))}</button><button id="brand-version" title=move||w.t("release.check") disabled=move||checking.get() on:click=move |_|check_release(true)>
                 <span aria-live="polite">{move||match feedback.get(){""=>String::new(),key=>format!("{} · ",w.t(key))}}</span>
                 "v" {env!("CARGO_PKG_VERSION")}{move||checking.get().then_some(" …")}
               </button></footer>

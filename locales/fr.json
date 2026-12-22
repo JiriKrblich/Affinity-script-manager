@@ -233,6 +233,8 @@
   "local.trash": "Mettre à la corbeille",
   "local.trashConfirm": "Mettre {name} à la corbeille ? Toute copie installée dans Affinity sera conservée.",
   "rename.heading": "Renommer le fichier",
+  "ui.toggleSidebar": "Afficher ou masquer la barre latérale",
+  "ui.scriptCount": "Scripts ({count})",
   "rename.fileName": "Nom du fichier",
   "rename.preview": "Deviendra {name}",
   "rename.invalid": "Saisissez un nom valide.",
