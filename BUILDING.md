@@ -1,0 +1,41 @@
+# Building the Tauri 2 preview
+
+Run commands from the repository root. The Rust workspace uses Trunk to compile the Leptos UI to WebAssembly. Node and npm are unnecessary for this build. Trunk and wasm-bindgen generate the loader and WebView bindings. User scripts remain JavaScript files interpreted by Affinity.
+
+Use stable Rust with Cargo, the native development tools for your OS and a Bash shell (Git Bash on Windows). On macOS install Xcode command line tools. On Windows use the MSVC Rust toolchain, Visual Studio C++ tools for the target architectures and WebView2. For Ubuntu 24.04 see the package list in [the packaging workflow](.github/workflows/tauri-packages.yml).
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install tauri-cli --version '=2.13.1' --locked
+cargo install trunk --version '=0.22.3' --locked
+cargo tauri dev --no-watch
+```
+
+Restart the command after changing UI sources. Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. A matching identifier alone does not migrate Electron preferences. Import the old profile in Settings. Custom script directories remain linked.
+
+## Verification
+
+```sh
+(cd ui && trunk build --release)
+cargo test --locked --workspace --exclude asm-ui
+cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
+cargo clippy --locked -p asm-ui --target wasm32-unknown-unknown -- -D warnings
+cargo clippy --locked --workspace --exclude asm-ui --all-targets -- -D warnings
+```
+
+The packaging tests inspect the generated web directory after Trunk finishes. Other ignored tests require local fixtures, network access or a running Affinity instance.
+
+## Installers
+
+Run `bash build.sh --plan all` for the host-specific command list. Install missing Rust targets with `rustup target add` first.
+
+| Host | Command | Output |
+| --- | --- | --- |
+| macOS | `bash build.sh universal` | Universal app and DMG. Requires both `aarch64-apple-darwin` and `x86_64-apple-darwin`. |
+| macOS | `bash build.sh x64` or `bash build.sh arm64` | Single-architecture app and DMG |
+| Windows | `bash build.sh x64` or `bash build.sh arm64` | Per-user NSIS installer |
+| Linux | `bash build.sh native` | AppImage for the host architecture. Use a separate machine or runner per architecture. |
+
+Find bundles under `target/<target>/release/bundle/`. The optional `--debug` flag after the architecture selects a debug native binary. The packaging workflow is manual and stores test artifacts for seven days. It does not publish releases.
+
+For local macOS checks use an ad hoc identity (`APPLE_SIGNING_IDENTITY=-`) without notarization credentials. Public distribution still requires Developer ID signing, notarization and verification on a separate Mac. The Tauri build enables the hardened runtime and uses no Electron-specific runtime entitlements.

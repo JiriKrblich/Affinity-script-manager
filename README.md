@@ -1,5 +1,7 @@
 # Script Manager for Affinity
 
+For the Tauri 2 preview, see [Building and testing](BUILDING.md). The screenshots below show the Electron release.
+
 The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
 ![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
 
