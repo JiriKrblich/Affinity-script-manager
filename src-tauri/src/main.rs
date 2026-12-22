@@ -65,6 +65,7 @@ fn main() {
             local::favorites,
             local::toggle_favorite,
             local::local_files,
+            local::library_source,
             local::install_script,
             local::local_read,
             local::rename_local,

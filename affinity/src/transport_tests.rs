@@ -19,6 +19,8 @@ enum Response {
     Rpc,
     Malformed,
     Missing,
+    Empty,
+    Image,
 }
 #[derive(Default, Debug)]
 struct Trace {
@@ -133,6 +135,12 @@ impl Server {
                                 Response::Rpc => {
                                     reply["error"] =
                                         json!({"code":-32602,"message":"invalid input"})
+                                }
+                                Response::Empty => {
+                                    reply["result"] = json!({"content":[{"type":"text","text":""}]})
+                                }
+                                Response::Image => {
+                                    reply["result"] = json!({"content":[{"type":"image","mimeType":"image/png","data":"YQ=="}]})
                                 }
                                 Response::Missing => {
                                     reply["result"] = json!({"isError":true,"content":[{"type":"text","text":"Script not found"}]})
@@ -322,5 +330,36 @@ async fn install_sends_exact_script_once() {
             trace.writes,
             [json!({"title":"Custom Title","description":"A B","code":code})]
         );
+    }
+}
+
+#[tokio::test]
+async fn no_document_skips_render() {
+    let server = Server::new(vec![Response::Empty]);
+    assert_eq!(server.bridge.preview().await.unwrap(), None);
+    assert_eq!(server.trace.lock().unwrap().tools, ["execute_script"]);
+}
+#[tokio::test]
+async fn run_then_preview_never_installs_or_replays_the_user_script() {
+    for render in [Response::Image, Response::Drop] {
+        let success = matches!(render, Response::Image);
+        let server = Server::new(vec![Response::Ok, Response::Ok, render]);
+        let output = server.bridge.execute("console.log('Grid')").await.unwrap();
+        let image = server.bridge.preview().await;
+        assert_eq!(output, "Grid");
+        if success {
+            assert_eq!(
+                image.unwrap().as_deref(),
+                Some("data:image/png;base64,YQ==")
+            );
+        } else {
+            assert!(image.is_err());
+        }
+        let trace = server.trace.lock().unwrap();
+        assert_eq!(
+            trace.tools,
+            ["execute_script", "execute_script", "render_spread"]
+        );
+        assert!(trace.writes.is_empty());
     }
 }

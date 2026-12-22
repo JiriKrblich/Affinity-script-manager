@@ -87,6 +87,26 @@ pub async fn remove_watched_folder(app: AppHandle, folder: String) -> Result<(),
 }
 
 #[tauri::command]
+pub async fn library_source(
+    app: AppHandle,
+    file: String,
+    folder: Option<String>,
+) -> Result<String, String> {
+    if let Some(folder) = folder {
+        let root = crate::profiles::active(&app)?;
+        let name = file;
+        tauri::async_runtime::spawn_blocking(move || {
+            asm_core::watched::native::read_script(&root, std::path::Path::new(&folder), &name)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    } else {
+        local_read(app, file).await
+    }
+}
+
+#[tauri::command]
 pub async fn install_script(
     app: AppHandle,
     bridge: tauri::State<'_, asm_affinity::Bridge>,
@@ -94,18 +114,7 @@ pub async fn install_script(
     folder: Option<String>,
     title: String,
 ) -> Result<bool, String> {
-    let source = if let Some(folder) = folder {
-        let root = crate::profiles::active(&app)?;
-        let name = file.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            asm_core::watched::native::read_script(&root, std::path::Path::new(&folder), &name)
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?
-    } else {
-        local_read(app, file.clone()).await?
-    };
+    let source = library_source(app, file.clone(), folder).await?;
     if asm_core::metadata::parse(&source, &file).name != title {
         return Err("Script title changed. Refresh the list.".into());
     }
