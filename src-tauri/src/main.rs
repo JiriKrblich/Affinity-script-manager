@@ -35,6 +35,8 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(files::Imports::default())
+        .on_window_event(files::drop_event)
         .manage(folders::Pending::default())
         .manage(Bridge::default())
         .invoke_handler(tauri::generate_handler![
@@ -46,6 +48,8 @@ fn main() {
             profiles::switch_profile,
             files::open_target,
             files::pick_scripts,
+            files::close_import,
+            files::save_import,
             affinity_health,
             library,
             read_script,

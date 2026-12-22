@@ -1,8 +1,9 @@
-use asm_core::archive::{MAX_ARCHIVE, decode};
-use serde::Serialize;
-use std::{fs, io::Read, path::Path};
-use tauri::AppHandle;
-
+use asm_core::{
+    import::{Item, Report, native::Batch},
+    library::Library,
+};
+use std::{path::PathBuf, sync::Mutex};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 #[tauri::command]
 pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
     match target.as_str() {
@@ -19,85 +20,82 @@ pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-#[derive(Serialize)]
-pub struct Draft {
-    name: String,
-    code: String,
+#[derive(Default)]
+pub struct Imports {
+    dropped: Mutex<Vec<PathBuf>>,
+    current: Mutex<(u64, Option<Batch>)>,
 }
 
-fn import(path: &Path) -> Result<Vec<Draft>, String> {
-    let ext = path
-        .extension()
-        .and_then(|v| v.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .map_err(|e| e.to_string())?
-        .take(MAX_ARCHIVE as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_ARCHIVE {
-        return Err("File exceeds 16 MiB".into());
+pub fn drop_event(window: &tauri::Window, event: &WindowEvent) {
+    if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+        let state = window.state::<Imports>();
+        if let Ok(mut dropped) = state.dropped.lock() {
+            dropped.clone_from(paths);
+            drop(dropped);
+            let _ = window.emit("scripts-dropped", ());
+        }
     }
-    if ext == "js" {
-        let name = path
-            .file_name()
-            .and_then(|v| v.to_str())
-            .ok_or("Invalid filename")?
-            .to_owned();
-        return Ok(vec![Draft {
-            name,
-            code: String::from_utf8(bytes).map_err(|e| e.to_string())?,
-        }]);
-    }
-    if !matches!(ext.as_str(), "afscript" | "afscripts") {
-        return Err("Unsupported file".into());
-    }
-    let archive = decode(&bytes, ext == "afscripts").ok_or("Invalid Affinity archive")?;
-    let field = |s: &str| {
-        s.replace(['\n', '\r', '\u{2028}', '\u{2029}'], " ")
-            .replace("*/", "* /")
-    };
-    Ok(archive
-        .scripts
-        .into_iter()
-        .map(|s| Draft {
-            name: format!(
-                "{}.js",
-                s.name
-                    .replace(['/', '\\', ':', '<', '>', '"', '|', '?', '*'], "-")
-            ),
-            code: format!(
-                "/**\n * name: {}\n * description: {}\n */\n\n{}",
-                field(&s.name),
-                field(&s.description),
-                s.code
-            ),
-        })
-        .collect())
 }
 
 #[tauri::command]
-pub async fn pick_scripts() -> Result<Vec<Draft>, String> {
-    let files = rfd::AsyncFileDialog::new()
-        .add_filter("Scripts", &["js", "afscript", "afscripts"])
-        .pick_files()
+pub async fn pick_scripts(
+    state: State<'_, Imports>,
+    dropped: bool,
+) -> Result<Option<(u64, Vec<Item>)>, String> {
+    let paths = if dropped {
+        std::mem::take(&mut *state.dropped.lock().map_err(|_| "Drop unavailable")?)
+    } else {
+        rfd::AsyncFileDialog::new()
+            .add_filter("Scripts", &["js", "afscript", "afscripts"])
+            .pick_files()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| f.path().to_owned())
+            .collect()
+    };
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    let batch = tauri::async_runtime::spawn_blocking(move || Batch::read(paths))
         .await
-        .unwrap_or_default();
+        .map_err(|e| e.to_string())??;
+    let items = batch.items();
+    let mut slot = state.current.lock().map_err(|_| "Import unavailable")?;
+    slot.0 += 1;
+    slot.1 = Some(batch);
+    Ok(Some((slot.0, items)))
+}
+fn take(state: &Imports, id: u64) -> Result<Batch, String> {
+    let mut slot = state.current.lock().map_err(|_| "Import unavailable")?;
+    if slot.0 != id {
+        return Err("Selection changed".into());
+    }
+    slot.1.take().ok_or("Selection expired".into())
+}
+#[tauri::command]
+pub fn close_import(
+    state: State<'_, Imports>,
+    id: u64,
+    editor: Option<usize>,
+) -> Result<Option<(String, String)>, String> {
+    let batch = take(&state, id)?;
+    Ok(editor
+        .and_then(|i| batch.draft(i))
+        .map(|(name, code)| (name.to_owned(), code.to_owned())))
+}
+#[tauri::command]
+pub async fn save_import(
+    app: AppHandle,
+    state: State<'_, Imports>,
+    id: u64,
+    selection: Vec<usize>,
+) -> Result<Vec<Report>, String> {
+    let root = crate::profiles::library_path(&app)?;
+    let batch = take(&state, id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut drafts = Vec::new();
-        let mut bytes = 0;
-        for file in files {
-            for draft in import(file.path())? {
-                bytes += draft.code.len();
-                if bytes > 64 * 1024 * 1024 || drafts.len() >= 1000 {
-                    return Err("Select fewer scripts at once".into());
-                }
-                drafts.push(draft);
-            }
-        }
-        Ok(drafts)
+        let lib = Library::open(&root).map_err(|e| e.to_string())?;
+        batch.save(&lib, &selection)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -107,12 +105,14 @@ pub async fn pick_scripts() -> Result<Vec<Draft>, String> {
 mod tests {
     use super::*;
     #[test]
-    fn archive_selection_preserves_order_and_source() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+    fn only_current_selection_can_be_consumed_once() {
+        let state = Imports::default();
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../core/tests/fixtures/collection.afscripts");
-        let scripts = import(&path).unwrap();
-        assert_eq!(scripts[0].name, "Příliš žlutý.js");
-        assert!(scripts[0].code.ends_with(r#"throw Error("+ltit +gfnC");"#));
-        assert_eq!(scripts[1].name, "Hello.js");
+        *state.current.lock().unwrap() = (2, Some(Batch::read(vec![path]).unwrap()));
+        assert!(take(&state, 1).is_err());
+        let current = take(&state, 2).unwrap();
+        assert_eq!(current.items()[1].name, "Hello");
+        assert!(take(&state, 2).is_err());
     }
 }

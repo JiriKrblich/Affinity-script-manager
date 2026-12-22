@@ -8,13 +8,8 @@ mod library;
 mod nav;
 mod resources;
 use icons::icon;
-#[derive(Clone, serde::Deserialize)]
-struct Draft {
-    name: String,
-    code: String,
-}
-
 mod editor;
+mod import;
 mod settings;
 use leptos::prelude::*;
 use serde_json::json;
@@ -59,7 +54,7 @@ fn App() -> impl IntoView {
         }
     });
     let search = NodeRef::<leptos::html::Input>::new();
-    let drafts = RwSignal::new(Vec::<Draft>::new());
+    let import = import::Import::default();
     let connected = RwSignal::new(false);
     let scripts = RwSignal::new(Vec::<String>::new());
     let query = RwSignal::new(String::new());
@@ -254,6 +249,9 @@ fn App() -> impl IntoView {
         });
     };
     let keys = move |ev: leptos::ev::KeyboardEvent| {
+        if untrack(|| import.active()) {
+            return;
+        }
         if (ev.meta_key() || ev.ctrl_key())
             && ev.key().eq_ignore_ascii_case("k")
             && !w.open.get_untracked()
@@ -367,31 +365,19 @@ fn App() -> impl IntoView {
     let refresh_tab =
         Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
     let load = Callback::new(load);
-    let use_draft = move |draft: Draft| {
-        filename.set(draft.name.clone());
-        selected.set(draft.name);
-        code.set(draft.code);
+    let edit = Callback::new(move |(name, source): (String, String)| {
+        filename.set(name.clone());
+        selected.set(name);
+        code.set(source);
         original.set(None);
         dirty.set(true);
         page.set("develop");
-        drafts.set(vec![]);
         output.set(String::new());
         preview.set(None);
-    };
-    let add = move |_| {
-        if !may_replace() {
-            return;
-        }
-        busy.set(true);
-        spawn_local(async move {
-            match call::<Vec<Draft>>("pick_scripts", json!({})).await {
-                Ok(mut files) if files.len() == 1 => use_draft(files.remove(0)),
-                Ok(files) => drafts.set(files),
-                Err(e) => status.set(e),
-            }
-            busy.set(false);
-        });
-    };
+    });
+    let pick = import.setup(busy, confirm);
+    let add = move |_| pick.run(false);
+    let allow_edit = Callback::new(move |()| may_replace());
     Effect::new(move |_| {
         let body = document().body().unwrap();
         let _ = body.set_attribute("data-page", page.get());
@@ -483,16 +469,7 @@ fn App() -> impl IntoView {
               <footer class="statusbar"><button id="bridge-status" on:click=move |_|navigate.run("affinity-status") data-connected=move ||connected.get().to_string()>{move ||status.get()}</button><span id="brand-version">"v" {env!("CARGO_PKG_VERSION")}</span></footer>
             </div>
           </div>
-          <Show when=move ||!drafts.with(Vec::is_empty)>
-            <div class="modal-backdrop"><div class="modal">
-              <h2>{move ||w.t("app.addScript")}</h2>
-              <div style="overflow:auto;max-height:55vh">
-              {move ||drafts.get().into_iter().map(|d|view!{<button class="file-choice" on:click=move |_|use_draft(d.clone())>{d.name.clone()}</button>}).collect_view()}
-              </div>
-              <button class="gh-btn" on:click=move |_|drafts.set(vec![])>{move ||w.t("action.cancel")}</button>
-            </div></div>
-          </Show>
-
+          <import::Dialog w import busy edit refresh=refresh_tab may_replace=allow_edit/>
           <Show when=move ||confirm.get()>
             <div class="modal-backdrop"><div class="modal" role="dialog">
               <h2>"Run the current code in Affinity?"</h2>

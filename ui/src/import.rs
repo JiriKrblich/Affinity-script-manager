@@ -1,0 +1,175 @@
+use crate::{call, icons::icon, settings::Workspace};
+use asm_core::import::{Item, Outcome, Report};
+use leptos::prelude::*;
+use serde_json::json;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::spawn_local;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch,js_namespace=["window","__TAURI__","event"])]
+    async fn listen(name: &str, handler: &js_sys::Function) -> Result<JsValue, JsValue>;
+}
+#[derive(Clone, Copy, Default)]
+pub struct Import {
+    batch: RwSignal<Option<(u64, Vec<Item>)>>,
+    selected: RwSignal<Vec<bool>>,
+    result: RwSignal<Vec<Report>>,
+    error: RwSignal<String>,
+}
+impl Import {
+    pub fn active(self) -> bool {
+        self.batch.with(Option::is_some)
+            || !self.result.with(Vec::is_empty)
+            || !self.error.with(String::is_empty)
+    }
+    pub fn setup(self, busy: RwSignal<bool>, confirm: RwSignal<bool>) -> Callback<bool> {
+        let pick = Callback::new(move |dropped: bool| {
+            if busy.get_untracked() || confirm.get_untracked() || untrack(|| self.active()) {
+                return;
+            }
+            busy.set(true);
+            spawn_local(async move {
+                match call::<Option<(u64, Vec<Item>)>>("pick_scripts", json!({"dropped":dropped}))
+                    .await
+                {
+                    Ok(Some((id, items))) => {
+                        self.selected.set(vec![true; items.len()]);
+                        self.batch.set(Some((id, items)));
+                    }
+                    Ok(None) => (),
+                    Err(e) => self.error.set(e),
+                }
+                busy.set(false);
+            });
+        });
+        // The listener has the same lifetime as the root webview.
+        spawn_local(async move {
+            let handler = Closure::<dyn Fn(JsValue)>::new(move |_| pick.run(true));
+            match listen("scripts-dropped", handler.as_ref().unchecked_ref()).await {
+                Ok(_) => handler.forget(),
+                Err(e) => self.error.set(format!("{e:?}")),
+            }
+        });
+        pick
+    }
+}
+#[component]
+pub fn Dialog(
+    w: Workspace,
+    import: Import,
+    busy: RwSignal<bool>,
+    edit: Callback<(String, String)>,
+    refresh: Callback<bool>,
+    may_replace: Callback<(), bool>,
+) -> impl IntoView {
+    let Import {
+        batch,
+        selected,
+        result,
+        error,
+    } = import;
+    let count = Memo::new(move |_| selected.with(|v| v.iter().filter(|&&b| b).count()));
+    let indices = move || {
+        selected.with_untracked(|v| {
+            v.iter()
+                .enumerate()
+                .filter_map(|(i, &b)| b.then_some(i))
+                .collect::<Vec<_>>()
+        })
+    };
+    let close = move |editor: Option<usize>| {
+        if busy.get_untracked() {
+            return;
+        }
+        result.set(vec![]);
+        error.set(String::new());
+        if let Some((id, _)) = batch.get_untracked() {
+            busy.set(true);
+            spawn_local(async move {
+                let answer = call::<Option<(String, String)>>(
+                    "close_import",
+                    json!({"id":id,"editor":editor}),
+                )
+                .await;
+                batch.set(None);
+                busy.set(false);
+                match answer {
+                    Ok(Some(draft)) => edit.run(draft),
+                    Err(e) => error.set(e),
+                    _ => (),
+                }
+            });
+        }
+    };
+    let save = move |_| {
+        let Some((id, _)) = batch.get_untracked() else {
+            return;
+        };
+        let selection = indices();
+        if busy.get_untracked() || selection.is_empty() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            let answer = call("save_import", json!({"id":id,"selection":selection})).await;
+            batch.set(None);
+            match answer {
+                Ok(rows) => {
+                    result.set(rows);
+                    refresh.run(true);
+                }
+                Err(e) => error.set(e),
+            }
+            busy.set(false);
+        });
+    };
+    view! {
+        <Show when=move ||import.active()>
+          <div class="modal-backdrop">
+            <div class="modal import-dialog" role="dialog" aria-modal="true" aria-busy=move ||busy.get().to_string() aria-labelledby="import-title">
+              <div class="modal-head">
+                <h3 id="import-title">{move ||w.t("app.addScript")}</h3>
+                <button class="icon-btn" title=move ||w.t("action.cancel") disabled=move ||busy.get() on:click=move |_|close(None)>{icon("close",12)}</button>
+              </div>
+              <div class="modal-body">
+                {move ||batch.get().map(|(_,items)|{
+                    let n=items.len();
+                    let first=items[0].name.clone();
+                    view!{
+                        <p>{move ||if n==1{w.t("drop.readyOne").replace("{name}",&first)}else{w.t("drop.readyMany").replace("{count}",&n.to_string())}}</p>
+                        <p>{move ||w.t("upload.convert")}</p>
+                        <div class="import-items" hidden=n==1>
+                           <label><input type="checkbox" disabled=move ||busy.get() prop:checked=move ||count.get()==n prop:indeterminate=move ||{count.get()>0&&count.get()<n}
+                              on:change=move |ev|selected.set(vec![event_target_checked(&ev);n])/>{move ||w.t("upload.all")}</label>
+                           {items.into_iter().enumerate().map(|(i,item)|{
+                              let label=if item.category.is_empty(){item.name}else{format!("{} · {}",item.category,item.name)};
+                              view!{<label title=item.description><input type="checkbox" disabled=move ||busy.get() prop:checked=move ||selected.with(|v|v.get(i).copied().unwrap_or(false))
+                                on:change=move |ev|selected.update(|v|v[i]=event_target_checked(&ev))/>{label}</label>}
+                           }).collect_view()}
+                        </div>
+                    }
+                })}
+                <p class="settings-error" role="alert">{error}</p>
+                {move ||result.with(|rows|{
+                    let saved=rows.iter().filter(|r|matches!(r.outcome,Outcome::Saved)).count();
+                    (!rows.is_empty()).then(||view!{
+                        <p role="status">{format!("{} · {saved}/{}",w.t("nav.myScripts"),rows.len())}</p>
+                        <div class="import-items">{rows.iter().filter_map(|row|{
+                            let msg=match &row.outcome{Outcome::Saved=>return None,Outcome::Exists=>w.t("upload.exists"),Outcome::Failed(e)=>e.clone()};
+                            Some(view!{<p>{format!("{} — {}",row.file,msg)}</p>})
+                        }).collect_view()}</div>
+                    })
+                })}
+              </div>
+              <div class="modal-foot">
+                <Show when=move ||batch.with(Option::is_some) fallback=move ||view!{<button class="accent-btn" on:click=move |_|close(None)>{move ||w.t("action.done")}</button>}>
+                  <button class="gh-btn" disabled=move ||busy.get()||count.get()!=1 on:click=move |_|if may_replace.run(()){close(indices().first().copied())}>{move ||w.t("nav.codeEditor")}</button>
+                  <button class="accent-btn" disabled=move ||busy.get()||count.get()==0 on:click=save>{move ||if busy.get(){w.t("action.saving")}else{format!("{} ({})",w.t("drop.saveOnly"),count.get())}}</button>
+                </Show>
+              </div>
+            </div>
+          </div>
+        </Show>
+    }
+}
