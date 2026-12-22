@@ -44,7 +44,6 @@ use serde::Serialize;
 
 #[component]
 fn App() -> impl IntoView {
-    let w = settings::Workspace::init();
     let page = RwSignal::new(match window().location().hash().as_deref() {
         Ok("#affinity-status") => "affinity-status",
         Ok("#updates") => "updates",
@@ -54,6 +53,7 @@ fn App() -> impl IntoView {
         Ok("#develop") => "develop",
         _ => "local",
     });
+    let w = settings::Workspace::init(page);
     Effect::new(move |_| {
         if w.open.get() {
             page.set("app-settings");

@@ -79,6 +79,12 @@ impl Preferences {
         }
     }
 
+    pub fn start_page(&self) -> &'static str {
+        STARTS
+            .into_iter()
+            .find(|page| *page == self.start)
+            .unwrap_or("local")
+    }
     pub fn valid(&self) -> bool {
         initial_language(&self.language) == self.language
             && matches!(self.appearance.as_str(), "light" | "dark")
@@ -118,6 +124,22 @@ mod tests {
             assert_eq!(pref.tab_size, 2);
             assert_eq!(pref.size, 13);
         }
+    }
+    #[test]
+    fn startup_routes_round_trip() {
+        for page in STARTS {
+            let pref =
+                Preferences::from_legacy(&json!({}), &json!({"workspace.start":page}), "cs", false);
+            let restored: Preferences =
+                serde_json::from_value(serde_json::to_value(pref).unwrap()).unwrap();
+            assert_eq!(restored.start_page(), page);
+        }
+        let invalid = Preferences {
+            start: "invalid".into(),
+            ..Default::default()
+        };
+        assert_eq!(invalid.start_page(), "local");
+        assert!(!invalid.valid());
     }
     #[test]
     fn exported_settings_win_over_defaults() {

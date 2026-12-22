@@ -34,7 +34,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn init() -> Self {
+    pub fn init(page: RwSignal<&'static str>) -> Self {
         let prefs = RwSignal::new(Preferences::default());
         let this = Self {
             prefs,
@@ -55,6 +55,11 @@ impl Workspace {
         spawn_local(async move {
             match call::<Settings>("settings", json!({})).await {
                 Ok(settings) => {
+                    if window().location().hash().is_ok_and(|hash| hash.is_empty())
+                        && page.get_untracked() == "local"
+                    {
+                        page.set(settings.preferences.start_page());
+                    }
                     this.apply(settings.preferences.clone());
                     this.settings.set(settings);
                     if window().location().hash().as_deref() == Ok("#settings") {
@@ -155,8 +160,13 @@ pub fn Panel(
                 on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(&format!("settings.{name}"))}</button>
             }).collect_view()}
          </nav>
-         <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured"])>
+         <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.start","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured"])>
            <h2>{move ||w.t("ui.workspace")}</h2>
+         <label class="option-row">{move||w.t("ui.start")}
+           <select class="view-select" on:change=move |ev|w.persist(|v|v.start=event_target_value(&ev))>
+           {asm_core::preferences::STARTS.into_iter().map(|route|view!{<option value=route selected=move||p.with(|v|v.start==route)>{move||w.t(crate::nav::title(route))}</option>}).collect_view()}
+           </select>
+         </label>
          <label class="option-row">{move ||w.t("ui.appearance")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.appearance=event_target_value(&ev))>
             <option value="dark" selected=move ||p.with(|v|v.appearance=="dark")>{move ||w.t("ui.dark")}</option>
