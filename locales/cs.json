@@ -14,7 +14,7 @@
   "profiles.unsaved": "Před přepnutím profilu ulož skript.",
   "profiles.confirm": "Přepnout profil? Nastavení a skripty se zkopírují jednou. Vlastní složky zůstanou propojené. Neuložené nastavení se zahodí.",
   "profiles.summary": "Zkopírované skripty: {n} · Nedostupné složky: {m}",
-  "profiles.noExport": "Předvolby vzhledu a zobrazení nebyly dostupné. Použily se výchozí hodnoty.",
+  "profiles.noExport": "Chybí export nastavení. Výchozí hodnoty se použily pro vzhled, úvodní stránku, zobrazení seznamů a panelů, velikost písma, zalamování řádků a řazení v editoru.",
   "profiles.linked": "Vlastní složka zůstala propojená.",
   "ui.version": "Verze",
   "ui.size": "Velikost písma",

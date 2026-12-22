@@ -14,7 +14,7 @@
   "profiles.unsaved": "Save your script before switching profiles.",
   "profiles.confirm": "Switch profiles? Settings and scripts are copied once. Custom folders stay linked. Unsaved settings will be discarded.",
   "profiles.summary": "Scripts copied: {n} · Offline folders: {m}",
-  "profiles.noExport": "Appearance and view preferences were unavailable. Defaults applied.",
+  "profiles.noExport": "No settings export was found. Defaults were used for appearance, startup page, list and panel views, editor font size, line wrapping and file sorting.",
   "profiles.linked": "Custom folder linked.",
   "ui.version": "Version",
   "ui.size": "Font size",

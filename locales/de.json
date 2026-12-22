@@ -14,7 +14,7 @@
   "profiles.unsaved": "Skript vor dem Profilwechsel speichern.",
   "profiles.confirm": "Profil wechseln? Einstellungen und Skripte werden einmal kopiert. Eigene Ordner bleiben verknüpft. Ungespeicherte Einstellungen gehen verloren.",
   "profiles.summary": "Skripte kopiert: {n} · Offline-Ordner: {m}",
-  "profiles.noExport": "Darstellung und Ansicht auf Standardwerte gesetzt. Export fehlt.",
+  "profiles.noExport": "Kein Einstellungsexport gefunden. Für Darstellung, Startseite, Listen und Bereiche sowie Schriftgröße, Zeilenumbruch und Dateisortierung im Editor gelten die Standardwerte.",
   "profiles.linked": "Eigener Ordner verknüpft.",
   "ui.version": "Version",
   "ui.size": "Schriftgröße",
