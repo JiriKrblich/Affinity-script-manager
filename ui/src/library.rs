@@ -258,10 +258,10 @@ pub fn Library(
                         <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
                           on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button>
                         <Show when=move||local.get()&&item.with_value(|s|differences.with(|set|set.contains(s)))>
-                          <button class="gh-btn compact row-update" title=move||w.t("sync.changed") disabled=move||busy.get()||!connected.get() on:click=move|ev|{ev.stop_propagation();install.run(item.get_value());}>{icon("update",14)}<span>"Affinity"</span></button>
+                          <button class="accent-btn compact update row-update" title=move||w.t("sync.changed") disabled=move||busy.get()||!connected.get() on:click=move|ev|{ev.stop_propagation();install.run(item.get_value());}>{icon("update",14)}<span>"Affinity"</span></button>
                         </Show>
                         <Show when=move||local.get()&&updates.plan.with(|p|file.with_value(|name|p.lookup(name).is_some()))>
-                        <button class="gh-btn compact row-update" disabled=move||busy.get()||scanning.get()||local_error.with(Option::is_some)||updates.browser.loading.get()
+                        <button class="accent-btn compact update row-update" disabled=move||busy.get()||scanning.get()||local_error.with(Option::is_some)||updates.browser.loading.get()
                         title=move||w.t("local.updateAvailable") on:click=move|ev|{ev.stop_propagation();updates.show(&[item.get_value()]);}>{icon("update",14)}<span>{move||w.t("community.update")}</span></button>
                         </Show>
                       </div>
