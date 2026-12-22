@@ -164,6 +164,25 @@ impl Library {
         Ok(self.0.join(&item.file))
     }
 
+    /// Publish the previous bytes before replacing a reviewed community script.
+    /// Both temporary files are created on the library volume.
+    pub fn update_with_backup(
+        &self,
+        item: &crate::metadata::Script,
+        original: &str,
+        code: &str,
+    ) -> io::Result<()> {
+        self.checked_file(item)?;
+        if self.read(&item.file)? != original {
+            return Err(io::Error::other("Script changed before update"));
+        }
+        let mut backup = NamedTempFile::new_in(&self.0)?;
+        backup.write_all(original.as_bytes())?;
+        backup.as_file().sync_all()?;
+        backup.persist(self.0.join(format!("{}.bak", item.file)))?;
+        self.save(&item.file, code, Some(original))
+    }
+
     pub fn rename(
         &self,
         profile: &Path,
@@ -231,6 +250,40 @@ mod mutation_tests {
             .scan(lib, &[name.into()], false)
             .unwrap()
             .remove(0)
+    }
+    #[test]
+    fn backup_failure_and_stale_selection_preserve_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let backup = dir.path().join("Grid.js.bak");
+        lib.save("Grid.js", "one", None).unwrap();
+        let item = script(&lib, "Grid.js");
+        fs::create_dir(&backup).unwrap();
+        assert!(lib.update_with_backup(&item, "one", "two").is_err());
+        assert_eq!(lib.read("Grid.js").unwrap(), "one");
+        fs::remove_dir(&backup).unwrap();
+        assert!(lib.update_with_backup(&item, "stale", "two").is_err());
+        assert!(!backup.exists());
+        lib.update_with_backup(&item, "one", "two").unwrap();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), "one");
+        assert_eq!(lib.read("Grid.js").unwrap(), "two");
+        assert!(lib.update_with_backup(&item, "one", "three").is_err());
+        assert_eq!(lib.list().unwrap(), ["Grid.js"]);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn backup_does_not_follow_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        lib.save("Grid.js", "one", None).unwrap();
+        let other = dir.path().join("other");
+        fs::write(&other, "private").unwrap();
+        let backup = dir.path().join("Grid.js.bak");
+        std::os::unix::fs::symlink(&other, &backup).unwrap();
+        lib.update_with_backup(&script(&lib, "Grid.js"), "one", "two")
+            .unwrap();
+        assert_eq!(fs::read_to_string(other).unwrap(), "private");
+        assert_eq!(fs::read_to_string(backup).unwrap(), "one");
     }
     #[test]
     fn rename_preserves_content_and_favorite() {
