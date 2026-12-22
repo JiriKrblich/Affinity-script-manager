@@ -8,6 +8,7 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
     let backdrop = NodeRef::<html::Pre>::new();
     let input = NodeRef::<html::Textarea>::new();
     let search = NodeRef::<html::Input>::new();
+    let composing = RwSignal::new(false);
     let visible = RwSignal::new(false);
     let query = RwSignal::new(String::new());
     let position = RwSignal::new(0usize);
@@ -59,7 +60,13 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             b.set_scroll_left(a.scroll_left());
         }
     };
+    // Search navigation changes the marked range, not the lexical tokens.
+    let tokens = Memo::new(move |_| source.with(|text| asm_core::highlight::spans(text)));
     let paint = move || {
+        // Let the native textarea display the IME's provisional text and underline.
+        if composing.get() {
+            return Vec::new();
+        }
         let hit = current.get();
         source.with(|text| {
             let mut pieces = Vec::new();
@@ -73,11 +80,11 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
                 else{ pieces.push(view!{<span class=style>{text[a..b].to_owned()}</span>}.into_any()); }
             };
             let mut last = 0;
-            for (a, b, style) in asm_core::highlight::spans(text) {
+            tokens.with(|ranges| for &(a, b, style) in ranges {
                 push(last,a,"");
                 push(a,b,style);
                 last = b;
-            }
+            });
             push(last,text.len(),"");
             pieces.push("\n".into_any());
             request_animation_frame(move ||{
@@ -98,7 +105,7 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
         }
     };
     let key = move |ev: leptos::ev::KeyboardEvent| {
-        if ev.is_composing() {
+        if ev.is_composing() || composing.get_untracked() {
             return;
         }
         if (ev.meta_key() || ev.ctrl_key()) && ev.key().eq_ignore_ascii_case("f") {
@@ -177,11 +184,13 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             <button class="icon-btn" title=move||w.t("editor.next") disabled=move||hits.with(Vec::is_empty) on:click=move |_|step(false)>{icon("chevronR",14)}</button>
             <button class="icon-btn" title=move||w.t("editor.closeFind") on:click=move |_|close()>{icon("close",14)}</button>
         </div>
-        <div class="rust-editor" class:no-wrap=move ||prefs.with(|p|!p.wrap)
+        <div class="rust-editor" class:composing=move||composing.get() class:no-wrap=move ||prefs.with(|p|!p.wrap)
             style=move ||prefs.with(|p|format!("--code-size:{}px;--tab-size:{}",p.size,p.tab_size))>
             <pre node_ref=backdrop aria-hidden="true">{paint}</pre>
             <textarea node_ref=input aria-label="JavaScript" spellcheck="false" autocomplete="off"
                 disabled=move ||busy.get()
+                on:compositionstart=move |_|composing.set(true)
+                on:compositionend=move |_|{update();composing.set(false);}
                 on:input=move |_|update() on:keydown=key on:scroll=move |_|sync()></textarea>
         </div>
         </div>

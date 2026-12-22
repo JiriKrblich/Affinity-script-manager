@@ -36,6 +36,8 @@
   user-select: text;
 }
 .rust-editor textarea::selection { background: #6999ee60; color: transparent; }
+.rust-editor.composing textarea { color: var(--text); }
+.rust-editor.composing textarea::selection { color: inherit; }
 .rust-editor .keyword { color: light-dark(#7a38ae,#d5a2ff); }
 .rust-editor .literal { color: light-dark(#965400,#ffbf78); }
 .rust-editor .string { color: light-dark(#366809,#ade28d); }
