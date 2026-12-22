@@ -1,3 +1,4 @@
+use asm_core::metadata::{Metadata, Script, stem};
 mod health;
 mod icons;
 mod library;
@@ -43,6 +44,7 @@ fn App() -> impl IntoView {
     let w = settings::Workspace::init();
     let page = RwSignal::new(match window().location().hash().as_deref() {
         Ok("#affinity-status") => "affinity-status",
+        Ok("#favorites") => "favorites",
         Ok("#resources") => "resources",
         Ok("#develop") => "develop",
         _ => "local",
@@ -78,8 +80,46 @@ fn App() -> impl IntoView {
             busy.set(false);
         });
     };
-    let local = RwSignal::new(false);
-    let local_files = RwSignal::new(Vec::<String>::new());
+    let local = RwSignal::new(true);
+    let local_files = RwSignal::new(Vec::<Script>::new());
+    let favorites = RwSignal::new(Vec::<String>::new());
+    let pending = RwSignal::new(false);
+    let update_favorites = Callback::new(move |name: Option<String>| {
+        if pending.get_untracked() {
+            return;
+        }
+        pending.set(true);
+        spawn_local(async move {
+            let command = if name.is_some() {
+                "toggle_favorite"
+            } else {
+                "favorites"
+            };
+            match call(command, json!({"name":name})).await {
+                Ok(keys) => favorites.set(keys),
+                Err(e) => status.set(e),
+            }
+            pending.set(false);
+        });
+    });
+    update_favorites.run(None);
+    let starred = Memo::new(move |_| {
+        favorites
+            .get()
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>()
+    });
+    let saved = Memo::new(move |_| page.get() == "favorites");
+    let favorite_count = Memo::new(move |_| {
+        local_files.with(|items| {
+            starred.with(|keys| {
+                items
+                    .iter()
+                    .filter(|s| keys.contains(&stem(&s.file)))
+                    .count()
+            })
+        })
+    });
     let original = RwSignal::new(None::<String>);
     let filename = RwSignal::new(String::new());
     let refresh_local = move || {
@@ -238,14 +278,34 @@ fn App() -> impl IntoView {
     };
     let filtered = Memo::new(move |_| {
         let q = query.get().to_lowercase();
-        (if local.get() {
-            local_files.get()
+        if local.get() {
+            local_files.with(|items| {
+                starred.with(|keys| {
+                    items
+                        .iter()
+                        .filter(|s| {
+                            (!saved.get() || keys.contains(&stem(&s.file))) && s.matches(&q)
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+            })
         } else {
-            scripts.get()
-        })
-        .into_iter()
-        .filter(|s| s.to_lowercase().contains(&q))
-        .collect::<Vec<_>>()
+            scripts.with(|titles| {
+                titles
+                    .iter()
+                    .filter(|s| s.to_lowercase().contains(&q))
+                    .map(|title| Script {
+                        file: title.clone(),
+                        info: Metadata {
+                            name: title.clone(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+                    .collect()
+            })
+        }
     });
     let count = Memo::new(move |_| local_files.with(Vec::len));
     let open = Callback::new(move |target: &'static str| {
@@ -260,6 +320,9 @@ fn App() -> impl IntoView {
 
         _ => {
             query.set(String::new());
+            if id == "favorites" {
+                local.set(true);
+            }
             page.set(id);
         }
     });
@@ -294,7 +357,16 @@ fn App() -> impl IntoView {
     Effect::new(move |_| {
         let body = document().body().unwrap();
         let _ = body.set_attribute("data-page", page.get());
-        let _ = body.set_attribute("data-view", &w.prefs.with(|p| p.local_view.clone()));
+        let _ = body.set_attribute(
+            "data-view",
+            &w.prefs.with(|p| {
+                if saved.get() {
+                    p.favorites_view.clone()
+                } else {
+                    p.local_view.clone()
+                }
+            }),
+        );
     });
     let is_mac = window()
         .navigator()
@@ -307,19 +379,19 @@ fn App() -> impl IntoView {
     view! {
         <div class="app-frame" on:keydown=keys>
           <div class="app-body">
-            <nav::Sidebar w page navigate count/>
+            <nav::Sidebar w page navigate count favorite_count/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
                 <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t(if matches!(page.get(),"resources"|"app-settings"|"affinity-status"){"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
                   <div id="page-tools">
-                    <Show when=move ||page.get()=="local">
+                    <Show when=move ||matches!(page.get(),"local"|"favorites")>
                     <div class="filter-group"><div class="view-buttons">
                      {["list","grid","compact"].into_iter().map(|mode|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
-                        aria-pressed=move ||w.prefs.with(|p|(p.local_view==mode).to_string())
-                        on:click=move |_|w.persist(|p|p.local_view=mode.into())>{icon(mode,15)}</button>
+                        aria-pressed=move ||w.prefs.with(|p|(if saved.get(){&p.favorites_view}else{&p.local_view}==mode).to_string())
+                        on:click=move |_|w.persist(|p|if saved.get_untracked(){p.favorites_view=mode.into()}else{p.local_view=mode.into()})>{icon(mode,15)}</button>
                      }).collect_view()}
                     </div></div></Show>
                   </div>
@@ -331,7 +403,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="app-settings"><settings::Panel workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||page.get()=="local"><library::Library w local files=filtered local_files scripts load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites")><library::Library w saved starred pending update_favorites local files=filtered local_files scripts load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">
@@ -342,7 +414,7 @@ fn App() -> impl IntoView {
                       <span>{move ||filtered.with(Vec::len)}</span>
                     </div>
                     <div id="dev-local">
-                     <For each=move ||filtered.get() key=|s|s.clone() children=move |title| {
+                     <For each=move ||filtered.get().into_iter().map(|s|s.file) key=|s|s.clone() children=move |title| {
                         let name=StoredValue::new(title);
                         view!{<button class="file-choice" class:selected=move ||selected.get()==name.get_value() on:click=move |_|load.run(name.get_value())><span class="script-art">{icon("code",16)}</span>{name.get_value()}</button>}
                      }/>

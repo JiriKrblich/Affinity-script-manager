@@ -1,4 +1,6 @@
 use asm_core::library::Library;
+use asm_core::{index::Index, metadata::Script, profile};
+use std::sync::Mutex;
 use tauri::AppHandle;
 
 async fn with_library<T: Send + 'static>(
@@ -16,8 +18,26 @@ async fn with_library<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn local_files(app: AppHandle) -> Result<Vec<String>, String> {
-    with_library(app, Library::list).await
+pub async fn local_files(app: AppHandle) -> Result<Vec<Script>, String> {
+    static INDEX: std::sync::LazyLock<Mutex<Index>> = std::sync::LazyLock::new(Mutex::default);
+    with_library(app, |lib| {
+        let files = lib.list()?;
+        INDEX
+            .lock()
+            .map_err(|_| std::io::Error::other("Index lock failed"))?
+            .scan(lib, &files, false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn favorites(app: AppHandle) -> Result<Vec<String>, String> {
+    profile::favorites(&crate::profiles::active(&app)?).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn toggle_favorite(app: AppHandle, name: String) -> Result<Vec<String>, String> {
+    profile::toggle(&crate::profiles::active(&app)?, &name).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

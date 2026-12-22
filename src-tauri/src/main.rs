@@ -46,6 +46,8 @@ fn main() {
             read_script,
             run,
             preview,
+            local::favorites,
+            local::toggle_favorite,
             local::local_files,
             local::local_read,
             local::local_save

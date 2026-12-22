@@ -124,10 +124,7 @@ fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
             .flatten()
             .filter_map(Value::as_str)
         {
-            let mut stem = entry.to_lowercase();
-            if stem.ends_with(".js") {
-                stem.truncate(stem.len() - 3);
-            }
+            let stem = crate::metadata::stem(entry);
             if !stem.is_empty() && !favorites.contains(&stem) {
                 favorites.push(stem);
             }
@@ -156,6 +153,10 @@ fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
         .count();
     conf["repositories"] = json!(repos);
     conf["favoriteScripts"] = json!(favorites);
+    if let Some(fields) = conf.as_object_mut() {
+        fields.remove("favoriteLocalScripts");
+        fields.remove("favoriteCommunityScripts");
+    }
     conf["watchedFolders"] = json!(dirs);
     Ok((primary.is_some(), missing))
 }
@@ -303,5 +304,72 @@ mod tests {
         fs::create_dir(&dest).unwrap();
         assert!(migrate(&src, &dest, "en").is_err());
         assert_eq!(fs::read_dir(&dest).unwrap().count(), 0);
+    }
+}
+
+/// Serialize read-modify-write operations within one app process.
+static CONFIG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub fn configuration(root: &Path) -> io::Result<Value> {
+    let file = root.join("config.json");
+    let mut value = if file.try_exists()? {
+        read_json(&file)?
+    } else {
+        json!({})
+    };
+    normalize_config(&mut value)?;
+    Ok(value)
+}
+pub fn update_configuration<T>(
+    root: &Path,
+    change: impl FnOnce(&mut Value) -> io::Result<T>,
+) -> io::Result<T> {
+    let _guard = CONFIG_LOCK
+        .lock()
+        .map_err(|_| io::Error::other("Configuration lock failed"))?;
+    let mut config = configuration(root)?;
+    let result = change(&mut config)?;
+    fs::create_dir_all(root)?;
+    atomic_json(&root.join("config.json"), &config)?;
+    Ok(result)
+}
+pub fn favorites(root: &Path) -> io::Result<Vec<String>> {
+    Ok(serde_json::from_value(
+        configuration(root)?["favoriteScripts"].clone(),
+    )?)
+}
+pub fn toggle(root: &Path, name: &str) -> io::Result<Vec<String>> {
+    let key = crate::metadata::stem(name);
+    if key.is_empty() {
+        return Err(invalid("Missing favorite name"));
+    }
+    update_configuration(root, |config| {
+        let mut keys: Vec<String> = serde_json::from_value(config["favoriteScripts"].clone())?;
+        if keys.contains(&key) {
+            keys.retain(|v| v != &key);
+        } else {
+            keys.push(key);
+        }
+        config["favoriteScripts"] = json!(keys);
+        Ok(keys)
+    })
+}
+#[cfg(test)]
+mod favorite_tests {
+    use super::*;
+    #[test]
+    fn remove_legacy_favorite_permanently() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        fs::write(
+            root.join("config.json"),
+            include_str!("../tests/fixtures/profile.json"),
+        )
+        .unwrap();
+        assert_eq!(favorites(root).unwrap(), ["grid"]);
+        assert!(toggle(root, "Grid.js").unwrap().is_empty());
+        assert!(favorites(root).unwrap().is_empty());
+        assert_eq!(toggle(root, "Grid 2").unwrap(), ["grid-2"]);
+        assert!(toggle(root, "grid-2.js").unwrap().is_empty());
+        assert_eq!(configuration(root).unwrap()["language"], "cs");
     }
 }
