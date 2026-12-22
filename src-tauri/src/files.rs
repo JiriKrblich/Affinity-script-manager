@@ -267,6 +267,54 @@ mod tests {
     }
 
     #[test]
+    fn mixed_drop_saves_only_the_selection_and_preserves_existing_files_offline() {
+        let state = Imports::default();
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(&dir.path().join("library")).unwrap();
+        let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures");
+        let raw = dir.path().join("Local.js");
+        std::fs::write(&raw, "// license\r\n// č\r\n").unwrap();
+        let paths = [
+            raw,
+            fixtures.join("single.afscript"),
+            fixtures.join("collection.afscripts"),
+        ];
+        let originals = paths.each_ref().map(|p| std::fs::read(p).unwrap());
+        let ticket = state
+            .stage_drop(&WindowEvent::DragDrop(DragDropEvent::Drop {
+                paths: paths.to_vec(),
+                position: tauri::PhysicalPosition::new(1.0, 2.0),
+            }))
+            .unwrap();
+        let batch = Batch::read(state.take_drop(ticket).unwrap()).unwrap();
+        let items = batch.items();
+        assert_eq!(items.len(), 4);
+        assert_eq!(items[1].name, "Příliš žlutý");
+        assert_eq!(items[3].name, "Hello");
+        assert_eq!(items[1].file, items[2].file);
+        let report = batch.save(&lib, &[0, 1, 2]).unwrap();
+        assert_eq!(report.len(), 3);
+        assert!(matches!(report[0].outcome, Outcome::Saved));
+        assert!(matches!(report[1].outcome, Outcome::Saved));
+        assert!(matches!(report[2].outcome, Outcome::Exists));
+        assert_eq!(lib.read(&items[0].file).unwrap().as_bytes(), originals[0]);
+        assert_eq!(lib.read(&items[1].file).unwrap(), batch.draft(1).unwrap().1);
+        assert!(!lib.list().unwrap().contains(&items[3].file));
+        lib.save(&items[3].file, "// existing", None).unwrap();
+        let retry = batch.save(&lib, &[0, 1, 2, 3]).unwrap();
+        assert!(
+            retry
+                .iter()
+                .all(|row| matches!(row.outcome, Outcome::Exists))
+        );
+        assert_eq!(lib.read(&items[3].file).unwrap(), "// existing");
+        assert_eq!(
+            originals,
+            paths.each_ref().map(|p| std::fs::read(p).unwrap())
+        );
+    }
+
+    #[test]
     fn only_current_selection_can_be_consumed_once() {
         let state = Imports::default();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
