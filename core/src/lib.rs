@@ -4,6 +4,7 @@ pub mod language;
 
 pub mod health;
 pub mod highlight;
+pub mod import;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod index;
 #[cfg(not(target_arch = "wasm32"))]
