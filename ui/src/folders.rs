@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use wasm_bindgen_futures::spawn_local;
 
 #[component]
-pub fn MainFolder(w: Workspace, dirty: RwSignal<bool>) -> impl IntoView {
+pub fn MainFolder(w: Workspace, dirty: Memo<bool>) -> impl IntoView {
     let current = RwSignal::new(None::<(String, bool)>);
     let plan = RwSignal::new(None::<(u64, Summary)>);
     let choices = RwSignal::new(BTreeMap::<String, Choice>::new());

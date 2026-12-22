@@ -3,12 +3,7 @@ use asm_core::editor::{find, indent, selected, selection};
 use leptos::{html, prelude::*};
 
 #[component]
-pub fn Editor(
-    w: Workspace,
-    code: RwSignal<String>,
-    dirty: RwSignal<bool>,
-    busy: RwSignal<bool>,
-) -> impl IntoView {
+pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> impl IntoView {
     let prefs = w.prefs;
     let backdrop = NodeRef::<html::Pre>::new();
     let input = NodeRef::<html::Textarea>::new();
@@ -17,7 +12,7 @@ pub fn Editor(
     let query = RwSignal::new(String::new());
     let position = RwSignal::new(0usize);
     // Browsers normalize textarea line breaks even when the file uses CRLF.
-    let source = Memo::new(move |_| code.with(|s| s.replace("\r\n", "\n").replace('\r', "\n")));
+    let source = Memo::new(move |_| code.with(|s| asm_core::editor::normalize(s)));
     // Setting textarea.value after a browser edit clears WebKit's undo stack.
     // Only assign a different value when the buffer was replaced externally.
     Effect::new(move |_| {
@@ -100,7 +95,6 @@ pub fn Editor(
     let update = move || {
         if let Some(area) = input.get_untracked() {
             code.set(area.value());
-            dirty.set(true);
         }
     };
     let key = move |ev: leptos::ev::KeyboardEvent| {

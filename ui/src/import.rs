@@ -61,7 +61,7 @@ pub fn Dialog(
     busy: RwSignal<bool>,
     edit: Callback<(String, String)>,
     refresh: Callback<bool>,
-    dirty: RwSignal<bool>,
+    dirty: Memo<bool>,
 ) -> impl IntoView {
     let Import {
         batch,

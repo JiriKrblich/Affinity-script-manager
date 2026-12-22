@@ -50,7 +50,7 @@ async fn message(text: String, confirm: bool) -> bool {
         .unwrap_or(false)
 }
 
-async fn discard(w: settings::Workspace, dirty: RwSignal<bool>) -> bool {
+async fn discard(w: settings::Workspace, dirty: Memo<bool>) -> bool {
     !dirty.get_untracked() || message(untrack(|| w.t("editor.discard")), true).await
 }
 
@@ -109,7 +109,7 @@ fn App() -> impl IntoView {
     let status = RwSignal::new(String::new());
     let code = RwSignal::new(String::new());
     let selected = RwSignal::new(String::new());
-    let dirty = RwSignal::new(false);
+
     let busy = RwSignal::new(false);
     let share = share::Share::new(None);
     let target = RwSignal::new(None::<run::Target>);
@@ -178,22 +178,43 @@ fn App() -> impl IntoView {
             })
         })
     });
-    let original = RwSignal::new(None::<String>);
+    use asm_core::editor::Saved;
+    let saved_source = RwSignal::new(Some(Saved::default()));
     let filename = RwSignal::new(String::new());
-    let edited_file = Memo::new(move |_| original.with(|s| s.is_some()).then(|| selected.get()));
+    let dirty = Memo::new(move |_| {
+        saved_source.with(|saved| {
+            saved
+                .as_ref()
+                .is_none_or(|s| filename.with(|name| code.with(|text| s.differs(name, text))))
+        })
+    });
+    let edited_file = Memo::new(move |_| {
+        saved_source.with(|saved| {
+            saved
+                .as_ref()
+                .filter(|s| s.disk)
+                .map(|s| s.filename.clone())
+        })
+    });
     let file_changed = Callback::new(move |(old, new): (String, Option<String>)| {
         if edited_file.get_untracked().as_ref() != Some(&old) {
             return;
         }
         if let Some(new) = new {
+            saved_source.update(|saved| {
+                if let Some(s) = saved {
+                    s.filename = new.clone()
+                }
+            });
             selected.set(new.clone());
             if filename.get_untracked() == old {
                 filename.set(new);
             }
         } else {
-            original.set(None);
+            let keep = dirty.get_untracked();
+            saved_source.set((!keep).then(Saved::default));
             selected.set(String::new());
-            if !dirty.get_untracked() {
+            if !keep {
                 filename.set(String::new());
                 code.set(String::new());
                 output.set(String::new());
@@ -270,8 +291,8 @@ fn App() -> impl IntoView {
             code.set("/**\n * name: New Script\n * description: \n */\n\n".into());
             filename.set(String::new());
             selected.set("New Script".into());
-            original.set(None);
-            dirty.set(true);
+            saved_source.set(None);
+
             output.set(String::new());
             preview.set(None);
         });
@@ -293,17 +314,21 @@ fn App() -> impl IntoView {
             };
             match result {
                 Ok(source) => {
-                    original.set(from_disk.then(|| source.clone()));
                     filename.set(if from_disk {
                         title.clone()
                     } else {
                         format!("{title}.js")
                     });
                     page.set("develop");
+                    saved_source.set(Some(Saved::new(
+                        filename.get_untracked(),
+                        source.clone(),
+                        from_disk,
+                    )));
                     code.set(source);
                     selected.set(title);
                     preview.set(None);
-                    dirty.set(false);
+
                     output.set(String::new());
                 }
                 Err(e) => output.set(e),
@@ -324,11 +349,10 @@ fn App() -> impl IntoView {
             file.push_str(".js");
         }
         let source = code.get_untracked();
-        let base = if file == selected.get_untracked() {
-            original.get_untracked()
-        } else {
-            None
-        };
+        let (source, base) = saved_source.with_untracked(|saved| match saved {
+            Some(s) => (s.encode(source), s.original(&file)),
+            None => (source, None),
+        });
         busy.set(true);
         spawn_local(async move {
             match call::<()>(
@@ -338,10 +362,10 @@ fn App() -> impl IntoView {
             .await
             {
                 Ok(()) => {
-                    original.set(Some(source));
+                    saved_source.set(Some(Saved::new(file.clone(), source, true)));
                     filename.set(file.clone());
                     selected.set(file);
-                    dirty.set(false);
+
                     output.set("Saved to My Scripts".into());
                     local.set(true);
                     query.set(String::new());
@@ -517,8 +541,8 @@ fn App() -> impl IntoView {
         filename.set(name.clone());
         selected.set(name);
         code.set(source);
-        original.set(None);
-        dirty.set(true);
+        saved_source.set(None);
+
         page.set("develop");
         output.set(String::new());
         preview.set(None);
@@ -606,18 +630,18 @@ fn App() -> impl IntoView {
                       <div class="editor-header">
                         <button class="gh-btn compact" id="ed-back" title=move ||w.t("nav.myScripts") on:click=move |_|navigate.run("local")>{icon("back",15)}</button>
                         <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
-                          <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));dirty.set(true);}/>
+                          <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
                         </div>
-                        <Show when=move||original.with(Option::is_some)>
+                        <Show when=move||edited_file.with(Option::is_some)>
                           <button class="gh-btn compact" id="ed-reload" title=move||w.t("editor.reloadTitle") disabled=move||busy.get() on:click=move |_|open_source(selected.get_untracked(),true)>{move||w.t("editor.reload")}</button>
                         </Show>
                         <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>{move ||w.t("ui.preview")}</button>
                         <button class="gh-btn compact" id="ed-run" title=move||w.t("editor.runTitle") disabled=move ||busy.get()||code.with(String::is_empty) on:click=move |_|request_run.run(run::Target::Editor(filename.get_untracked(),code.get_untracked()))>{icon("play",13)}{move ||w.t("action.run")}</button>
                         <button class="accent-btn compact" id="ed-save" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
-                          {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
+                          {move ||if edited_file.with(Option::is_some) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
                         </button>
                       </div>
-                      <div class="editor-host"><editor::Editor w code dirty busy/></div>
+                      <div class="editor-host"><editor::Editor w code busy/></div>
                       {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                       <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
                     </div>

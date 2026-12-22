@@ -104,7 +104,7 @@ impl Workspace {
 pub fn Panel(
     watched: crate::watched::Watched,
     workspace: Workspace,
-    dirty: RwSignal<bool>,
+    dirty: Memo<bool>,
     query: RwSignal<String>,
 ) -> impl IntoView {
     let w = workspace;

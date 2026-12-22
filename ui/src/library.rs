@@ -21,7 +21,7 @@ pub fn Library(
     updates: crate::updates::Updates,
     request_run: Callback<crate::run::Target>,
     edited_file: Memo<Option<String>>,
-    dirty: RwSignal<bool>,
+    dirty: Memo<bool>,
     file_changed: Callback<(String, Option<String>)>,
     watched: crate::watched::Watched,
     query: RwSignal<String>,

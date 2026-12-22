@@ -107,7 +107,7 @@ pub struct Actions {
     pub updates: crate::updates::Updates,
     pub files: RwSignal<Vec<Script>>,
     pub edited_file: Memo<Option<String>>,
-    pub dirty: RwSignal<bool>,
+    pub dirty: Memo<bool>,
     pub busy: RwSignal<bool>,
     pub refresh: Callback<bool>,
     pub request_run: Callback<crate::run::Target>,
