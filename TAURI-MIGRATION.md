@@ -178,3 +178,8 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Na macOS arm64 funguje `cargo tauri dev --no-watch` po instalaci `rustup target add wasm32-unknown-unknown`, `cargo install trunk --locked` a `cargo install tauri-cli --version '^2' --locked`. Trunk sestavuje UI před spuštěním. Při změnách UI příkaz spustit znovu.
 - První okno vykreslilo 118 názvů ze skutečného Affinity přes Tauri IPC. Živý Rust test přečetl zdroj, získal náhled aktivního dokumentu a znovu připojil klienta po zahození relace. Skutečný restart Affinity, výpadek během běhu a alternativní OS zatím neověřeny.
 - Zatím jde o vývojovou obrazovku. Editor má jen dočasný buffer. Nezapisuje do knihovny. Příkaz Run předá aktuální text do Affinity po potvrzení a může změnit otevřený dokument.
+
+### Editor ve WebView
+
+- Ověřený běh sestavení Trunk a Tauri na macOS arm64. Zobrazení skutečného zdroje z Affinity se zvýrazněním používá textové uzly a synchronizovanou textovou plochu. Testy pokrývají Unicode, nedopsané řetězce a komentáře i zdroj připomínající HTML.
+- Zvýraznění je zatím lexikální. Nad 512 KiB nebo 5 000 barevnými úseky se zobrazuje prostý text. Chybí plná shoda s Ace, testy IME, hledání, nastavitelná tabulace a ukládání.

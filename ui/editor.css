@@ -1,0 +1,42 @@
+.rust-editor {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  background: var(--bg-app);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.rust-editor:focus-within { border-color: var(--border-hi); }
+.rust-editor pre, .rust-editor textarea {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  padding: 16px;
+  font: 13px/20px ui-monospace, monospace;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 2;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  background: transparent;
+  text-align: left;
+}
+.rust-editor pre { pointer-events: none; color: var(--text); }
+.rust-editor textarea {
+  color: transparent;
+  caret-color: var(--text-strong);
+  resize: none;
+  outline: none;
+  user-select: text;
+}
+.rust-editor textarea::selection { background: #6999ee60; color: transparent; }
+.rust-editor .keyword { color: light-dark(#7a38ae,#d5a2ff); }
+.rust-editor .literal { color: light-dark(#965400,#ffbf78); }
+.rust-editor .string { color: light-dark(#366809,#ade28d); }
+.rust-editor .comment { color: var(--text-faint); }

@@ -1,3 +1,4 @@
+mod editor;
 use leptos::prelude::*;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -134,9 +135,7 @@ fn App() -> impl IntoView {
                 </main>
                 <aside id="inspector" style="width:60%;display:flex;flex-direction:column;gap:12px">
                  <h2>{move ||selected.get()} {move ||if dirty.get(){" •"}else{""}}</h2>
-                 <textarea aria-label="JavaScript" spellcheck="false" disabled=move ||busy.get()
-                    style="flex:1;width:100%;font:13px/1.6 monospace;background:var(--bg-app);color:var(--text);padding:16px;resize:none"
-                    prop:value=move ||code.get() on:input=move |ev|{code.set(event_target_value(&ev));dirty.set(true);}></textarea>
+                 <editor::Editor code dirty busy/>
                  {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                  <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
                 </aside>
