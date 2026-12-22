@@ -12,8 +12,50 @@ pub struct Docs {
     message: RwSignal<String>,
     offline: RwSignal<Option<String>>,
     working: RwSignal<bool>,
+    generation: RwSignal<u32>,
+    ticket: RwSignal<Option<u32>>,
 }
 impl Docs {
+    fn invalidate(self) -> u32 {
+        let generation = self.generation.get_untracked().wrapping_add(1);
+        self.generation.set(generation);
+        if let Some(ticket) = self.ticket.get_untracked() {
+            self.ticket.set(None);
+            spawn_local(async move {
+                let _ = call::<()>("docs_cancel", json!({"ticket":ticket})).await;
+            });
+        }
+        self.working.set(false);
+        generation
+    }
+    async fn begin(self, generation: u32) -> Option<u32> {
+        if self.generation.try_get_untracked() != Some(generation) {
+            return None;
+        }
+        let result = call::<u32>("docs_begin", json!({})).await;
+        if self.generation.try_get_untracked() != Some(generation) {
+            return None;
+        }
+        match result {
+            Ok(ticket) => {
+                self.ticket.set(Some(ticket));
+                Some(ticket)
+            }
+            Err(error) => {
+                self.working.set(false);
+                self.message.set(error);
+                None
+            }
+        }
+    }
+    fn finish(self, generation: u32) -> bool {
+        if self.generation.try_get_untracked() != Some(generation) {
+            return false;
+        }
+        self.ticket.set(None);
+        self.working.set(false);
+        true
+    }
     pub fn submit(self, query: String) {
         if self.working.get_untracked() {
             return;
@@ -23,6 +65,7 @@ impl Docs {
         self.request.set(query.trim().to_owned());
     }
     pub fn reset(self) {
+        self.invalidate();
         self.reader.set(None);
         self.request.set(String::new());
         self.html.set(String::new());
@@ -30,13 +73,16 @@ impl Docs {
         self.offline.set(None);
     }
     fn read(self, title: String, w: Workspace) {
+        let generation = self.invalidate();
         self.reader.set(Some(title.clone()));
         self.html.set(String::new());
         self.message.set(untrack(|| w.t("docs.loadingTopic")));
         spawn_local(async move {
             let answer =
                 call::<(String, Option<String>)>("docs_read", json!({"title":title})).await;
-            if self.reader.get_untracked().as_ref() != Some(&title) {
+            if self.generation.try_get_untracked() != Some(generation)
+                || self.reader.get_untracked().as_ref() != Some(&title)
+            {
                 return;
             }
             match answer {
@@ -53,10 +99,19 @@ impl Docs {
         if self.working.get_untracked() {
             return;
         }
+        let generation = self.invalidate();
         self.working.set(true);
         self.message.set(untrack(|| w.t("docs.exporting")));
         spawn_local(async move {
-            match call::<Option<(String, bool)>>("docs_export", json!({})).await {
+            let Some(ticket) = self.begin(generation).await else {
+                return;
+            };
+            let reply =
+                call::<Option<(String, bool)>>("docs_export", json!({"ticket":ticket})).await;
+            if !self.finish(generation) {
+                return;
+            }
+            match reply {
                 Ok(Some((version, cached))) => {
                     self.message.set(untrack(|| {
                         w.t("docs.exported").replace("{version}", &version)
@@ -66,13 +121,13 @@ impl Docs {
                 Ok(None) => self.message.set(String::new()),
                 Err(err) => self.message.set(err),
             }
-            self.working.set(false);
         });
     }
 }
 
 #[component]
 pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView {
+    on_cleanup(move || docs.reset());
     let topics = RwSignal::new(Vec::<String>::new());
     let hits = RwSignal::new(Vec::<Hit>::new());
     let loading = RwSignal::new(true);
@@ -140,13 +195,19 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
         if q.is_empty() {
             return;
         }
+        let generation = docs.invalidate();
         docs.working.set(true);
         docs.message.set(untrack(|| w.t("docs.searching")));
         spawn_local(async move {
-            let result =
-                call::<(Vec<Hit>, Option<String>)>("docs_search", json!({"query":q})).await;
-            docs.working.set(false);
-            if hits.is_disposed() {
+            let Some(ticket) = docs.begin(generation).await else {
+                return;
+            };
+            let result = call::<(Vec<Hit>, Option<String>)>(
+                "docs_search",
+                json!({"query":q,"ticket":ticket}),
+            )
+            .await;
+            if !docs.finish(generation) || hits.is_disposed() {
                 return;
             }
             if docs.request.get_untracked() != q {

@@ -16,7 +16,60 @@ struct Stored {
 #[derive(Default)]
 pub struct Service {
     current: tokio::sync::Mutex<Option<Stored>>,
+    jobs: Jobs,
     progress: Mutex<(usize, usize)>,
+}
+
+// A ticket is issued before dispatch so cancellation also covers work
+// queued behind the previous snapshot, even if it has not started yet.
+#[derive(Default)]
+struct Jobs(tokio::sync::watch::Sender<u32>);
+
+impl Jobs {
+    fn begin(&self) -> u32 {
+        let mut ticket = 0;
+        self.0.send_modify(|current| {
+            *current = current.wrapping_add(1).max(1);
+            ticket = *current;
+        });
+        ticket
+    }
+
+    fn cancel(&self, ticket: u32) {
+        self.0.send_if_modified(|current| {
+            if *current != ticket {
+                return false;
+            }
+            *current = current.wrapping_add(1).max(1);
+            true
+        });
+    }
+
+    async fn run<T>(
+        &self,
+        ticket: u32,
+        job: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        let mut changes = self.0.subscribe();
+        if ticket == 0 || *changes.borrow_and_update() != ticket {
+            return Err("Documentation request cancelled".into());
+        }
+        tokio::select! {
+            biased;
+            _ = changes.changed() => Err("Documentation request cancelled".into()),
+            result = job => result,
+        }
+    }
+}
+
+#[tauri::command]
+pub fn docs_begin(state: State<'_, Service>) -> u32 {
+    state.jobs.begin()
+}
+
+#[tauri::command]
+pub fn docs_cancel(state: State<'_, Service>, ticket: u32) {
+    state.jobs.cancel(ticket);
 }
 
 struct Progress<'a>(&'a Mutex<(usize, usize)>);
@@ -125,9 +178,12 @@ pub async fn docs_search(
     bridge: State<'_, Bridge>,
     state: State<'_, Service>,
     query: String,
+    ticket: u32,
 ) -> Result<(Vec<Hit>, Option<String>), String> {
+    let root = crate::profiles::active(&app)?;
     let (snapshot, offline) = state
-        .complete(&bridge, &crate::profiles::active(&app)?)
+        .jobs
+        .run(ticket, state.complete(&bridge, &root))
         .await?;
     Ok((
         snapshot.search(&query),
@@ -139,10 +195,16 @@ pub async fn docs_export(
     app: AppHandle,
     bridge: State<'_, Bridge>,
     state: State<'_, Service>,
+    ticket: u32,
 ) -> Result<Option<(String, bool)>, String> {
+    let root = crate::profiles::active(&app)?;
     let (snapshot, offline) = state
-        .complete(&bridge, &crate::profiles::active(&app)?)
+        .jobs
+        .run(ticket, state.complete(&bridge, &root))
         .await?;
+    if crate::profiles::active(&app)? != root {
+        return Err("Profile changed during SDK export".into());
+    }
     let Some(path) = rfd::AsyncFileDialog::new()
         .add_filter("Markdown", &["md"])
         .set_file_name(format!("Affinity-SDK-{}.md", snapshot.version))
@@ -182,6 +244,35 @@ fn export(path: &Path, snapshot: &Snapshot) -> Result<(), String> {
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn cancelled_work_never_advances_to_export_and_late_cancel_is_ignored() {
+        let service = Service::default();
+        let queued = service.jobs.begin();
+        service.jobs.cancel(queued);
+        assert!(
+            service
+                .jobs
+                .run::<()>(queued, async { panic!("stale job ran") })
+                .await
+                .is_err()
+        );
+        let first = service.jobs.begin();
+        let mut pending = Box::pin(service.jobs.run(first, async {
+            let _guard = service.current.lock().await;
+            let progress = Progress(&service.progress);
+            progress.set(1, 2);
+            std::future::pending::<Result<(), String>>().await
+        }));
+        assert!(futures_util::poll!(&mut pending).is_pending());
+        assert_eq!(service.progress(), (1, 2));
+        let next = service.jobs.begin();
+        service.jobs.cancel(first);
+        assert!(pending.await.is_err());
+        assert_eq!(service.progress(), (0, 0));
+        assert!(service.current.try_lock().is_ok());
+        assert_eq!(service.jobs.run(next, async { Ok(42) }).await, Ok(42));
+    }
+
+    #[tokio::test]
     async fn cancellation_releases_progress_before_next_snapshot() {
         let service = Service::default();
         let pending = async {
@@ -208,7 +299,42 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let service = Service::default();
         let bridge = Bridge::default();
-        let mut refresh = Box::pin(service.complete(&bridge, root.path()));
+        let previous = Snapshot {
+            version: "0.1".into(),
+            captured_at: "2025-01-01T00:00:00Z".into(),
+            topics: vec![docs::Topic {
+                title: "previous.js".into(),
+                content: "// offline".into(),
+            }],
+        };
+        cache::publish(root.path(), &["previous.js".into()], &previous).unwrap();
+        let initial = service.jobs.begin();
+        let mut interrupted = Box::pin(
+            service
+                .jobs
+                .run(initial, service.complete(&bridge, root.path())),
+        );
+        loop {
+            tokio::select! {
+                result = &mut interrupted => panic!("SDK refresh ended before cancellation: {:?}",result.map(|(_,offline)|offline)),
+                _ = tokio::time::sleep(Duration::from_millis(5)) => {
+                    let (done,total) = service.progress();
+                    if done > 0 && done < total {
+                        service.jobs.cancel(initial);
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(interrupted.await.is_err());
+        assert_eq!(service.progress(), (0, 0));
+        assert_eq!(cache::load(root.path()), Some(previous));
+        let next = service.jobs.begin();
+        let mut refresh = Box::pin(
+            service
+                .jobs
+                .run(next, service.complete(&bridge, root.path())),
+        );
         let mut last = (0, 0);
         let mut timer = tokio::time::interval(Duration::from_millis(10));
         let (s, cached) = loop {

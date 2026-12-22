@@ -134,6 +134,8 @@ fn main() {
             docs::docs_search,
             docs::docs_export,
             docs::docs_progress,
+            docs::docs_begin,
+            docs::docs_cancel,
             share::prepare_issue,
             library,
             read_script,
