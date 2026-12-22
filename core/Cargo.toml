@@ -11,3 +11,4 @@ serde_json.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 crc32fast = "1"
 zstd = "0.13"
+tempfile = "3"
