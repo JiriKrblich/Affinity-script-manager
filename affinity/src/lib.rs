@@ -78,7 +78,7 @@ fn endpoint(base: &Url, path: &str) -> Result<Url> {
 }
 
 impl Session {
-    async fn connect(bases: Vec<Url>) -> Result<Self> {
+    async fn connect(bases: Vec<Url>, per_host: Duration) -> Result<Self> {
         let http = Client::builder()
             .no_proxy()
             .retry(reqwest::retry::never())
@@ -86,16 +86,16 @@ impl Session {
             .connect_timeout(Duration::from_secs(2))
             .build()
             .map_err(|e| e.to_string())?;
-        let mut last = String::new();
+        let mut failures = Vec::new();
         for base in bases {
             let host = base.to_string();
-            match timeout(Duration::from_secs(5), Self::open(http.clone(), base)).await {
+            match timeout(per_host, Self::open(http.clone(), base)).await {
                 Ok(Ok(s)) => return Ok(s),
-                Ok(Err(e)) => last.push_str(&format!("{host} {e} ")),
-                Err(_) => last = "MCP initialization timed out".into(),
+                Ok(Err(e)) => failures.push(format!("{host}: {e}")),
+                Err(_) => failures.push(format!("{host}: MCP initialization timed out")),
             }
         }
-        Err(last)
+        Err(failures.join(" | "))
     }
 
     async fn open(http: Client, base: Url) -> Result<Self> {
@@ -105,7 +105,7 @@ impl Session {
             .send()
             .await
             .and_then(|r| r.error_for_status())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.without_url().to_string())?;
         let mut events = response
             .bytes_stream()
             .eventsource()
@@ -352,7 +352,9 @@ impl Bridge {
             let (bases, deadline) = self.targets();
             let mut session = match cached.take() {
                 Some(s) => s,
-                None => Session::connect(bases).await.map_err(Failure::Connect)?,
+                None => Session::connect(bases, Duration::from_secs(5))
+                    .await
+                    .map_err(Failure::Connect)?,
             };
             let request = session.request("tools/call", json!({"name":name,"arguments":args}));
             let result = timeout(deadline, request)

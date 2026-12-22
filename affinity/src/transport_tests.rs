@@ -458,3 +458,44 @@ async fn comparison_read_failure_never_installs() {
     );
     assert!(server.trace.lock().unwrap().writes.is_empty());
 }
+
+#[tokio::test]
+async fn initialization_retains_both_endpoint_failures_in_order() {
+    // Accept TCP connections but provide no SSE headers, like a saturated server.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let stalled = Url::parse(&format!("http://{}/sse", silent.local_addr().unwrap())).unwrap();
+    let unavailable = TcpListener::bind("127.0.0.1:0").unwrap();
+    let closed = Url::parse(&format!("http://{}/sse", unavailable.local_addr().unwrap())).unwrap();
+    drop(unavailable);
+    for targets in [
+        [stalled.clone(), closed.clone()],
+        [closed.clone(), stalled.clone()],
+    ] {
+        let message = Session::connect(targets.to_vec(), Duration::from_millis(150))
+            .await
+            .err()
+            .expect("neither host provides MCP");
+        let parts: Vec<_> = message.split(" | ").collect();
+        assert_eq!(parts.len(), 2);
+        for (part, url) in parts.iter().zip(targets) {
+            assert!(part.starts_with(url.as_str()));
+            assert_eq!(part.matches(url.as_str()).count(), 1);
+            assert_eq!(part.contains("initialization timed out"), url == stalled);
+        }
+    }
+}
+
+#[tokio::test]
+async fn stalled_first_endpoint_falls_back_before_calling_any_tool() {
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let stalled = Url::parse(&format!("http://{}/sse", silent.local_addr().unwrap())).unwrap();
+    let server = Server::new(vec![]);
+    let fallback = server.bridge.test_server.as_ref().unwrap().0.clone();
+    let session = Session::connect(vec![stalled, fallback], Duration::from_millis(500))
+        .await
+        .unwrap();
+    assert_eq!(session.version.as_deref(), Some("test"));
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.sessions, 1);
+    assert!(trace.tools.is_empty());
+}
