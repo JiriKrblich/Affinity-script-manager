@@ -15,7 +15,7 @@
   "profiles.unsaved": "Enregistrez le script avant de changer de profil.",
   "profiles.confirm": "Changer de profil ? Les réglages et scripts sont copiés une fois. Les dossiers personnalisés restent liés. Les réglages non enregistrés seront perdus.",
   "profiles.summary": "Scripts copiés : {n} · Dossiers hors ligne : {m}",
-  "profiles.noExport": "Aucun export des réglages trouvé. Les valeurs par défaut s’appliquent à l’apparence, à la page d’accueil, aux listes et panneaux ainsi qu’à la taille de police, au retour à la ligne et au tri des fichiers dans l’éditeur.",
+  "profiles.noExport": "Aucune préférence d’espace de travail utilisable n’a été importée. Les valeurs par défaut s’appliquent à l’apparence, à la page d’accueil, aux listes et panneaux ainsi qu’à la taille de police, au retour à la ligne et au tri des fichiers dans l’éditeur.",
   "profiles.linked": "Dossier personnalisé lié.",
   "ui.version": "Version",
   "ui.size": "Taille de police",

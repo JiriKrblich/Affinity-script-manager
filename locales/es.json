@@ -15,7 +15,7 @@
   "profiles.unsaved": "Guarda el script antes de cambiar de perfil.",
   "profiles.confirm": "¿Cambiar de perfil? La configuración y los scripts se copian una vez. Las carpetas personalizadas siguen vinculadas. Los ajustes sin guardar se perderán.",
   "profiles.summary": "Scripts copiados: {n} · Carpetas sin conexión: {m}",
-  "profiles.noExport": "No se encontró la exportación de ajustes. Se usaron los valores predeterminados de apariencia, página inicial, listas y paneles, tamaño de letra, ajuste de línea y orden de archivos en el editor.",
+  "profiles.noExport": "No se importaron preferencias válidas del espacio de trabajo. Se usaron los valores predeterminados de apariencia, página inicial, listas y paneles, tamaño de letra, ajuste de línea y orden de archivos en el editor.",
   "profiles.linked": "Carpeta personalizada vinculada.",
   "ui.version": "Versión",
   "ui.size": "Tamaño de letra",

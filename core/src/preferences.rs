@@ -71,31 +71,44 @@ impl Preferences {
     }
 
     pub fn from_legacy(config: &Value, storage: &Value, locale: &str, mac: bool) -> Self {
+        Self::import_legacy(config, storage, locale, mac).0
+    }
+
+    /// The export may be empty or contain only a legacy sidebar flag.
+    /// Report a workspace import only when a supported visual setting was read.
+    pub(crate) fn import_legacy(
+        config: &Value,
+        storage: &Value,
+        locale: &str,
+        mac: bool,
+    ) -> (Self, bool) {
+        let used = std::cell::Cell::new(false);
         let get = |key: &str| storage[format!("workspace.{key}")].as_str();
-        let flag = |key: &str, fallback: bool| match get(key) {
-            Some("yes") => true,
-            Some("no") => false,
-            _ => fallback,
-        };
-        let choice = |key: &str, choices: &[&str], fallback: &str| {
+        let choice = |key: &str, choices: &[&str]| {
             get(key)
                 .filter(|v| choices.contains(v))
-                .unwrap_or(fallback)
-                .to_owned()
+                .inspect(|_| used.set(true))
         };
-        Self {
+        let flag = |key: &str, fallback: bool| {
+            choice(key, &["yes", "no"]).map_or(fallback, |v| v == "yes")
+        };
+        let text = |key: &str, choices: &[&str], fallback: &str| {
+            choice(key, choices).unwrap_or(fallback).to_owned()
+        };
+        let preferences = Self {
             language: match &config["language"] {
                 Value::Null => initial_language(locale),
                 Value::String(code) if CATALOGS.iter().any(|(id, _)| id == code) => code.as_str(),
                 _ => "en",
             }
             .into(),
-            appearance: choice("appearance", &["light", "dark"], "dark"),
-            tone: choice("tone", &TONES, "Midnight"),
+            appearance: text("appearance", &["light", "dark"], "dark"),
+            tone: text("tone", &TONES, "Midnight"),
             glass: flag("liquidGlass", mac),
             size: get("size")
                 .and_then(|v| v.parse().ok())
                 .filter(|v| SIZES.contains(v))
+                .inspect(|_| used.set(true))
                 .unwrap_or(13),
             wrap: flag("wrap", true),
             tabs: config["editorIndentStyle"] == "tabs",
@@ -108,15 +121,16 @@ impl Preferences {
                 .map(|v| v == "1")
                 .or(config["sidebarCollapsed"].as_bool())
                 .unwrap_or(false),
-            start: choice("start", &STARTS, "local"),
+            start: text("start", &STARTS, "local"),
             details: flag("details", true),
             featured: flag("featured", true),
-            local_view: choice("view.local", &VIEWS, "list"),
-            favorites_view: choice("view.favorites", &VIEWS, "list"),
-            updates_view: choice("view.updates", &VIEWS, "compact"),
-            community_view: choice("view.community", &VIEWS, "grid"),
-            editor_sort: choice("sort.editor", &["name", "modified", "size"], "name"),
-        }
+            local_view: text("view.local", &VIEWS, "list"),
+            favorites_view: text("view.favorites", &VIEWS, "list"),
+            updates_view: text("view.updates", &VIEWS, "compact"),
+            community_view: text("view.community", &VIEWS, "grid"),
+            editor_sort: text("sort.editor", &["name", "modified", "size"], "name"),
+        };
+        (preferences, used.get())
     }
 
     pub fn start_page(&self) -> &'static str {

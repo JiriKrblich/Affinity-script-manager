@@ -203,8 +203,7 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
     let mut conf = serde_json::from_slice(&original)?;
     let (custom_folder, missing_folders) = normalize_config(&mut conf)?;
     let export_path = source.join(EXPORT);
-    let has_workspace = export_path.try_exists()?;
-    let storage = if has_workspace {
+    let storage = if export_path.try_exists()? {
         let export = read_json(&export_path)?;
         if export["version"] != 1 || !export["storage"].is_object() {
             return Err(invalid("Invalid workspace export"));
@@ -213,7 +212,8 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
     } else {
         Value::Null
     };
-    let pref = Preferences::from_legacy(&conf, &storage, locale, cfg!(target_os = "macos"));
+    let (pref, has_workspace) =
+        Preferences::import_legacy(&conf, &storage, locale, cfg!(target_os = "macos"));
     let parent = dest
         .parent()
         .ok_or_else(|| invalid("Missing profile path"))?;
@@ -339,6 +339,33 @@ mod tests {
             "one"
         );
     }
+    #[test]
+    fn report_tracks_usable_workspace_values_even_when_they_match_defaults() {
+        for (storage, expected) in [
+            (json!({}), false),
+            (json!({"sidebar-collapsed":"0"}), false),
+            (
+                json!({"workspace.old":"yes","workspace.size":"900","workspace.wrap":true}),
+                false,
+            ),
+            (json!({"workspace.size":"13"}), true),
+            (json!({"workspace.appearance":"dark"}), true),
+            (json!({"workspace.wrap":"yes"}), true),
+        ] {
+            let d = tempdir().unwrap();
+            let (src, dest) = setup(d.path());
+            atomic_json(&src.join(EXPORT), &json!({"version":1,"storage":storage})).unwrap();
+            let report = migrate(&src, &dest, "en").unwrap();
+            assert_eq!(report.has_workspace, expected, "{storage}");
+            assert_eq!(imported_profile(&dest).unwrap().report, report);
+            let pref = preferences(&dest, "en").unwrap();
+            assert_eq!(pref.collapsed, storage["sidebar-collapsed"] != "0");
+            assert_eq!(pref.language, "cs");
+            assert!(pref.tabs);
+            assert_eq!(pref.tab_size, 4);
+        }
+    }
+
     #[test]
     fn direct_import_preserves_native_settings_then_round_trips_all_views() {
         let d = tempdir().unwrap();
