@@ -14,20 +14,27 @@ const CHECK_NAMES: Duration = Duration::from_secs(1);
 #[derive(Default)]
 struct Directory {
     modified: Option<SystemTime>,
+    recheck_until: Option<Instant>,
     files: Option<Vec<String>>,
 }
 impl Directory {
     fn check(&mut self, dir: &Path) -> bool {
         let modified = std::fs::metadata(dir).and_then(|m| m.modified()).ok();
-        if self.modified == modified {
+        // Several edits may share one timestamp on ext4 and removable drives.
+        // Confirm membership during the next two polls, then return to stat only.
+        let now = Instant::now();
+        if self.modified != modified {
+            self.modified = modified;
+            self.recheck_until = Some(now + CHECK_NAMES * 2);
+        } else if self.recheck_until.is_none_or(|deadline| now > deadline) {
             return false;
         }
-        self.modified = modified;
         let files = modified.and_then(|_| Library::existing(dir).and_then(|lib| lib.list()).ok());
         if files == self.files {
             return false;
         }
         self.files = files;
+        self.recheck_until = Some(now + CHECK_NAMES * 2);
         true
     }
 }
@@ -193,6 +200,26 @@ mod tests {
             );
             sleep(Duration::from_millis(30));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn identical_directory_timestamps_do_not_hide_a_second_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let handle = fs::File::open(path).unwrap();
+        let fixed = handle.metadata().unwrap().modified().unwrap();
+        let mut state = Directory::default();
+        assert!(state.check(path));
+        let script = path.join("fast.js");
+        fs::write(&script, "one").unwrap();
+        handle.set_modified(fixed).unwrap();
+        assert!(state.check(path));
+        assert!(!state.check(path));
+        fs::remove_file(script).unwrap();
+        handle.set_modified(fixed).unwrap();
+        assert!(state.check(path));
+        assert!(!state.check(path));
     }
 
     #[test]
