@@ -1,4 +1,4 @@
-"""Exercise the packaged WebKit view inside a private Xvfb and D-Bus session."""
+"""Exercise the native or packaged WebKit view inside a private Xvfb and D-Bus session."""
 import os
 import signal
 import subprocess
@@ -15,7 +15,7 @@ def wait_for(app, label, *roles):
     desktop = pyatspi.Registry.getDesktop(0)
     while time.monotonic() < deadline:
         if app.poll() is not None:
-            raise RuntimeError(f"AppImage exited early ({app.returncode})")
+            raise RuntimeError(f"Script Manager exited early ({app.returncode})")
         try:
             node = pyatspi.findDescendant(
                 desktop, lambda n: n.getRole() in roles and n.name == label
@@ -34,16 +34,20 @@ with TemporaryDirectory() as home:
                GTK_MODULES="atk-bridge", WEBKIT_DISABLE_DMABUF_RENDERER="1")
     for key in ("CONFIG", "CACHE", "DATA", "STATE"):
         env[f"XDG_{key}_HOME"] = str(Path(home) / key.lower())
-    app = subprocess.Popen([sys.argv[1], "--appimage-extract-and-run"],
-                           env=env, start_new_session=True)
+    binary = Path(sys.argv[1]).resolve(strict=True)
+    args = [binary]
+    if binary.suffix.lower() == ".appimage":
+        args.append("--appimage-extract-and-run")
+    app = subprocess.Popen(args, env=env, start_new_session=True)
     try:
+        wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
         editor = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
         if not editor.queryAction().doAction(0):
             raise RuntimeError("Could not activate Code Editor")
         area = wait_for(app, "JavaScript", pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
         if not area.getState().contains(pyatspi.STATE_EDITABLE):
             raise RuntimeError("Editor is not editable")
-        print("AppImage opened an editable WebKit code editor")
+        print(f"{binary.name} reported disconnected and opened an editable WebKit code editor")
     finally:
         try:
             os.killpg(app.pid, signal.SIGTERM)
