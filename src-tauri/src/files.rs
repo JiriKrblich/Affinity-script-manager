@@ -4,22 +4,42 @@ use asm_core::{
 };
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Target {
+    Issues,
+    Community,
+    Official,
+    Mcp,
+    Guide,
+    Release,
+    #[serde(alias = "github")]
+    Manager,
+    Folder,
+}
+
+impl Target {
+    fn url(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Issues => "https://github.com/JiriKrblich/Affinity-script-manager/issues",
+            Self::Community => "https://github.com/JiriKrblich/Affinity-Community-Scripts",
+            Self::Official => "https://sdk.affinity.studio/",
+            Self::Mcp => "https://github.com/Stolgeth/mcp.af",
+            Self::Guide => "https://bolloplayer.github.io/affinity-mcp-setup/",
+            Self::Release => {
+                "https://github.com/JiriKrblich/Affinity-script-manager/releases/latest"
+            }
+            Self::Manager => "https://github.com/JiriKrblich/Affinity-script-manager",
+            Self::Folder => return None,
+        })
+    }
+}
+
 #[tauri::command]
-pub fn open_target(app: AppHandle, target: String) -> Result<(), String> {
-    match target.as_str() {
-        "issues" => open::that("https://github.com/JiriKrblich/Affinity-script-manager/issues"),
-        "community" => open::that("https://github.com/JiriKrblich/Affinity-Community-Scripts"),
-        "official" => open::that("https://sdk.affinity.studio/"),
-        "mcp" => open::that("https://github.com/Stolgeth/mcp.af"),
-        "guide" => open::that("https://bolloplayer.github.io/affinity-mcp-setup/"),
-        "release" => {
-            open::that("https://github.com/JiriKrblich/Affinity-script-manager/releases/latest")
-        }
-        "manager" | "github" => {
-            open::that("https://github.com/JiriKrblich/Affinity-script-manager")
-        }
-        "folder" => open::that(crate::profiles::library_path(&app)?),
-        _ => return Err("Unknown destination".into()),
+pub fn open_target(app: AppHandle, target: Target) -> Result<(), String> {
+    match target.url() {
+        Some(url) => open::that(url),
+        None => open::that(crate::profiles::library_path(&app)?),
     }
     .map_err(|e| e.to_string())
 }
@@ -125,6 +145,48 @@ pub async fn save_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_known_destinations_can_be_requested() {
+        let parse = |name: &str| serde_json::from_value::<Target>(serde_json::json!(name));
+        for (name, expected) in [
+            ("official", "https://sdk.affinity.studio/"),
+            ("mcp", "https://github.com/Stolgeth/mcp.af"),
+            ("guide", "https://bolloplayer.github.io/affinity-mcp-setup/"),
+            (
+                "manager",
+                "https://github.com/JiriKrblich/Affinity-script-manager",
+            ),
+            (
+                "github",
+                "https://github.com/JiriKrblich/Affinity-script-manager",
+            ),
+            (
+                "issues",
+                "https://github.com/JiriKrblich/Affinity-script-manager/issues",
+            ),
+            (
+                "release",
+                "https://github.com/JiriKrblich/Affinity-script-manager/releases/latest",
+            ),
+            (
+                "community",
+                "https://github.com/JiriKrblich/Affinity-Community-Scripts",
+            ),
+        ] {
+            assert_eq!(parse(name).unwrap().url(), Some(expected));
+        }
+        assert_eq!(parse("folder").unwrap().url(), None);
+        for unknown in [
+            "file:///tmp",
+            "https://example.com",
+            "../folder",
+            "github?url=other",
+            "",
+        ] {
+            assert!(parse(unknown).is_err());
+        }
+    }
+
     #[test]
     fn native_drop_is_bound_to_its_notification_and_keeps_the_open_batch() {
         let state = Imports::default();

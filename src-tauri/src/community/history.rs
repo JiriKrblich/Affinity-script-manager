@@ -39,9 +39,16 @@ pub async fn author_link(
     email: bool,
 ) -> Result<(), String> {
     let (entry, _) = resolve(&app, &service, &key).await?;
+    open::that(author_destination(&entry, email)?).map_err(|e| e.to_string())
+}
+
+fn author_destination(entry: &Entry, email: bool) -> Result<String, String> {
     let destination = if email {
         let address = entry.email.trim();
-        if !address.contains('@')
+        let (local, domain) = address.split_once('@').ok_or("Invalid email")?;
+        if local.is_empty()
+            || domain.is_empty()
+            || domain.contains('@')
             || !address
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._+-@".contains(&b))
@@ -54,7 +61,7 @@ pub async fn author_link(
             .ok_or("Invalid homepage")?
             .into()
     };
-    open::that(destination).map_err(|e| e.to_string())
+    Ok(destination)
 }
 async fn recent(http: &Client, loc: &Location) -> Result<Vec<Revision>, String> {
     let data = json_file(http, &loc.api()).await.map_err(|e| e.detail)?;
@@ -227,6 +234,41 @@ pub async fn save_revision(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn author_links_only_accept_https_and_single_addresses() {
+        let mut entry = Entry {
+            homepage: "https://example.org/about".into(),
+            email: "author+scripts@example.org".into(),
+            ..Default::default()
+        };
+        assert_eq!(author_destination(&entry, false).unwrap(), entry.homepage);
+        assert_eq!(
+            author_destination(&entry, true).unwrap(),
+            "mailto:author+scripts@example.org"
+        );
+        for bad in [
+            "@",
+            "a@",
+            "@host",
+            "a@b@c",
+            "a@b?bcc=x@y",
+            "a@b\r\nSubject: Test",
+            "a@b,c@d",
+        ] {
+            entry.email = bad.into();
+            assert!(author_destination(&entry, true).is_err());
+        }
+        for bad in [
+            "file:///tmp/a",
+            "javascript:void(0)",
+            "http://example.org",
+            "https://user@example.org",
+        ] {
+            entry.homepage = bad.into();
+            assert!(author_destination(&entry, false).is_err());
+        }
+    }
+
     #[test]
     #[ignore = "requires captured GitHub history and script bytes"]
     fn github_snapshot() {
