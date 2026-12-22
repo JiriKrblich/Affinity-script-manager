@@ -1,0 +1,156 @@
+# Script Manager for Affinity · plán přechodu na Tauri 2 a Rust
+
+Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže počítá se zachováním funkcí i vzhledu aplikace. První milník je funkční cesta od otevření místního skriptu přes úpravu po spuštění v Affinity. Electron zůstane do dokončení porovnání referenční verzí.
+
+## Co znamená „bez JavaScriptu“
+
+- Aplikační logika, UI i testy budou psané v Rustu. Navrhuji Tauri 2, Leptos v režimu CSR, WebAssembly a Trunk. Vývoj a sestavení poběží přes Cargo bez npm, Node.js, Electronu a JS editoru. CSS, SVG, překlady JSON a minimální HTML zůstanou.
+- Standardní WebView varianta používá generovaný JavaScript pro načtení WASM a komunikaci s Tauri. Pokud podmínka zahrnuje i nulový JS v distribuovaném rozhraní, zastavit se u kroku 1 a vyhodnotit nativní Rust UI mimo standardní WebView Tauri. Pouhé přepsání backendu ani ruční přesunutí JS do řetězců podmínku nesplní.
+- Uživatelské skripty zůstávají JavaScriptem pro Affinity. Manager je čte a předává jako data. Dnes i tři interní dotazy přes `execute_script` zjišťují verzi Affinity, oprávnění a UUID dokumentu. Ověřit přímé alternativy MCP. Kde chybí, evidovat tyto dotazy jako výjimku protokolu, oddělit je a nikdy je nevyhodnocovat ve WebView.
+- Odkazy pro první prototyp jsou [Tauri a Leptos](https://v2.tauri.app/start/frontend/leptos/), [architektura Tauri](https://v2.tauri.app/concept/architecture/) a [konfigurace oken](https://v2.tauri.app/reference/config/).
+
+## 0. Zafixovat výchozí chování
+
+- [x] Inventura sledovaných souborů. 12 aplikačních JS souborů, 8 testovacích souborů, 58 příchozích IPC kanálů, 4 odchozí události a 8 jazyků. Výchozí `node --test` prošel 21/21.
+- [ ] Spustit referenci přes `npm run start`. Uložit snímky všech obrazovek v obou motivech při 960 × 640 a 1320 × 860. Změřit na stejném stroji čas do použitelné knihovny, přepnutí záložek, paměť včetně podprocesů a velikost balíčku. Oddělit studený a teplý start.
+- [ ] Připravit anonymní testovací profil, archiv jednotlivého skriptu i kolekce, offline odpovědi katalogu a MCP, duplicitní názvy a změny souborů. Žádné zápisy do živé knihovny při automatických testech.
+- [ ] Ke každé položce v příloze zaznamenat vstupy, úspěch, chyby a vedlejší účinky podle `preload.js` a `main.js`. Stávající testy převádět se službou, kterou pokrývají.
+
+## 1. Ověřit proveditelnost před přepisem
+
+- [ ] Založit Cargo workspace. `core` pro pravidla a datové typy, `src-tauri` pro systémové operace a příkazy, `ui` pro Leptos. Sdílet serializovatelné typy bez vazby na OS. Ověřit `cargo tauri dev` i sestavení na čistém stroji bez Node.
+- [ ] V jednom okně vykreslit horní lištu, seznam, vlastní dialog a detail s původním CSS. Ověřit Tauri příkaz i událost z Rustu, přetahování okna na macOS, průhlednost, klávesnici a drag & drop na všech třech OS. Ověřit provoz bez ručně psaného JS.
+- [ ] Otestovat Rust klienta proti skutečnému Affinity. Vyžadovat původní MCP přes SSE na `http://[::1]:6767/sse` a `http://127.0.0.1:6767/sse`. Zkusit seznam, čtení, neškodný běh, náhled a restart Affinity. Pokud knihovna zvládá jen Streamable HTTP, ověřit vlastní SSE adaptér před další prací.
+- [ ] Ověřit náhradu Ace. Vyzkoušet vstupní textovou plochu a synchronizovanou vrstvu zvýraznění v Rustu/WASM. Otestovat dlouhý soubor, Unicode, IME, označení, schránku, undo/redo, odsazení, zalamování, scroll, hledání a Cmd/Ctrl+S. Zaznamenat rozdíly oproti Ace.
+- [ ] Sestavit testovací DMG, NSIS a AppImage. Ověřit závislosti WebView, dostupnost WASM a editoru offline. Zapsat rozhodnutí o výjimkách JS a výsledky prototypů. Při nefunkčním MCP nebo editoru nejdřív vyřešit blokátor.
+
+## 2. Data, oprávnění a nastavení
+
+- [ ] Zavést typované příkazy a chyby, omezené Tauri capabilities a CSP. WebView dostane jen potřebné operace. Ověřovat cesty v Rustu včetně symlinků, omezit externí URL a zakázat spouštění vzdáleného obsahu v okně aplikace.
+- [ ] Zjistit skutečný Electron `userData` pro každý OS. Migrovat `config.json`, `MyScripts`, `docs_versions` a `sdk_docs_snapshot.json`. Vlastní a sledované adresáře pouze odkázat. Zachovat repozitáře, oblíbené včetně starších klíčů, sidebar, jazyk a odsazení.
+- [ ] Vyřešit oddělené úložiště Electronu. Ještě před přechodem připravit export `workspace.*` a starého `sidebar-collapsed` z původní aplikace do verzovaného JSON. Otestovat i přímý přechod bez exportu a oznámit, které vizuální preference se obnovit nepodařilo.
+- [ ] Záloha, validace, atomický zápis, značka úspěšné migrace a návrat k původnímu profilu. Testovat dvojí spuštění, přerušenou migraci, chybějící disk a poškozený JSON. Dvě verze nesmějí současně synchronizovat stejnou složku.
+- [ ] Přenést `language.js`, všech 8 slovníků, náhradní angličtinu a kontrolu parametrů překladů. Ověřit tmavý výchozí motiv a Liquid Glass zapnutý ve výchozím stavu jen na macOS.
+
+## 3. Místní knihovna a import
+
+- [ ] Přepsat `script-index.js`, parsování hlaviček, názvy, verze, hledání duplicit, čtení, ukládání, přejmenování, mazání a export. Cachovat jen metadata. Pro editaci, instalaci a běh vždy načíst aktuální obsah.
+- [ ] Přenést výběr a otevření složek, plán přesunu, řešení každého konfliktu, návrat po chybě, výchozí adresář a sledované složky. Otestovat přesun mezi disky i neúplný přesun.
+- [ ] Přepsat `affinity-import.js` s kontrolou formátu, tabulky #FT4 a Zstandard. Limity 16 MiB vstup, 32 MiB výstup a 1 000 skriptů. Zachovat pořadí, názvy a popisy. Odmítnout moduly, poškozené soubory a nepodporované formáty.
+- [ ] Připojit dialog i přetažení více souborů `.js`, `.afscript`, `.afscripts`, výběr z kolekce, přeskočení existujících souborů a souhrn výsledků. Nejprve ověřit čistě lokální režim bez Affinity. Originály musí zůstat beze změn.
+
+## 4. Affinity a první kompletní pracovní postup
+
+- [ ] Dokončit MCP klienta se sdílenou relací, timeouty, obnovou spojení a rozlišením chyb transportu a nástroje. Po nejistém výsledku automaticky neopakovat zápis ani spuštění. Testovat výpadek před odesláním i po něm.
+- [ ] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Ověřit dvě kategorie v Affinity podle #40 a nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
+- [ ] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
+- [ ] Až poté zapnout sledování souborů. Sloučit opakované události, potlačit vlastní zápisy a zastavit staré watchery při změně složky. Automaticky posílat jen jednoznačně identifikované již instalované skripty. Ověřit, že uložení nové položky nic neinstaluje.
+- [ ] Propojit editor s knihovnou. Nový skript se šablonou, seznam, řazení, hledání, nastavení editoru, reload, ochrana neuložených změn, uložení a běh aktuálního bufferu. Ověřit otevření → úpravu → uložení → běh → náhled → restart.
+
+## 5. Komunita a aktualizace skriptů
+
+- [ ] Převést `community-availability.js` a načítání výchozího i vlastních registrů, doporučené položky, obrázky, metadata, cachování, chyby jednotlivých zdrojů a obnovu. Zachovat sdílené oblíbené a porovnání verzí.
+- [ ] Převést `community-distribution.js` a `community-checksums.json`. Zachovat ověření zdroje, cesty, verze a obsahu, stahování přes release asset, povolenou shodnou raw kopii při výpadku a pravidla vlastních registrů. Procházení katalogu a statistiky nesmějí navyšovat stažení.
+- [ ] Ověřit celkové, týdenní a měsíční statistiky, řazení a nedostupná data na testovacích odpovědích. Zachovat obnovu statistik po 15 minutách. Neměnit komunitní repozitář.
+- [ ] Přenést stažení, uložení, instalaci i běh bez instalace. Jednotlivé a hromadné aktualizace musí rozlišit selhání stažení, místního zápisu a instalace v Affinity. Zachovat upozornění na ruční odstranění staré instalace, atomické nahrazení a zálohu `.bak`.
+- [ ] Ověřit posledních 10 revizí, uložení kopie, návrat ke starší verzi a sdílení místního i Affinity skriptu přes připravené GitHub issue a schránku bez tokenu.
+
+## 6. Dokumentace a kompatibilita
+
+- [ ] Přepsat `sdk-docs.js` a načítání témat přes MCP. Zachovat průběh, vyhledávání, export Markdownu a poslední úplnou offline kopii i po přerušené aktualizaci. Nahradit Marked bezpečným vykreslením Markdownu v Rustu.
+- [ ] Přepsat `api-monitor.js`. Ověřit Rust parser JavaScriptu místo Acornu na skutečných JSLib souborech. Porovnat verzované snímky, změny pořadí argumentů a volitelný sken dotčených skriptů bez spouštění jejich obsahu.
+
+## 7. Kontrola celého UI
+
+Komponenty vznikají průběžně s příslušnou službou. Zde projít výslednou aplikaci proti referenci z kroku 0.
+
+- [ ] Moje skripty, sledované a pouze v Affinity, oblíbené, aktualizace, komunita, editor, stav Affinity, dokumentace, užitečné odkazy, hlášení problémů a nastavení. Zachovat startovní stránku, sidebar a detaily.
+- [ ] Hledání uprostřed, filtry v horní liště, řazení, seznam, kompaktní zobrazení a mřížka. Zkontrolovat hvězdičku, oranžovou aktualizaci na konci řádku, náhledy 16:9, carousel, historii, skeletony, chyby a prázdné stavy.
+- [ ] Přenést Lucide SVG s licencí, oba motivy, barevné odstíny a volitelný skleněný efekt. Přepínače, barevná tlačítka a detaily zůstanou bez efektu. Prověřit WebKit, WebView2 a WebKitGTK včetně zvětšení, dlouhých překladů, klávesnice, fokusu a dialogů.
+- [ ] Při rychlém přepínání obrazovek rušit zastaralé požadavky a časovače. Porovnat odezvu s měřením z kroku 0.
+
+## 8. Distribuce a odstranění Electronu
+
+- [ ] Přenést kontrolu vydání aplikace z GitHub Releases při startu i ručně, verzi a odkaz na stažení. Ověřit kompatibilitu názvů artefaktů. Jde o samostatný tok vedle aktualizací skriptů.
+- [ ] Sladit `build.sh` a dosavadní cíle z `package.json`. Ověřit identifikátor aplikace, ikony, podpis, oprávnění, notarizaci macOS a DMG, Windows NSIS s volbou umístění a Linux AppImage. Ověřit x64, arm64 a univerzální macOS build podle původních cílů. Testovat aktualizaci přes existující instalaci i návrat zpět.
+- [ ] Spustit `cargo fmt --check`, Clippy, testy jádra a integrační testy. Dohledat ekvivalent všech 21 původních testů. Projít matici IPC níže, skutečné Affinity na macOS a Windows a offline režim na Linuxu. Zapsat výsledky a známá omezení.
+- [ ] Teprve po ověření odstranit Electron, preload, původní renderer, JS moduly, JS testy a npm manifesty. Aktualizovat README, build a návody. Z čistého checkoutu bez Node sestavit, nainstalovat a spustit aplikaci. Zkontrolovat obsah balíčku proti schváleným výjimkám JS.
+
+## Příloha · kontrolní seznam IPC
+
+Čísla odkazují na pořadí registrací v původním `main.js`. Položku odškrtnout až po testu odpovídající funkce. Rust může původní kanály slučovat.
+
+
+- [ ] 01 `app-version-sync`
+- [ ] 02 `get-affinity-health`
+
+- [ ] 03 `get-script-folders`
+- [ ] 04 `open-script-folder`
+- [ ] 05 `choose-script-folder`
+- [ ] 06 `plan-script-folder-change`
+- [ ] 07 `apply-script-folder-change`
+- [ ] 08 `add-watched-folder`
+- [ ] 09 `remove-watched-folder`
+- [ ] 10 `list-watched-scripts`
+- [ ] 11 `push-watched-script`
+
+- [ ] 12 `list-local-scripts`
+- [ ] 13 `delete-local-script`
+- [ ] 14 `read-local-script`
+- [ ] 15 `save-local-script`
+- [ ] 16 `rename-local-script`
+- [ ] 17 `decode-affinity`
+- [ ] 18 `select-file`
+- [ ] 19 `export-to-disk`
+
+- [ ] 20 `push-to-mcp`
+- [ ] 21 `list-mcp-scripts`
+- [ ] 22 `execute-script`
+- [ ] 23 `run-community-script`
+- [ ] 24 `render-active-preview`
+- [ ] 25 `save-script`
+- [ ] 26 `download-from-mcp`
+- [ ] 27 `build-share-issue`
+- [ ] 28 `build-share-issue-mcp`
+- [ ] 29 `read-mcp-metadata`
+- [ ] 30 `export-mcp-to-disk`
+
+- [ ] 31 `get-repos`
+- [ ] 32 `add-repo`
+- [ ] 33 `remove-repo`
+- [ ] 34 `community-statistics`
+- [ ] 35 `list-community-scripts`
+- [ ] 36 `list-script-history`
+- [ ] 37 `save-script-revision`
+
+- [ ] 38 `get-favorites`
+- [ ] 39 `toggle-favorite`
+- [ ] 40 `get-sidebar-collapsed`
+- [ ] 41 `set-sidebar-collapsed`
+- [ ] 42 `get-editor-settings`
+- [ ] 43 `get-locale`
+- [ ] 44 `get-app-language`
+- [ ] 45 `set-app-language`
+- [ ] 46 `set-editor-settings`
+
+- [ ] 47 `download-community-script`
+- [ ] 48 `save-community-script`
+- [ ] 49 `open-external-repo`
+- [ ] 50 `open-url`
+
+- [ ] 51 `fetch-docs`
+- [ ] 52 `read-doc-topic`
+- [ ] 53 `search-docs`
+- [ ] 54 `export-docs`
+- [ ] 55 `get-api-monitor`
+- [ ] 56 `sync-api-monitor`
+- [ ] 57 `scan-api-compatibility`
+
+- [ ] 58 `check-updates`
+
+### Události směrem do UI
+
+- [ ] `local-scripts-changed`
+- [ ] `repos-changed`
+- [ ] `sdk-docs-progress`
+- [ ] `update-available`
