@@ -35,7 +35,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 ## 3. Místní knihovna a import
 
 - [ ] Přepsat `script-index.js`, parsování hlaviček, názvy, verze, hledání duplicit, čtení, ukládání, přejmenování, mazání a export. Cachovat jen metadata. Pro editaci, instalaci a běh vždy načíst aktuální obsah.
-- [ ] Přenést výběr a otevření složek, plán přesunu, řešení každého konfliktu, návrat po chybě, výchozí adresář a sledované složky. Otestovat přesun mezi disky i neúplný přesun.
+- [x] Přenést výběr a otevření složek, plán přesunu, řešení každého konfliktu, návrat po chybě, výchozí adresář a sledované složky. Otestovat přesun mezi disky i neúplný přesun.
 - [x] Přepsat `affinity-import.js` s kontrolou formátu, tabulky #FT4 a Zstandard. Limity 16 MiB vstup, 32 MiB výstup a 1 000 skriptů. Zachovat pořadí, názvy a popisy. Odmítnout moduly, poškozené soubory a nepodporované formáty.
 - [ ] Připojit dialog i přetažení více souborů `.js`, `.afscript`, `.afscripts`, výběr z kolekce, přeskočení existujících souborů a souhrn výsledků. Nejprve ověřit čistě lokální režim bez Affinity. Originály musí zůstat beze změn.
 
@@ -84,9 +84,9 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 01 `app-version-sync`
 - [x] 02 `get-affinity-health`
 
-- [ ] 03 `get-script-folders`
-- [ ] 04 `open-script-folder`
-- [ ] 05 `choose-script-folder`
+- [x] 03 `get-script-folders`
+- [x] 04 `open-script-folder`
+- [x] 05 `choose-script-folder`
 - [x] 06 `plan-script-folder-change`
 - [x] 07 `apply-script-folder-change`
 - [x] 08 `add-watched-folder`
@@ -353,3 +353,4 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 - Šest testů community::download včetně staged_updates_from_snapshot a Clippy pro nativní aplikaci prošlo. Save lokálně zapisuje ověřený obsah s metadaty bez volání Affinity. Run vrací původní kód k revizi i bez místní knihovny. Při offline knihovně Save nestahuje asset, změna složky v průběhu přenosu zastaví zápis. Simulovaná chyba instalace ponechala uložený soubor. Při těchto testech nebyly stahovány skutečné release assety ani instalovány komunitní skripty do Affinity.
 - Otevřený panel Community kontroluje samostatně distribution.json po 900 sekundách. Při zavření panelu se časovač ruší. Testy simulují okamžik těsně před expirací a při ní, výpadek, neplatný zdroj, verzi a URL, dostupné a chybějící údaje a řazení podle celku a týdne. Měsíc je jako v Electronu v souhrnu. Prošlo všech 27 testů community:: včetně živého katalogu a místních snímků a Clippy pro Wasm. Uplynutí 15 minut v otevřeném okně nebylo ručně měřeno.
 - Odkazy a sdílení. only_known_destinations_can_be_requested a author_links_only_accept_https_and_single_addresses ověřují pevné cíle a kontakty autorů. Šest testů share:: a nativní Clippy prošly. U místního souboru a simulovaného čtení z Affinity obsahuje URL pouze titulek, tělo s kódem jde do simulované schránky. Obecná šablona odpovídá souboru contribute-script.md v komunitním repozitáři. Testy neotevřely prohlížeč, neměnily systémovou schránku a nic neodeslaly.
+- ASM Folder Check na macOS. Nativní výběr přidal Watched a přepnul výchozí MyScripts na Primary bez přesunu. Náhled správně uvedl 0 a 1 skript. Po načtení byl jeden skript v každé záložce. Finder zobrazil PrimaryProbe.js po otevření hlavní složky a FolderProbe.js po otevření sledované složky z nastavení i řádku. Konfigurace i oba soubory odpovídaly výběru. Všech pět testů relocation včetně reálného druhého disku prošlo. Po vizuální kontrole upraveny rozestupy sloupců a tlačítek, Clippy pro Wasm prošlo.

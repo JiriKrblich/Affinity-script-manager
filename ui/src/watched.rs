@@ -89,7 +89,7 @@ pub fn Controls(w: Workspace, watched: Watched) -> impl IntoView {
         {move ||watched.folders.get().into_iter().map(|folder|{
             let path=folder.path;
             let open_path=path.clone();
-            view!{<div class="option-row"><span style="overflow-wrap:anywhere">{path.clone()}</span>
+            view!{<div class="settings-folder-row"><span>{path.clone()}</span>
                 <button class="gh-btn compact" disabled=folder.error.is_some() on:click=move |_|open_folder(open_path.clone())>{move ||w.t("action.open")}</button>
                 <button class="gh-btn compact" disabled=move ||watched.busy.get() on:click=move |_|watched.change(Some(Some(path.clone())))>{move ||w.t("action.remove")}</button></div>
                 {folder.error.map(|err|view!{<p class="settings-error">{err}</p>})}}
@@ -143,7 +143,7 @@ pub fn Table(
                <div class="row-name">{s.info.name}<div class="row-desc">{s.info.description}</div></div>
                <span>{move ||String::from(js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(modified as f64)).to_locale_date_string(&w.prefs.with(|p|p.language.clone()),&wasm_bindgen::JsValue::UNDEFINED))}</span>
                <span>{format!("{:.1} KiB",s.size as f64/1024.)}</span>
-               <div style="display:flex;align-items:center;min-width:0;gap:6px"><button class="detail-link" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=path.clone() on:click=move |_|open_folder(path.clone())>{target.with_value(|s|s.folder.clone().unwrap_or_default())}</button>
+               <div style="display:flex;align-items:center;min-width:0;gap:6px"><button class="detail-link" title=path.clone() on:click=move |_|open_folder(path.clone())>{target.with_value(|s|s.folder.clone().unwrap_or_default())}</button>
                <Show when=move||target.with_value(|s|differences.with(|set|set.contains(s)))>
                   <button class="icon-btn" disabled=move||busy.get()||!connected.get() title=move||w.t("sync.changed") on:click=move |_|install.run(target.get_value())>{crate::icons::icon("update",15)}</button>
                </Show>

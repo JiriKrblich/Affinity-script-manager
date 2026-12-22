@@ -750,7 +750,7 @@ body[data-view="compact"] .c-card .c-card-preview {
     max-width: 72px;
   }
   .watched-table .table-row {
-    grid-template-columns: 24px minmax(120px, 2fr) 80px 60px minmax(120px, 2fr);
+    grid-template-columns: 56px minmax(115px, 2fr) 88px 60px minmax(120px, 2fr);
     gap: 8px;
   }
 }
