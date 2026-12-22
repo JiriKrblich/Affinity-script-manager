@@ -298,6 +298,22 @@ impl Bridge {
         Ok(remote.replace("\r\n", "\n") != code.replace("\r\n", "\n"))
     }
 
+    /// Validate the freshly re-read local source before contacting Affinity.
+    pub async fn install_revision(
+        &self,
+        file: &str,
+        code: &str,
+        title: &str,
+        revision: &str,
+    ) -> Result<bool> {
+        if asm_core::library::revision(code) != revision
+            || asm_core::metadata::parse(code, file).name != title
+        {
+            return Err("Script changed. Refresh the library.".into());
+        }
+        self.install(file, code).await
+    }
+
     /// Only for an explicit installation. MCP can hide categories, so neither
     /// the list nor a failed read authorizes background installation.
     pub async fn install(&self, file: &str, code: &str) -> Result<bool> {

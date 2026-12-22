@@ -6,6 +6,11 @@ use tempfile::NamedTempFile;
 
 pub struct Library(pub(crate) PathBuf);
 
+pub fn revision(source: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(source.as_bytes()))
+}
+
 // Atomic replacement alone does not serialize the preceding read. Keep other
 // in-process edits, renames and trash operations out of the check/publish gap.
 fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, ()>> {
@@ -76,6 +81,23 @@ impl Library {
             return Err(io::Error::other("Expected a regular script file"));
         }
         fs::read_to_string(path)
+    }
+
+    /// Bind the confirmation prompt to the selected library row. Scan through
+    /// a fresh index so that an old cached title cannot authorize a replacement.
+    pub fn install_revision(&self, item: &crate::metadata::Script) -> io::Result<String> {
+        let source = self.read(&item.file)?;
+        let current = crate::index::Index::default().scan(
+            self,
+            std::slice::from_ref(&item.file),
+            item.folder.is_some(),
+        )?;
+        if current.first() != Some(item)
+            || crate::metadata::parse(&source, &item.file).name != item.info.name
+        {
+            return Err(io::Error::other("Script changed. Refresh the library."));
+        }
+        Ok(revision(&source))
     }
 
     /// The original source is required for replacements. Never recreate a removed script.

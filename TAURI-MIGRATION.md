@@ -92,7 +92,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 08 `add-watched-folder`
 - [x] 09 `remove-watched-folder`
 - [x] 10 `list-watched-scripts`
-- [ ] 11 `push-watched-script`
+- [x] 11 `push-watched-script`
 
 - [x] 12 `list-local-scripts`
 - [x] 13 `delete-local-script`
@@ -103,7 +103,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 18 `select-file`
 - [x] 19 `export-to-disk`
 
-- [ ] 20 `push-to-mcp`
+- [x] 20 `push-to-mcp`
 - [x] 21 `list-mcp-scripts`
 - [x] 22 `execute-script`
 - [ ] 23 `run-community-script`
@@ -384,3 +384,7 @@ Na macOS načteno 118 názvů z běžícího Affinity. V pohledu Jen v Affinity 
 ### Jednotlivý import a oprava názvu při kolizi
 
 V dialogu macOS ověřen výběr kopie Export JPEG with File Size Limit.afscript a předvyplnění obou polí. Název Duplicate narazil na existující soubor, dialog zachoval vyplněný popis. Po opravě na JPEG test se v testovacím profilu objevil jpeg-test.js s českým popisem. Existující soubor a archiv zůstaly beze změny. Testy ověřily zachování původního těla afscript, licence, BOM, CRLF, autora a verze v JS, hromadný import a odmítnutí staré volby. Nativní sada 148/148. Uložení na disk a instalace jsou oddělené kroky, zápis do živého Affinity se při této kontrole neprováděl.
+
+### Instalace místních a sledovaných skriptů
+
+Před potvrzením se vybraný řádek ověří proti aktuálnímu souboru a vytvoří se SHA-256 obsahu. Po potvrzení aplikace znovu načte soubor, u sledovaných cest i registraci složky. Instalace při importu použije otisk uloženého skriptu. Změna obsahu nebo názvu zastaví instalaci před požadavkem na MCP. Záměna kódu při stejné délce a názvu, odebrání sledované složky, přesná shoda odeslaných dat a jediný zápis ověřeny na dočasných souborech a simulovaném HTTP/SSE serveru. Do živé knihovny se nezapisovalo. Nativní sada 151/151, oba běhy Clippy bez varování.

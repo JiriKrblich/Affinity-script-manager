@@ -212,7 +212,14 @@ pub fn Dialog(
                             } else if !seen.insert(title.to_lowercase()) {
                                 untrack(|| w.t("upload.exists"))
                             } else {
-                                match crate::library::install_file(&row.file, None, title).await {
+                                match crate::library::install_file(
+                                    &row.file,
+                                    None,
+                                    title,
+                                    &row.revision,
+                                )
+                                .await
+                                {
                                     Ok(true) => {
                                         done += 1;
                                         continue;

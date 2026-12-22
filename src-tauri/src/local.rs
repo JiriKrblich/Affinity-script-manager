@@ -107,18 +107,37 @@ pub async fn library_source(
 }
 
 #[tauri::command]
+pub async fn install_revision(app: AppHandle, item: Script) -> Result<String, String> {
+    let dir = match item.folder.as_deref() {
+        Some(folder) => asm_core::watched::native::resolve_folder(
+            &crate::profiles::active(&app)?,
+            std::path::Path::new(folder),
+        )
+        .map_err(|e| e.to_string())?,
+        None => crate::profiles::library_path(&app)?,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        Library::existing(&dir)
+            .and_then(|lib| lib.install_revision(&item))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn install_script(
     app: AppHandle,
     bridge: tauri::State<'_, asm_affinity::Bridge>,
     file: String,
     folder: Option<String>,
     title: String,
+    revision: String,
 ) -> Result<bool, String> {
     let source = library_source(app, file.clone(), folder).await?;
-    if asm_core::metadata::parse(&source, &file).name != title {
-        return Err("Script title changed. Refresh the list.".into());
-    }
-    bridge.install(&file, &source).await
+    bridge
+        .install_revision(&file, &source, &title, &revision)
+        .await
 }
 
 #[tauri::command]

@@ -126,6 +126,7 @@ fn main() {
             local::toggle_favorite,
             local::local_files,
             local::library_source,
+            local::install_revision,
             local::install_script,
             local::installed_differs,
             local::local_read,

@@ -523,3 +523,125 @@ async fn idle_connection_expires_and_next_read_opens_a_new_session() {
     assert_eq!(trace.sessions, 2);
     assert_eq!(trace.tools, ["list_library_scripts"; 3]);
 }
+
+#[tokio::test]
+async fn local_and_watched_installs_bind_to_the_confirmed_revision() {
+    use asm_core::{index::Index, library::Library, watched::native};
+    for watched in [false, true] {
+        let profile = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let file = "file.js";
+        let code = "/**\n * name: Custom Title\n * description: A B\n */\n// license\nlet a = 1;";
+        lib.save(file, code, None).unwrap();
+        let mut index = Index::default();
+        let item = if watched {
+            native::add(profile.path(), dir.path()).unwrap();
+            native::scan(profile.path(), &mut index)
+                .unwrap()
+                .remove(0)
+                .scripts
+                .remove(0)
+        } else {
+            index
+                .scan(&lib, &lib.list().unwrap(), false)
+                .unwrap()
+                .remove(0)
+        };
+        let read = || match &item.folder {
+            Some(path) => native::read_script(profile.path(), std::path::Path::new(path), file),
+            None => lib.read(file),
+        };
+        let revision = lib.install_revision(&item).unwrap();
+        let server = Server::new(vec![Response::Ok, Response::Missing, Response::Ok]);
+        let changed = code.replace("a = 1", "a = 2");
+        assert_eq!(changed.len(), code.len());
+        lib.save(file, &changed, Some(code)).unwrap();
+        let title = &item.info.name;
+        assert!(
+            server
+                .bridge
+                .install_revision(file, &read().unwrap(), title, &revision)
+                .await
+                .is_err()
+        );
+        assert!(
+            server
+                .bridge
+                .install_revision(file, code, "different", &revision)
+                .await
+                .is_err()
+        );
+        assert_eq!(server.trace.lock().unwrap().sessions, 0);
+        lib.save(file, code, Some(&changed)).unwrap();
+        assert_eq!(
+            server
+                .bridge
+                .install_revision(file, &read().unwrap(), title, &revision)
+                .await,
+            Ok(true)
+        );
+        assert_eq!(
+            server.trace.lock().unwrap().writes,
+            [json!({"title":"Custom Title","description":"A B","code":code})]
+        );
+        if watched {
+            native::remove(profile.path(), &dir.path().canonicalize().unwrap()).unwrap();
+            assert!(read().is_err());
+        }
+        lib.save(file, "// replaced", Some(code)).unwrap();
+        assert!(lib.install_revision(&item).is_err());
+    }
+}
+
+#[tokio::test]
+async fn import_install_refuses_a_same_title_replacement_after_save() {
+    use asm_core::{
+        import::{Fields, native::Batch},
+        library::Library,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("input.js");
+    std::fs::write(&path, "// original").unwrap();
+    let lib = Library::open(&temp.path().join("out")).unwrap();
+    let batch = Batch::read(vec![path])
+        .unwrap()
+        .edited(Fields {
+            name: "Example".into(),
+            description: "Test".into(),
+        })
+        .unwrap();
+    let row = batch.save(&lib, &[0]).unwrap().remove(0);
+    let code = lib.read(&row.file).unwrap();
+    let server = Server::new(vec![Response::Ok, Response::Missing, Response::Ok]);
+    lib.save(
+        &row.file,
+        &code.replace("original", "modified"),
+        Some(&code),
+    )
+    .unwrap();
+    assert!(
+        server
+            .bridge
+            .install_revision(
+                &row.file,
+                &lib.read(&row.file).unwrap(),
+                &row.name,
+                &row.revision
+            )
+            .await
+            .is_err()
+    );
+    assert_eq!(server.trace.lock().unwrap().sessions, 0);
+    assert_eq!(
+        server
+            .bridge
+            .install_revision(&row.file, &code, &row.name, &row.revision)
+            .await,
+        Ok(true)
+    );
+    assert_eq!(
+        server.trace.lock().unwrap().writes,
+        [json!({"title":"Example","description":"Test","code":code})]
+    );
+}

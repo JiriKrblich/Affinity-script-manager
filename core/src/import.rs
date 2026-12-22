@@ -20,6 +20,7 @@ pub enum Outcome {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Report {
+    pub revision: String,
     pub name: String,
     pub file: String,
     pub outcome: Outcome,
@@ -169,6 +170,7 @@ pub mod native {
                         Err(e) => Outcome::Failed(e.to_string()),
                     };
                     Report {
+                        revision: crate::library::revision(&d.code),
                         name: d.item.name.clone(),
                         file: d.item.file.clone(),
                         outcome,

@@ -10,3 +10,6 @@ reqwest = {version = "0.13", default-features = false, features = ["json", "stre
 eventsource-stream = "0.2"
 futures-util = "0.3"
 asm-core.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

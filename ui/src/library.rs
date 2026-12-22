@@ -45,10 +45,15 @@ pub async fn confirm_install(w: Workspace, title: &str) -> bool {
     let warning = untrack(|| w.t("update.otherNote"));
     crate::message(format!("{title}\n\n{warning}"), true).await
 }
-pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Result<bool, String> {
+pub async fn install_file(
+    file: &str,
+    folder: Option<&str>,
+    title: &str,
+    revision: &str,
+) -> Result<bool, String> {
     crate::call(
         "install_script",
-        serde_json::json!({"file":file,"folder":folder,"title":title}),
+        serde_json::json!({"file":file,"folder":folder,"title":title,"revision":revision}),
     )
     .await
 }
@@ -115,6 +120,13 @@ pub fn Library(
             crate::run::Target::Affinity(script.file)
         });
     });
+    let refresh_source = move |script: &Script| {
+        if script.folder.is_some() {
+            watched.refresh();
+        } else {
+            refresh.run(true);
+        }
+    };
     let install = Callback::new(move |script: Script| {
         if busy.get_untracked() {
             return;
@@ -122,6 +134,18 @@ pub fn Library(
         let changed = differences.with_untracked(|set| set.contains(&script));
         busy.set(true);
         wasm_bindgen_futures::spawn_local(async move {
+            let revision =
+                match crate::call::<String>("install_revision", serde_json::json!({"item":script}))
+                    .await
+                {
+                    Ok(revision) => revision,
+                    Err(error) => {
+                        busy.set(false);
+                        refresh_source(&script);
+                        crate::message(error, false).await;
+                        return;
+                    }
+                };
             let warning = untrack(|| {
                 w.t(if changed {
                     "update.activeNote"
@@ -133,8 +157,13 @@ pub fn Library(
                 busy.set(false);
                 return;
             }
-            let answer =
-                install_file(&script.file, script.folder.as_deref(), &script.info.name).await;
+            let answer = install_file(
+                &script.file,
+                script.folder.as_deref(),
+                &script.info.name,
+                &revision,
+            )
+            .await;
             let message = match answer {
                 Ok(true) => {
                     differences.update(|set| {
@@ -143,7 +172,10 @@ pub fn Library(
                     None
                 }
                 Ok(false) => Some(untrack(|| w.t("ui.installed"))),
-                Err(e) => Some(e),
+                Err(e) => {
+                    refresh_source(&script);
+                    Some(e)
+                }
             };
             busy.set(false);
             refresh.run(false);
