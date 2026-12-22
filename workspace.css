@@ -271,10 +271,13 @@ body.platform-darwin .sidebar.collapsed {
   max-width: none;
 }
 .top-actions .brand-update {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
   margin: 0;
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
 }
 .work-area {
   display: flex;
@@ -748,9 +751,6 @@ body[data-view="compact"] .c-card .c-card-preview {
   .topbar {
     padding-inline: 16px;
   }
-  .top-actions .brand-update {
-    max-width: 72px;
-  }
   .watched-table .table-row {
     grid-template-columns: 56px minmax(115px, 2fr) 88px 60px minmax(120px, 2fr);
     gap: 8px;
@@ -1161,24 +1161,9 @@ body[data-page="community"] #btn-open-upload span:last-child,
     gap: 0;
   }
 }
-.top-actions:has(#page-tools:not(:empty)) .brand-update:not([hidden]) {
-  max-width: 56px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* Reserve space for the optional application update alongside catalog tools. */
 body[data-page="community"]:has(.brand-update:not([hidden])) #page-search {
   width: min(22vw, 460px);
-}
-body[data-page="community"] .top-actions .brand-update:not([hidden]) {
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  font-size: 0;
-  letter-spacing: 0;
-  padding: 0;
-  gap: 0;
 }
 @media (max-width: 1024px) {
   body[data-page="community"]:has(.brand-update:not([hidden])) #page-search {

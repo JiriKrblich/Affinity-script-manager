@@ -653,8 +653,12 @@ fn App() -> impl IntoView {
                     </div></div></Show></Show>
                     <Show when=move||page.get()=="community"><community::Menu w b=browser share open navigate busy/></Show>
                   </div>
-                  {move ||upgrade.get().map(|version|view!{
-                    <button class="brand-update" id="btn-brand-update" on:click=move |_|open.run("release")>{icon("update",13)}{move||w.t("release.update")}" v"{version}</button>
+                  {move ||upgrade.get().map(|version|{
+                    let label = format!("{} v{version}", w.t("release.update"));
+                    view!{
+                      <button class="brand-update" id="btn-brand-update" title=label.clone() aria-label=label
+                        on:click=move |_|open.run("release")>{icon("update",15)}</button>
+                    }
                   })}
                   <button class="icon-btn" id="btn-brand-gh" title="GitHub" on:click=move |_|open.run("github")>{icon("github",15)}</button>
                   <button class="accent-btn compact" id="btn-open-upload" aria-label=move||w.t("app.addScript") disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
