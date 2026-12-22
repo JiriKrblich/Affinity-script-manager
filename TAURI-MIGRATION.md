@@ -151,7 +151,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 ### Události směrem do UI
 
 - [x] `local-scripts-changed`
-- [ ] `repos-changed`
+- [x] `repos-changed`
 - [x] `sdk-docs-progress`
 - [x] `update-available` přes signál Leptos
 
@@ -398,3 +398,5 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - macOS, 1320 × 860, čeština. Markdown import to text frame ve stejné místní verzi i Smart JPEG export ve sledované složce ukázaly stav V knihovně. Detail místního skriptu ponechal možnost běhu bez instalace. Bento Box Generator v0.1 nabídl aktualizaci na kartě i v doporučených skriptech.
 - Deset testů přenosu včetně místní kopie katalogu prošlo. Ověřený obsah se pro kontrolu před spuštěním načítá jednou. Vadný kontrolní součet nepředá zdroj k revizi, zápisu ani instalaci. Existující soubor zabrání požadavku na vydání. Soubor vytvořený v průběhu přenosu zůstává zachován. Simulovaná instalace přijala stejný obsah jako místní soubor i s metadaty. Při chybě instalace zůstala místní kopie dostupná.
 - Přenosy byly ověřeny s náhradou sítě a instalace, běh a náhled samostatně přes MCP. Žádný komunitní skript nebyl spuštěn v uživatelově dokumentu.
+
+- V samostatném profilu na macOS se katalog obnovil po přidání i odebrání repozitáře bez restartu. Při chybě 404 druhého zdroje zůstaly dostupné skripty hlavního katalogu. Test `committed_repository_change_cancels_waiting_loads_only` ověřuje, že čekající načítání se zruší až po úspěšném zápisu změny zdrojů.

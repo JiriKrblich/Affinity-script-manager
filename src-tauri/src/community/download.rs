@@ -128,10 +128,8 @@ pub async fn community_script(
     previous: Option<metadata::Script>,
 ) -> Result<Receipt, String> {
     let root = crate::profiles::active(&app)?;
-    let repos = sources(&root)?;
     let (entry, pin, http) = {
-        let mut cache = service.0.lock().await;
-        let catalog = cache.load(repos, false).await?;
+        let (catalog, mut cache) = service.catalog(&root, false).await?;
         let entry = catalog
             .entries
             .into_iter()
@@ -552,7 +550,7 @@ mod tests {
         let service = Service::default();
         let requests = Cell::new(0);
         let load = async || {
-            let mut cache = service.0.lock().await;
+            let mut cache = service.cache.lock().await;
             cache
                 .statistics(Instant::now(), async {
                     requests.set(requests.get() + 1);
@@ -565,7 +563,7 @@ mod tests {
         let (first, second) = tokio::join!(load(), load());
         assert_eq!(requests.get(), 1);
         assert_eq!(first["test"].counts, second["test"].counts);
-        let cache = service.0.lock().await;
+        let cache = service.cache.lock().await;
         let index = &cache.index.as_ref().unwrap().1;
         let entry = example().0;
         let unknown = Entry {

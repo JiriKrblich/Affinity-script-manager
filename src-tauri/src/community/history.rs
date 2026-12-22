@@ -17,10 +17,10 @@ pub struct Key {
     version: String,
 }
 async fn resolve(app: &AppHandle, service: &Service, key: &Key) -> Result<(Entry, Client), String> {
-    let repos = sources(&crate::profiles::active(app)?)?;
-    let mut cache = service.0.lock().await;
-    let entries = cache.load(repos, false).await?.entries;
-    let entry = entries
+    let root = crate::profiles::active(app)?;
+    let (catalog, mut cache) = service.catalog(&root, false).await?;
+    let entry = catalog
+        .entries
         .into_iter()
         .find(|e| {
             e.source == key.source

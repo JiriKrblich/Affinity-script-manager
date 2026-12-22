@@ -16,15 +16,53 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, State};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard, watch};
 
 const CATALOG_TTL: Duration = Duration::from_secs(45);
 
 const RETRY: Duration = Duration::from_secs(30);
 const TIMEOUT: Duration = Duration::from_secs(6);
 
-#[derive(Default)]
-pub struct Service(Mutex<Cache>);
+pub struct Service {
+    cache: Mutex<Cache>,
+    changed: watch::Sender<()>,
+}
+impl Default for Service {
+    fn default() -> Self {
+        Self {
+            cache: Mutex::default(),
+            changed: watch::channel(()).0,
+        }
+    }
+}
+
+impl Service {
+    fn change(&self, root: &Path, url: &str, remove: bool) -> Result<Vec<String>, String> {
+        let list = change(root, url, remove)?;
+        self.changed.send_replace(());
+        Ok(list)
+    }
+
+    // Subscribe before reading the configuration. Dropping the obsolete load
+    // releases the cache lock and stops outstanding custom repository probes.
+    async fn catalog(
+        &self,
+        root: &Path,
+        refresh: bool,
+    ) -> Result<(Catalog, MutexGuard<'_, Cache>), String> {
+        let mut changed = self.changed.subscribe();
+        let repos = sources(root)?;
+        tokio::select! {
+            biased;
+            _ = changed.changed() => Err("Repositories changed. Refresh Community.".into()),
+            result = async {
+                let mut cache = self.cache.lock().await;
+                let catalog = cache.load(repos, refresh).await?;
+                Ok((catalog, cache))
+            } => result,
+        }
+    }
+}
 #[derive(Default)]
 struct Cache {
     http: Option<Client>,
@@ -62,8 +100,13 @@ pub fn repositories(app: AppHandle) -> Result<Vec<String>, String> {
     sources(&crate::profiles::active(&app)?)
 }
 #[tauri::command]
-pub fn change_repository(app: AppHandle, url: String, remove: bool) -> Result<Vec<String>, String> {
-    change(&crate::profiles::active(&app)?, &url, remove)
+pub fn change_repository(
+    app: AppHandle,
+    service: State<'_, Service>,
+    url: String,
+    remove: bool,
+) -> Result<Vec<String>, String> {
+    service.change(&crate::profiles::active(&app)?, &url, remove)
 }
 #[tauri::command]
 pub async fn community_catalog(
@@ -71,8 +114,11 @@ pub async fn community_catalog(
     service: State<'_, Service>,
     refresh: bool,
 ) -> Result<Catalog, String> {
-    let repos = sources(&crate::profiles::active(&app)?)?;
-    service.0.lock().await.load(repos, refresh).await
+    let root = crate::profiles::active(&app)?;
+    service
+        .catalog(&root, refresh)
+        .await
+        .map(|(catalog, _)| catalog)
 }
 
 async fn fetch_statistics(http: &Client) -> Option<Index> {
@@ -84,7 +130,7 @@ async fn fetch_statistics(http: &Client) -> Option<Index> {
 
 #[tauri::command]
 pub async fn community_statistics(service: State<'_, Service>) -> Result<Snapshot, String> {
-    let mut cache = service.0.lock().await;
+    let mut cache = service.cache.lock().await;
     let http = cache.http()?;
     cache
         .statistics(Instant::now(), fetch_statistics(&http))
@@ -403,6 +449,38 @@ mod tests {
             .await;
         assert_eq!(rows[0].problem, Some(Missing));
         assert_eq!(rows[1].problem, Some(Missing));
+    }
+
+    #[tokio::test]
+    async fn committed_repository_change_cancels_waiting_loads_only() {
+        let service = Service::default();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let lock = service.cache.lock().await;
+        let mut load = Box::pin(service.catalog(root, false));
+        // Poll while the cache is occupied, without making any network request.
+        assert!(futures_util::poll!(&mut load).is_pending());
+        assert!(service.change(root, DEFAULT_REPO, true).is_err());
+        assert!(futures_util::poll!(&mut load).is_pending());
+        let list = service
+            .change(root, "https://github.com/user/repo", false)
+            .unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(matches!(
+            futures_util::poll!(&mut load),
+            std::task::Poll::Ready(Err(_))
+        ));
+        let mut next = Box::pin(service.catalog(root, true));
+        assert!(futures_util::poll!(&mut next).is_pending());
+        assert_eq!(
+            service.change(root, &list[1], true).unwrap(),
+            [DEFAULT_REPO]
+        );
+        assert!(matches!(
+            futures_util::poll!(&mut next),
+            std::task::Poll::Ready(Err(_))
+        ));
+        drop(lock);
     }
 
     #[test]
