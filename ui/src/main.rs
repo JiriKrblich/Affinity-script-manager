@@ -622,7 +622,7 @@ fn App() -> impl IntoView {
                     <button class="brand-update" id="btn-brand-update" on:click=move |_|open.run("release")>{icon("update",13)}{move||w.t("release.update")}" v"{version}</button>
                   })}
                   <button class="icon-btn" id="btn-brand-gh" title="GitHub" on:click=move |_|open.run("github")>{icon("github",15)}</button>
-                  <button class="accent-btn compact" id="btn-open-upload" disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
+                  <button class="accent-btn compact" id="btn-open-upload" aria-label=move||w.t("app.addScript") disabled=move ||busy.get() on:click=add><span id="ico-upload">{icon("plus",14)}</span><span>{move ||w.t("app.addScript")}</span></button>
                 </div>
               </header>
               <div class="work-area">

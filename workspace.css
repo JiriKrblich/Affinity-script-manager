@@ -603,6 +603,10 @@ body[data-page="updates"] .screen {
 .detail-controls .accent-btn {
   flex: 1;
 }
+.watched-table .detail-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .file-details {
   display: grid;
   grid-template-columns: auto 1fr;

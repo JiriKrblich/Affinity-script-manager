@@ -1081,6 +1081,10 @@ body.platform-darwin .sidebar.collapsed .brand-lockup {
 .watched-table .table-row {
   grid-template-columns: 56px minmax(150px, 2fr) 110px 80px minmax(165px, 2fr);
 }
+.watched-table .row-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .watched-table .detail-link {
   min-width: 0;
   max-width: 100%;
