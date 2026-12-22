@@ -8,6 +8,11 @@ use asm_affinity::Bridge;
 use tauri::State;
 
 #[tauri::command]
+async fn affinity_health(bridge: State<'_, Bridge>) -> Result<asm_core::health::Health, String> {
+    bridge.health().await
+}
+
+#[tauri::command]
 async fn library(bridge: State<'_, Bridge>) -> Result<Vec<String>, String> {
     bridge.titles().await
 }
@@ -36,6 +41,7 @@ fn main() {
             profiles::switch_profile,
             files::open_target,
             files::pick_scripts,
+            affinity_health,
             library,
             read_script,
             run,

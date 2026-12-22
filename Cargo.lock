@@ -92,6 +92,7 @@ dependencies = [
 name = "asm-affinity"
 version = "0.1.0"
 dependencies = [
+ "asm-core",
  "eventsource-stream",
  "futures-util",
  "reqwest",

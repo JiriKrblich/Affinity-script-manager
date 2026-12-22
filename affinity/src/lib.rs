@@ -17,6 +17,7 @@ struct Session {
     endpoint: Url,
     events: Events,
     next_id: u64,
+    version: Option<String>,
 }
 
 fn endpoint(base: &Url, path: &str) -> Result<Url> {
@@ -69,15 +70,18 @@ impl Session {
             endpoint: endpoint(&base, path.trim())?,
             events,
             next_id: 0,
+            version: None,
         };
-        s.request(
-            "initialize",
-            json!({
-                "protocolVersion":"2025-11-25","capabilities":{},
-                "clientInfo":{"name":"script-mgr-ui","version":env!("CARGO_PKG_VERSION")}
-            }),
-        )
-        .await?;
+        let info = s
+            .request(
+                "initialize",
+                json!({
+                    "protocolVersion":"2025-11-25","capabilities":{},
+                    "clientInfo":{"name":"script-mgr-ui","version":env!("CARGO_PKG_VERSION")}
+                }),
+            )
+            .await?;
+        s.version = info["serverInfo"]["version"].as_str().map(str::to_owned);
         s.post(json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
             .await?;
         let preamble = s
@@ -183,7 +187,31 @@ impl Bridge {
         image(&result).map(Some)
     }
 
+    pub async fn health(&self) -> Result<asm_core::health::Health> {
+        let started = std::time::Instant::now();
+        let probe = "const { Environment } = require('/environment.js'); const { Application } = require('/application.js'); console.log(JSON.stringify({ permissions: Environment.permissions, roots: Environment.fileSystemRoots, desktopPath: Application.userDesktopPath }));";
+        let (reply, version) = self
+            .exchange("execute_script", json!({"script":probe}))
+            .await?;
+        let access = if reply["isError"] == true {
+            Err(text(&reply))
+        } else {
+            asm_core::health::Access::parse(&text(&reply))
+        };
+        Ok(asm_core::health::Health {
+            access,
+            version,
+            latency_ms: started.elapsed().as_millis() as u64,
+        })
+    }
     pub async fn call(&self, name: &str, args: Value) -> Result<Value> {
+        let (result, _) = self.exchange(name, args).await?;
+        if result["isError"] == true {
+            return Err(text(&result));
+        }
+        Ok(result)
+    }
+    async fn exchange(&self, name: &str, args: Value) -> Result<(Value, Option<String>)> {
         let mut guard = self.0.lock().await;
         // Removing the session also prevents reusing it after cancellation.
         let mut session = match guard.take() {
@@ -196,11 +224,9 @@ impl Bridge {
         )
         .await
         .map_err(|_| "MCP timed out")??;
+        let version = session.version.clone();
         *guard = Some(session);
-        if result["isError"] == true {
-            return Err(text(&result));
-        }
-        Ok(result)
+        Ok((result, version))
     }
 }
 
@@ -267,6 +293,9 @@ mod tests {
     #[ignore = "requires running Affinity with MCP enabled"]
     async fn live_read_only() {
         let bridge = Bridge::default();
+        let health = bridge.health().await.unwrap();
+        assert!(health.version.is_some());
+        health.access.unwrap();
         let titles = bridge.titles().await.unwrap();
         if let Some(title) = titles.first() {
             assert!(!bridge.read(title).await.unwrap().is_empty());

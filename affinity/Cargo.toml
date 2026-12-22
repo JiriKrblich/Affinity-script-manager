@@ -9,3 +9,4 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"
 reqwest = {version = "0.13", default-features = false, features = ["json", "stream"]}
 eventsource-stream = "0.2"
 futures-util = "0.3"
+asm-core.workspace = true

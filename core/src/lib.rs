@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod language;
 
+pub mod health;
 pub mod highlight;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod library;
