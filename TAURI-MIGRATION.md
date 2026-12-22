@@ -36,7 +36,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 - [ ] Přepsat `script-index.js`, parsování hlaviček, názvy, verze, hledání duplicit, čtení, ukládání, přejmenování, mazání a export. Cachovat jen metadata. Pro editaci, instalaci a běh vždy načíst aktuální obsah.
 - [ ] Přenést výběr a otevření složek, plán přesunu, řešení každého konfliktu, návrat po chybě, výchozí adresář a sledované složky. Otestovat přesun mezi disky i neúplný přesun.
-- [ ] Přepsat `affinity-import.js` s kontrolou formátu, tabulky #FT4 a Zstandard. Limity 16 MiB vstup, 32 MiB výstup a 1 000 skriptů. Zachovat pořadí, názvy a popisy. Odmítnout moduly, poškozené soubory a nepodporované formáty.
+- [x] Přepsat `affinity-import.js` s kontrolou formátu, tabulky #FT4 a Zstandard. Limity 16 MiB vstup, 32 MiB výstup a 1 000 skriptů. Zachovat pořadí, názvy a popisy. Odmítnout moduly, poškozené soubory a nepodporované formáty.
 - [ ] Připojit dialog i přetažení více souborů `.js`, `.afscript`, `.afscripts`, výběr z kolekce, přeskočení existujících souborů a souhrn výsledků. Nejprve ověřit čistě lokální režim bez Affinity. Originály musí zůstat beze změn.
 
 ## 4. Affinity a první kompletní pracovní postup
@@ -167,3 +167,8 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 - `cargo test -p asm-affinity -- --include-ignored` ověřil proti spuštěnému Affinity 3 inicializaci SSE, načtení preamble, seznam knihovny a čtení verze přes execute_script v jedné relaci. Test nic neinstaluje. Spuštěný server při inicializaci vyžadoval protokol 2025-11-25. Samostatný test hlídá, že POST neopustí původní lokální server.
 - Zbývá otestovat čtení zdroje, náhled dokumentu, obnovu relace a chování při výpadcích.
+
+### Knihovna pravidel
+
+- `cargo test -p asm-core` ověřuje volbu jazyka, shodu všech osmi slovníků, syntetický soubor i kolekci, neplatné rozsahy, zkrácené záznamy, CRC a nepodporované moduly. Test `ASM_SAMPLE_DIR=… cargo test -p asm-core original_exports -- --ignored` prošel také na obou původních uživatelských exportech. Původní soubory nejsou součástí repozitáře.
+- Hotový je pouze dekodér. Napojení na výběr, drag & drop, ukládání a instalaci čeká na další kroky.
