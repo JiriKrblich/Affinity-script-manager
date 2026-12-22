@@ -1,6 +1,7 @@
 use asm_core::{library::Library, profile};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime},
@@ -43,11 +44,42 @@ impl Directory {
 pub struct Monitor(Mutex<Session>);
 
 #[derive(Default)]
+struct Pending {
+    last: Option<Instant>,
+    names: HashSet<String>,
+    rescan: bool,
+}
+
+impl Pending {
+    fn record(&mut self, event: notify::Result<notify::Event>) {
+        self.last = Some(Instant::now());
+        if let Ok(event) = event
+            && !event.need_rescan()
+            && !event.paths.is_empty()
+        {
+            for path in event.paths {
+                if self.rescan || self.names.len() >= 4096 {
+                    self.rescan = true;
+                    break;
+                }
+                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                    self.names.insert(name.to_lowercase());
+                } else {
+                    self.rescan = true;
+                }
+            }
+        } else {
+            self.rescan = true;
+        }
+    }
+}
+
+#[derive(Default)]
 struct Session {
     root: PathBuf,
     directories: Vec<PathBuf>,
     watcher: Option<RecommendedWatcher>,
-    pending: Arc<Mutex<Option<Instant>>>,
+    pending: Arc<Mutex<Pending>>,
     checked: Option<Instant>,
     refreshed: Option<Instant>,
     retry: bool,
@@ -110,15 +142,18 @@ impl Session {
         } else {
             FALLBACK
         };
-        if membership && pending.is_none() {
-            *pending = Some(Instant::now());
+        if membership && pending.last.is_none() {
+            pending.last = Some(Instant::now());
         }
-        if pending.is_some_and(|t| t.elapsed() >= QUIET)
+        if pending.last.is_some_and(|t| t.elapsed() >= QUIET)
             || self.refreshed.is_none_or(|t| t.elapsed() >= fallback)
         {
             self.settling = false;
-            *pending = None;
+            let changes = std::mem::take(&mut *pending);
             drop(pending);
+            if changes.rescan || !changes.names.is_empty() {
+                crate::local::invalidate((!changes.rescan).then_some(&changes.names))?;
+            }
             self.check_names();
             self.refreshed = Some(Instant::now());
             return Ok(true);
@@ -153,7 +188,7 @@ impl Session {
                     return;
                 }
                 if let Ok(mut t) = pending.lock() {
-                    *t = Some(Instant::now());
+                    t.record(event);
                 }
             })
         else {
@@ -189,6 +224,25 @@ pub async fn scripts_changed(app: tauri::AppHandle) -> Result<bool, String> {
 mod tests {
     use super::*;
     use std::{fs, thread::sleep};
+
+    #[test]
+    fn coalesce_renames_and_honor_rescan_requests() {
+        let mut pending = Pending::default();
+        let rename = notify::Event::new(notify::EventKind::Any)
+            .add_path("scripts/Old.js".into())
+            .add_path("scripts/New.js".into());
+        pending.record(Ok(rename.clone()));
+        pending.record(Ok(rename));
+        assert_eq!(
+            pending.names,
+            HashSet::from(["old.js".into(), "new.js".into()])
+        );
+        assert!(!pending.rescan);
+        pending.record(Ok(notify::Event::new(notify::EventKind::Any)
+            .add_path("scripts/New.js".into())
+            .set_flag(notify::event::Flag::Rescan)));
+        assert!(pending.rescan);
+    }
 
     #[track_caller]
     fn wait(s: &mut Session, root: &Path) {
@@ -235,7 +289,7 @@ mod tests {
         fs::write(path.join("note.txt"), "unrelated").unwrap();
         session.names_checked = None;
         assert!(!session.poll(dir.path()).unwrap());
-        assert!(session.pending.lock().unwrap().is_none());
+        assert!(session.pending.lock().unwrap().last.is_none());
         let file = path.join("new.js");
         fs::write(&file, "new").unwrap();
         session.names_checked = None;

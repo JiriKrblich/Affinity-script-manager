@@ -1,7 +1,20 @@
 use asm_core::library::Library;
 use asm_core::{index::Index, metadata::Script, profile};
-use std::sync::Mutex;
+use std::{
+    collections::HashSet,
+    sync::{LazyLock, Mutex},
+};
 use tauri::AppHandle;
+
+static LOCAL_INDEX: LazyLock<Mutex<Index>> = LazyLock::new(Mutex::default);
+static WATCHED_INDEX: LazyLock<Mutex<Index>> = LazyLock::new(Mutex::default);
+
+pub fn invalidate(names: Option<&HashSet<String>>) -> Result<(), String> {
+    for index in [&LOCAL_INDEX, &WATCHED_INDEX] {
+        index.lock().map_err(|e| e.to_string())?.invalidate(names);
+    }
+    Ok(())
+}
 
 async fn with_library<T: Send + 'static>(
     app: AppHandle,
@@ -19,10 +32,9 @@ async fn with_library<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn local_files(app: AppHandle) -> Result<Vec<Script>, String> {
-    static INDEX: std::sync::LazyLock<Mutex<Index>> = std::sync::LazyLock::new(Mutex::default);
     with_library(app, |lib| {
         let files = lib.list()?;
-        INDEX
+        LOCAL_INDEX
             .lock()
             .map_err(|_| std::io::Error::other("Index lock failed"))?
             .scan(lib, &files, false)
@@ -60,10 +72,11 @@ pub async fn local_save(
 
 #[tauri::command]
 pub async fn watched_folders(app: AppHandle) -> Result<Vec<asm_core::watched::Folder>, String> {
-    static INDEX: std::sync::LazyLock<Mutex<Index>> = std::sync::LazyLock::new(Mutex::default);
     let root = crate::profiles::active(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut index = INDEX.lock().map_err(|_| "Index lock failed".to_string())?;
+        let mut index = WATCHED_INDEX
+            .lock()
+            .map_err(|_| "Index lock failed".to_string())?;
         asm_core::watched::native::scan(&root, &mut index).map_err(|e| e.to_string())
     })
     .await

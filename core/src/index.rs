@@ -3,7 +3,7 @@ use crate::{
     metadata::{Script, parse},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{self, Read},
     path::PathBuf,
@@ -25,6 +25,18 @@ pub struct Index {
     reads: usize,
 }
 impl Index {
+    /// A reported write overrides equal size/mtime stamps on coarse filesystems.
+    /// Match basenames because watcher paths may lack canonical volume prefixes.
+    pub fn invalidate(&mut self, names: Option<&HashSet<String>>) {
+        match names {
+            None => self.cache.clear(),
+            Some(names) if !names.is_empty() => self
+                .cache
+                .retain(|_, (_, row)| !names.contains(&row.file.to_lowercase())),
+            _ => {}
+        }
+    }
+
     pub fn scan(
         &mut self,
         library: &Library,
@@ -93,6 +105,34 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reported_write_overrides_a_matching_stamp_without_flushing_other_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let files = ["Demo.js".to_string(), "other.js".to_string()];
+        for file in &files {
+            lib.save(file, "/**name: Old\nversion: 1*/", None).unwrap();
+        }
+        let mut index = Index::default();
+        index.scan(&lib, &files, false).unwrap();
+        let path = lib.0.join(&files[0]);
+        let old = index.cache.remove(&path).unwrap();
+        let text = "/**name: New\nversion: 2*/";
+        fs::write(&path, text).unwrap();
+        // Simulate an unchanged filesystem stamp even on high-resolution Unix volumes.
+        index.scan(&lib, &files, false).unwrap();
+        index.cache.get_mut(&path).unwrap().1 = old.1;
+        let before = index.reads;
+        index.invalidate(Some(&HashSet::from(["demo.js".into()])));
+        let rows = index.scan(&lib, &files, false).unwrap();
+        assert_eq!(index.reads, before + 1);
+        assert_eq!(rows[0].info.name, "New");
+        assert_eq!(rows[0].info.version, "2");
+        assert_eq!(lib.read(&files[0]).unwrap(), text);
+        index.invalidate(None);
+        assert!(index.cache.is_empty());
+    }
+
     #[test]
     fn cache_in_order_refresh_and_disappear() {
         let dir = tempfile::tempdir().unwrap();
