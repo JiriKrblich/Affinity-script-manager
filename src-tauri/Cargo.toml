@@ -4,12 +4,12 @@ version = "2.0.0-alpha.1"
 edition = "2024"
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 asm-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = "2"
+tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 asm-affinity = { path = "../affinity" }

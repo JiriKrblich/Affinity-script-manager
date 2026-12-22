@@ -2,7 +2,7 @@
   "productName": "Script Manager for Affinity",
   "identifier": "com.jirikrblich.affinityscriptmanager.dev",
   "build": {
-    "beforeDevCommand": "cd ui && trunk build",
+    "beforeDevCommand": { "script": "cd ui && trunk build", "wait": true },
     "beforeBuildCommand": "cd ui && trunk build --release",
     "frontendDist": "../ui/dist"
   },
@@ -21,5 +21,5 @@
       }]
     }
   },
-  "bundle": { "active": true, "icon": ["../assets/icon.png"] }
+  "bundle": { "active": true, "icon": ["icons/128x128.png"] }
 }
