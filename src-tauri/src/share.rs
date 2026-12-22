@@ -37,6 +37,19 @@ fn present(
     }
 }
 
+async fn draft_for(
+    source: Source,
+    local: impl AsyncFnOnce(String) -> Result<String, String>,
+    affinity: impl AsyncFnOnce(&str) -> Result<String, String>,
+) -> Result<Option<Draft>, String> {
+    let (code, hint) = match source {
+        Source::Template => return Ok(None),
+        Source::Local(file) => (local(file.clone()).await?, file),
+        Source::Affinity(title) => (affinity(&title).await?, title),
+    };
+    Draft::new(&code, &hint).map(Some)
+}
+
 #[tauri::command]
 pub async fn prepare_issue(
     app: AppHandle,
@@ -44,17 +57,12 @@ pub async fn prepare_issue(
     clipboard: State<'_, SystemClipboard>,
     source: Source,
 ) -> Result<(), String> {
-    let draft = match source {
-        Source::Template => None,
-        Source::Local(file) => {
-            let code = crate::local::local_read(app, file.clone()).await?;
-            Some(Draft::new(&code, &file)?)
-        }
-        Source::Affinity(title) => {
-            let code = bridge.read(&title).await?;
-            Some(Draft::new(&code, &title)?)
-        }
-    };
+    let draft = draft_for(
+        source,
+        async |file| crate::local::local_read(app, file).await,
+        async |title| bridge.read(title).await,
+    )
+    .await?;
     present(
         draft,
         |body| clipboard.write(body),
@@ -65,18 +73,89 @@ pub async fn prepare_issue(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn template_leaves_clipboard_alone() {
-        present(
-            None,
-            |_| panic!("clipboard changed"),
-            |url| {
-                assert_eq!(url, TEMPLATE);
-                Ok(())
-            },
-        )
-        .unwrap();
+    #[tokio::test]
+    async fn local_and_affinity_issues_copy_code_but_only_open_the_title() {
+        let temp = tempfile::tempdir().unwrap();
+        let lib = asm_core::library::Library::open(temp.path()).unwrap();
+        lib.save("Local.js", "// local source", None).unwrap();
+        for (source, title, code) in [
+            (Source::Local("Local.js".into()), "Local", "// local source"),
+            (
+                Source::Affinity("Remote".into()),
+                "Remote",
+                "// remote source",
+            ),
+        ] {
+            let draft = draft_for(
+                source,
+                async |file| lib.read(&file).map_err(|e| e.to_string()),
+                async |name| {
+                    assert_eq!(name, "Remote");
+                    Ok("// remote source".into())
+                },
+            )
+            .await
+            .unwrap();
+            let mut copied = String::new();
+            let mut opened = String::new();
+            present(
+                draft,
+                |body| {
+                    copied = body;
+                    Ok(())
+                },
+                |url| {
+                    opened = url.to_owned();
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert!(copied.contains(&format!("**Script Name:** {title}")));
+            assert!(copied.contains(code));
+            assert_eq!(
+                opened,
+                format!(
+                    "https://github.com/JiriKrblich/Affinity-Community-Scripts/issues/new?title=New+script%3A+{title}"
+                )
+            );
+        }
     }
+
+    #[tokio::test]
+    async fn template_never_reads_scripts_and_read_errors_stop_sharing() {
+        let draft = draft_for(
+            Source::Template,
+            async |_| panic!("local read"),
+            async |_| panic!("remote read"),
+        )
+        .await
+        .unwrap();
+        present(draft, |_| panic!("clipboard changed"), |url| {
+            assert_eq!(url, "https://github.com/JiriKrblich/Affinity-Community-Scripts/issues/new?template=contribute-script.md");
+            Ok(())
+        }).unwrap();
+        assert_eq!(
+            draft_for(
+                Source::Affinity("Demo".into()),
+                async |_| panic!("local read"),
+                async |_| Err("offline".into())
+            )
+            .await
+            .unwrap_err(),
+            "offline"
+        );
+        assert_eq!(
+            draft_for(
+                Source::Local("Demo.js".into()),
+                async |_| Err("missing".into()),
+                async |_| panic!("remote read")
+            )
+            .await
+            .unwrap_err(),
+            "missing"
+        );
+    }
+
     #[test]
     fn clipboard_failure_stops_handoff() {
         let draft = Draft::new("source();", "Test").unwrap();

@@ -110,8 +110,8 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 24 `render-active-preview`
 - [ ] 25 `save-script`
 - [x] 26 `download-from-mcp`
-- [ ] 27 `build-share-issue`
-- [ ] 28 `build-share-issue-mcp`
+- [x] 27 `build-share-issue`
+- [x] 28 `build-share-issue-mcp`
 - [ ] 29 `read-mcp-metadata`
 - [x] 30 `export-mcp-to-disk`
 
@@ -135,8 +135,8 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 - [ ] 47 `download-community-script`
 - [x] 48 `save-community-script`
-- [ ] 49 `open-external-repo`
-- [ ] 50 `open-url`
+- [x] 49 `open-external-repo`
+- [x] 50 `open-url`
 
 - [x] 51 `fetch-docs`
 - [x] 52 `read-doc-topic`
@@ -252,3 +252,4 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - ASM Import Check, macOS. Uložit jako přes nativní dialog zachovalo UTF-8 a CRLF (cmp). Zrušení přesunu do koše zachovalo testovací skript, potvrzení přes NSFileManager vrátilo úspěch a knihovna klesla z 26 na 25 souborů. macOS nepovolil nezávislé čtení koše. Následně přesunuto načtení exportu za dialog. Všechny čtyři transfer::tests včetně čtení živého Affinity, aktuálního obsahu, odpojeného zdroje a ochrany symlinků prošly.
 - Šest testů community::download včetně staged_updates_from_snapshot a Clippy pro nativní aplikaci prošlo. Save lokálně zapisuje ověřený obsah s metadaty bez volání Affinity. Run vrací původní kód k revizi i bez místní knihovny. Při offline knihovně Save nestahuje asset, změna složky v průběhu přenosu zastaví zápis. Simulovaná chyba instalace ponechala uložený soubor. Při těchto testech nebyly stahovány skutečné release assety ani instalovány komunitní skripty do Affinity.
 - Otevřený panel Community kontroluje samostatně distribution.json po 900 sekundách. Při zavření panelu se časovač ruší. Testy simulují okamžik těsně před expirací a při ní, výpadek, neplatný zdroj, verzi a URL, dostupné a chybějící údaje a řazení podle celku a týdne. Měsíc je jako v Electronu v souhrnu. Prošlo všech 27 testů community:: včetně živého katalogu a místních snímků a Clippy pro Wasm. Uplynutí 15 minut v otevřeném okně nebylo ručně měřeno.
+- Odkazy a sdílení. only_known_destinations_can_be_requested a author_links_only_accept_https_and_single_addresses ověřují pevné cíle a kontakty autorů. Šest testů share:: a nativní Clippy prošly. U místního souboru a simulovaného čtení z Affinity obsahuje URL pouze titulek, tělo s kódem jde do simulované schránky. Obecná šablona odpovídá souboru contribute-script.md v komunitním repozitáři. Testy neotevřely prohlížeč, neměnily systémovou schránku a nic neodeslaly.
