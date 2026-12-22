@@ -67,15 +67,85 @@ pub fn Download(
     }
 }
 
+type Answer = Result<Metadata, String>;
+type Lookup = ArcRwSignal<Option<Answer>>;
+
+/// Scope cached headers to one library refresh. A late reply only updates
+/// the old lookup, never a new entry with the same title.
+#[derive(Clone, Copy, Default)]
+pub struct Headers {
+    entries: StoredValue<std::collections::HashMap<String, Lookup>>,
+    revision: RwSignal<u64>,
+}
+
+impl Headers {
+    pub fn clear(self) {
+        self.entries.update_value(|entries| entries.clear());
+        self.revision.update(|rev| *rev += 1);
+    }
+
+    fn read(self, title: &str) -> Option<Answer> {
+        self.revision.track();
+        let lookup = self.entries.try_update_value(|entries| {
+            entries
+                .entry(title.to_owned())
+                .or_insert_with(|| {
+                    let signal = Lookup::new(None);
+                    let result = signal.clone();
+                    let title = title.to_owned();
+                    spawn_local(async move {
+                        let answer = call("remote_metadata", json!({"title":title})).await;
+                        result.set(Some(answer));
+                    });
+                    signal
+                })
+                .clone()
+        })?;
+        lookup.get()
+    }
+}
+
 #[component]
-pub fn RemoteDetails(w: Workspace, title: String) -> impl IntoView {
-    let data = RwSignal::new(None::<Result<Metadata, String>>);
-    spawn_local(async move {
-        let answer = call("remote_metadata", json!({"title":title})).await;
-        data.try_set(Some(answer));
+pub fn RemoteDescription(headers: Headers, title: String) -> impl IntoView {
+    use wasm_bindgen::{JsCast, closure::Closure};
+    use web_sys::{IntersectionObserver, IntersectionObserverEntry};
+
+    let row = NodeRef::<leptos::html::Div>::new();
+    let revealed = RwSignal::new(false);
+    Effect::new(move |_| {
+        let Some(node) = row.get() else { return };
+        let callback = Closure::<dyn Fn(js_sys::Array, IntersectionObserver)>::new(
+            move |entries: js_sys::Array, observer: IntersectionObserver| {
+                if entries
+                    .at(-1)
+                    .dyn_ref::<IntersectionObserverEntry>()
+                    .is_some_and(|entry| entry.is_intersecting())
+                {
+                    observer.disconnect();
+                    revealed.try_set(true);
+                }
+            },
+        );
+        if let Ok(observer) = IntersectionObserver::new(callback.as_ref().unchecked_ref()) {
+            observer.observe(&node);
+            let handle = StoredValue::new_local((observer, callback));
+            on_cleanup(move || handle.with_value(|(observer, _)| observer.disconnect()));
+        } else {
+            revealed.set(true);
+        }
     });
     view! {
-        {move ||match data.get(){
+        <div node_ref=row class="row-desc">{move || {
+            if !revealed.get() { return String::new(); }
+            headers.read(&title).and_then(Result::ok).map(|meta|meta.description).unwrap_or_default()
+        }}</div>
+    }
+}
+
+#[component]
+pub fn RemoteDetails(w: Workspace, title: String, headers: Headers) -> impl IntoView {
+    view! {
+        {move ||match headers.read(&title){
             Some(Ok(info))=>view!{<p>{info.description}</p><p>{info.author} " " {info.version}</p>}.into_any(),
             Some(Err(e))=>view!{<p class="settings-error">{e}</p>}.into_any(),
             None=>view!{<p>{w.t("common.loading")}</p>}.into_any(),

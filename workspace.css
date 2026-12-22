@@ -972,7 +972,7 @@ body[data-page="updates"] #library-tools {
   gap: 5px;
   align-items: flex-start;
 }
-.library-row .row-name-head + .row-desc {
+.library-row .row-name-head:has(.row-fav) + .row-desc {
   padding-inline-start: 27px;
 }
 .library-row .row-fav {
@@ -1004,6 +1004,8 @@ body[data-page="updates"] #library-tools {
   }
   [data-view]:not([data-view="grid"]) .library-row > .script-meta {
     grid-column: 2;
+  }
+  [data-view]:not([data-view="grid"]) .library-row:has(.row-fav) > .script-meta {
     padding-inline-start: 27px;
   }
 }

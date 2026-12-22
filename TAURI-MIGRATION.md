@@ -112,7 +112,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 26 `download-from-mcp`
 - [x] 27 `build-share-issue`
 - [x] 28 `build-share-issue-mcp`
-- [ ] 29 `read-mcp-metadata`
+- [x] 29 `read-mcp-metadata`
 - [x] 30 `export-mcp-to-disk`
 
 - [x] 31 `get-repos`
@@ -371,3 +371,7 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 ### Životnost připojení MCP
 
 Po 120 sekundách bez požadavků klient zahodí nečinné SSE spojení. Časovač čeká na dokončení aktivní operace a kontroluje identitu relace. Test živého Affinity se zkrácenou lhůtou ověřil opětovné načtení knihovny po uvolnění spojení. Simulovaný server ověřil obnovu lhůty, přechod na další adresu i zachování obou chyb. Celá nativní sada včetně volitelných testů prošla sériově (35 + 2 + 25 + 79 + 1).
+
+### Metadata skriptů pouze v Affinity
+
+Na macOS načteno 118 názvů z běžícího Affinity. V pohledu Jen v Affinity se řádek Custom Gradient Map shodoval s popisem v detailu, který navíc zobrazil autora a verzi. Ověřeno po filtrování i přepnutí do prázdné místní knihovny a zpět. Řádky žádají hlavičku až při vstupu do viditelné oblasti, detail sdílí stejný výsledek. Po vizuální kontrole upraveno odsazení popisu a stavu pro řádky bez hvězdičky.

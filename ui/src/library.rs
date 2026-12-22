@@ -185,6 +185,12 @@ pub fn Library(
                 .or_else(|| items.first().cloned())
         })
     });
+    let headers = crate::transfer::Headers::default();
+    Effect::new(move |_| {
+        if connecting.get() {
+            headers.clear();
+        }
+    });
     let artwork = Memo::new(move |_| updates.browser.catalog.with(Artwork::new));
     let selected_card = Memo::new(move |_| {
         choice.with(|script| {
@@ -261,7 +267,9 @@ pub fn Library(
                         aria-pressed=move ||starred.with(|keys|keys.contains(&key.get_value())).to_string()
                         on:keydown=move |e|e.stop_propagation()
                         on:click=move |e|{e.stop_propagation();update_favorites.run(Some(file.get_value()));}>{icon("star",13)}</button></Show>
-                        <div class="row-name">{label}</div></div><div class="row-desc">{script.info.description}</div></div>
+                        <div class="row-name">{label}</div></div><Show when=move||local.get() fallback=move||view!{<crate::transfer::RemoteDescription headers title=file.get_value()/>}>
+                            <div class="row-desc">{script.info.description.clone()}</div>
+                        </Show></div>
                       <div class="script-meta">{move ||if !connected.get(){w.t("local.tabLocal")}else if installed(){w.t("ui.installed")}else{w.t("ui.notInstalled")}}</div>
                       <div class="library-actions" on:keydown=move |e|e.stop_propagation()>
                         <Show when=move ||!local.get()>
@@ -324,7 +332,7 @@ pub fn Library(
                     <p>{description}</p>
                 }
             })}
-            {move ||choice.get().filter(|_|!local.get()).map(|s|view!{<crate::transfer::RemoteDetails w title=s.file/>})}
+            {move ||choice.get().filter(|_|!local.get()).map(|s|view!{<crate::transfer::RemoteDetails w headers title=s.file/>})}
             <div class="detail-controls" style="flex-wrap:wrap">
              <Show when=move ||!local.get()>
                 <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(s)=choice.get_untracked(){download.set(Some(s.file))}>{icon("download",15)}{move ||w.t("download.toLibrary")}</button>
