@@ -13,7 +13,7 @@ pub fn export(file: String, remote: bool, busy: RwSignal<bool>) {
         let result = call::<bool>("export_script", json!({"file":file,"remote":remote})).await;
         busy.set(false);
         if let Err(e) = result {
-            let _ = window().alert_with_message(&e);
+            crate::message(e, false).await;
         }
     });
 }

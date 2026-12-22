@@ -117,9 +117,7 @@ impl Actions {
         self.files.with(|list| e.update_target(list).cloned())
     }
     fn start(self, w: Workspace, b: Browser, e: &Entry, action: Action) {
-        if self.busy.get_untracked()
-            || (action == Action::Install && !crate::library::confirm_install(w, &e.name))
-        {
+        if self.busy.get_untracked() {
             return;
         }
         if matches!(action, Action::Update | Action::UpdateInstall) {
@@ -135,8 +133,13 @@ impl Actions {
         }
         let args = json!({"source":e.source,"id":e.id,"version":e.version,"action":action,"previous":null});
         self.busy.set(true);
-        b.notice.set(untrack(|| w.t("action.downloading")));
+        let title = e.name.clone();
         spawn_local(async move {
+            if action == Action::Install && !crate::library::confirm_install(w, &title).await {
+                self.busy.set(false);
+                return;
+            }
+            b.notice.set(untrack(|| w.t("action.downloading")));
             let result = call::<Receipt>("community_script", args).await;
             let msg = match result {
                 Err(err) => format!("{} · {err}", untrack(|| w.t("action.download"))),

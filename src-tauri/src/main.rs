@@ -40,6 +40,26 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
     bridge.preview().await
 }
 
+#[tauri::command]
+async fn message(window: tauri::Window, text: String, confirm: bool) -> bool {
+    use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
+    let buttons = if confirm {
+        MessageButtons::OkCancel
+    } else {
+        MessageButtons::Ok
+    };
+    matches!(
+        AsyncMessageDialog::new()
+            .set_parent(&window)
+            .set_title("Script Manager for Affinity")
+            .set_description(text)
+            .set_buttons(buttons)
+            .show()
+            .await,
+        MessageDialogResult::Ok
+    )
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(watch::Monitor::default())
@@ -52,6 +72,7 @@ fn main() {
         .manage(Bridge::default())
         .manage(share::SystemClipboard::default())
         .invoke_handler(tauri::generate_handler![
+            message,
             watch::scripts_changed,
             release::check_updates,
             folders::main_folder,

@@ -61,7 +61,7 @@ pub fn Dialog(
     busy: RwSignal<bool>,
     edit: Callback<(String, String)>,
     refresh: Callback<bool>,
-    may_replace: Callback<(), bool>,
+    dirty: RwSignal<bool>,
 ) -> impl IntoView {
     let Import {
         batch,
@@ -92,6 +92,10 @@ pub fn Dialog(
         if let Some((id, _)) = batch.get_untracked() {
             busy.set(true);
             spawn_local(async move {
+                if editor.is_some() && !crate::discard(w, dirty).await {
+                    busy.set(false);
+                    return;
+                }
                 let answer = call::<Option<(String, String)>>(
                     "close_import",
                     json!({"id":id,"editor":editor}),
@@ -115,12 +119,15 @@ pub fn Dialog(
         if busy.get_untracked() || selection.is_empty() {
             return;
         }
-        if push && !crate::library::confirm_install(w, &untrack(|| w.t("drop.saveInstall"))) {
-            return;
-        }
         busy.set(true);
-        progress.set(untrack(|| w.t("action.saving")));
         spawn_local(async move {
+            if push
+                && !crate::library::confirm_install(w, &untrack(|| w.t("drop.saveInstall"))).await
+            {
+                busy.set(false);
+                return;
+            }
+            progress.set(untrack(|| w.t("action.saving")));
             let answer =
                 call::<Vec<Report>>("save_import", json!({"id":id,"selection":selection})).await;
             match answer {
@@ -201,7 +208,7 @@ pub fn Dialog(
                     }
                 })}
                 <Show when=move ||batch.with(Option::is_some)&&count.get()==1>
-                  <button class="gh-btn compact" disabled=move ||busy.get()||count.get()!=1 on:click=move |_|if may_replace.run(()){close(indices().first().copied())}>{move ||w.t("nav.codeEditor")}</button>
+                  <button class="gh-btn compact" disabled=move ||busy.get()||count.get()!=1 on:click=move |_|close(indices().first().copied())>{move ||w.t("nav.codeEditor")}</button>
                 </Show>
                 <p role="status">{progress}</p>
                 <p class="settings-error" role="alert">{error}</p>

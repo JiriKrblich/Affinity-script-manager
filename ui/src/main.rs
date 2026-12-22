@@ -44,6 +44,16 @@ async fn call<T: serde::de::DeserializeOwned>(
     serde_wasm_bindgen::from_value(answer).map_err(|e| e.to_string())
 }
 
+async fn message(text: String, confirm: bool) -> bool {
+    call::<bool>("message", json!({"text":text,"confirm":confirm}))
+        .await
+        .unwrap_or(false)
+}
+
+async fn discard(w: settings::Workspace, dirty: RwSignal<bool>) -> bool {
+    !dirty.get_untracked() || message(untrack(|| w.t("editor.discard")), true).await
+}
+
 use serde::Serialize;
 
 #[component]
@@ -245,32 +255,37 @@ fn App() -> impl IntoView {
         });
     };
     refresh();
-    let may_replace = move || {
-        !busy.get_untracked()
-            && (!dirty.get_untracked()
-                || window()
-                    .confirm_with_message(&untrack(|| w.t("editor.discard")))
-                    .unwrap_or(false))
-    };
     let new_file = move |_| {
-        if !may_replace() {
-            return;
-        }
-        page.set("develop");
-        code.set("/**\n * name: New Script\n * description: \n */\n\n".into());
-        filename.set(String::new());
-        selected.set("New Script".into());
-        original.set(None);
-        dirty.set(true);
-        output.set(String::new());
-        preview.set(None);
-    };
-    let open_source = move |title: String, from_disk: bool| {
-        if !may_replace() {
+        if busy.get_untracked() {
             return;
         }
         busy.set(true);
         spawn_local(async move {
+            let proceed = discard(w, dirty).await;
+            busy.set(false);
+            if !proceed {
+                return;
+            }
+            page.set("develop");
+            code.set("/**\n * name: New Script\n * description: \n */\n\n".into());
+            filename.set(String::new());
+            selected.set("New Script".into());
+            original.set(None);
+            dirty.set(true);
+            output.set(String::new());
+            preview.set(None);
+        });
+    };
+    let open_source = move |title: String, from_disk: bool| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            if !discard(w, dirty).await {
+                busy.set(false);
+                return;
+            }
             let result = if from_disk {
                 call::<String>("local_read", json!({"file":title})).await
             } else {
@@ -510,7 +525,6 @@ fn App() -> impl IntoView {
     });
     let pick = import.setup(busy, confirm);
     let add = move |_| pick.run(false);
-    let allow_edit = Callback::new(move |()| may_replace());
     Effect::new(move |_| {
         let body = document().body().unwrap();
         let _ = body.set_attribute("data-page", page.get());
@@ -620,7 +634,7 @@ fn App() -> impl IntoView {
           </div>
           {move||share.get().map(|source|view!{<share::Dialog source w busy share/>})}
           <updates::Dialog w updates actions=community_actions inventory/>
-          <import::Dialog w import busy edit refresh=refresh_tab may_replace=allow_edit/>
+          <import::Dialog w import busy edit refresh=refresh_tab dirty/>
           {move ||target.get().map(|target|view!{<run::Dialog w target busy close=close_run editor_output=output editor_preview=preview/>})}
         </div>
     }

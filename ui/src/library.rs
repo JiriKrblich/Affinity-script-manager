@@ -2,11 +2,9 @@ use crate::{icons::icon, settings::Workspace};
 use asm_core::metadata::{Script, stem};
 use leptos::prelude::*;
 
-pub fn confirm_install(w: Workspace, title: &str) -> bool {
+pub async fn confirm_install(w: Workspace, title: &str) -> bool {
     let warning = untrack(|| w.t("update.otherNote"));
-    window()
-        .confirm_with_message(&format!("{title}\n\n{warning}"))
-        .unwrap_or(false)
+    crate::message(format!("{title}\n\n{warning}"), true).await
 }
 pub async fn install_file(file: &str, folder: Option<&str>, title: &str) -> Result<bool, String> {
     crate::call(
@@ -58,22 +56,19 @@ pub fn Library(
             return;
         }
         let changed = differences.with_untracked(|set| set.contains(&script));
-        let confirmed = if changed {
-            window()
-                .confirm_with_message(&format!(
-                    "{}\n\n{}",
-                    script.info.name,
-                    untrack(|| w.t("update.activeNote"))
-                ))
-                .unwrap_or(false)
-        } else {
-            confirm_install(w, &script.info.name)
-        };
-        if !confirmed {
-            return;
-        }
         busy.set(true);
         wasm_bindgen_futures::spawn_local(async move {
+            let warning = untrack(|| {
+                w.t(if changed {
+                    "update.activeNote"
+                } else {
+                    "update.otherNote"
+                })
+            });
+            if !crate::message(format!("{}\n\n{}", script.info.name, warning), true).await {
+                busy.set(false);
+                return;
+            }
             let answer =
                 install_file(&script.file, script.folder.as_deref(), &script.info.name).await;
             let message = match answer {
@@ -89,7 +84,7 @@ pub fn Library(
             busy.set(false);
             refresh.run(false);
             if let Some(msg) = message {
-                let _ = window().alert_with_message(&format!("{} — {msg}", script.info.name));
+                crate::message(format!("{} — {msg}", script.info.name), false).await;
             }
         });
     });

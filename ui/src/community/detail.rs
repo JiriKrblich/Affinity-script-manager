@@ -127,6 +127,7 @@ fn History(
         }
         let e = item.get_value();
         let previous = local.get_untracked();
+        let mut prompt = None;
         let action = if copy {
             RevisionAction::Copy
         } else if let Some(file) = &previous {
@@ -143,20 +144,26 @@ fn History(
                     w.t("update.otherNote")
                 )
             });
-            if !window().confirm_with_message(&question).unwrap_or(false) {
-                return;
-            }
+            prompt = Some(question);
             RevisionAction::Downgrade
         } else {
-            if !crate::library::confirm_install(w, &e.name) {
-                return;
-            }
+            prompt = Some(format!(
+                "{}\n\n{}",
+                e.name,
+                untrack(|| w.t("update.otherNote"))
+            ));
             RevisionAction::Install
         };
         let args = json!({"key":key(&e),"sha":sha,"action":action,"previous":previous});
         actions.busy.set(true);
-        notice.set(untrack(|| w.t("action.downloading")));
         spawn_local(async move {
+            if let Some(question) = prompt
+                && !crate::message(question, true).await
+            {
+                actions.busy.set(false);
+                return;
+            }
+            notice.set(untrack(|| w.t("action.downloading")));
             let msg = match call::<Saved>("save_revision", args).await {
                 Ok(saved) => {
                     actions.refresh.run(true);

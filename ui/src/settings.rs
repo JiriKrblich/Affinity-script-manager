@@ -128,15 +128,15 @@ pub fn Panel(
             .any(|key| w.t(key).to_lowercase().contains(&text))
     };
     let switch = move |_| {
-        if dirty.get_untracked()
-            || !window()
-                .confirm_with_message(&w.t("profiles.confirm"))
-                .unwrap_or(false)
-        {
+        if dirty.get_untracked() || pending.get_untracked() {
             return;
         }
         pending.set(true);
         spawn_local(async move {
+            if !crate::message(untrack(|| w.t("profiles.confirm")), true).await {
+                pending.set(false);
+                return;
+            }
             match call::<Settings>("switch_profile", json!({"name":chosen.get_untracked()})).await {
                 Ok(_) => {
                     let _ = window().location().reload();
@@ -259,16 +259,19 @@ fn Repositories(w: Workspace) -> impl IntoView {
         if pending.get_untracked() || url.trim().is_empty() {
             return;
         }
-        if remove
-            && !window()
-                .confirm_with_message(&format!("{} · {url}?", untrack(|| w.t("action.remove"))))
-                .unwrap_or(false)
-        {
-            return;
-        }
         error.set(String::new());
         pending.set(true);
         spawn_local(async move {
+            if remove
+                && !crate::message(
+                    format!("{} · {url}?", untrack(|| w.t("action.remove"))),
+                    true,
+                )
+                .await
+            {
+                pending.try_set(false);
+                return;
+            }
             match call("change_repository", json!({"url":url,"remove":remove})).await {
                 Ok(rows) => {
                     repos.try_set(rows);
