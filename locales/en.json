@@ -1,4 +1,9 @@
 {
+  "editor.discard": "Discard unsaved changes?",
+  "editor.find": "Find in code",
+  "editor.previous": "Previous match",
+  "editor.next": "Next match",
+  "editor.closeFind": "Close search",
   "sync.changed": "Local changes differ from Affinity. Remove the old copy in Affinity before reinstalling.",
   "release.check": "Check for updates",
   "release.current": "App is up to date",

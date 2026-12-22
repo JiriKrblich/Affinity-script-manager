@@ -1,4 +1,9 @@
 {
+  "editor.discard": "저장하지 않은 변경 사항을 버릴까요?",
+  "editor.find": "코드에서 찾기",
+  "editor.previous": "이전 항목",
+  "editor.next": "다음 항목",
+  "editor.closeFind": "검색 닫기",
   "sync.changed": "로컬 버전이 다릅니다. 다시 설치하기 전에 Affinity에서 이전 버전을 삭제하세요.",
   "release.check": "업데이트 확인",
   "release.current": "최신 버전입니다",

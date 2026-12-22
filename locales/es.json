@@ -1,4 +1,9 @@
 {
+  "editor.discard": "¿Descartar los cambios sin guardar?",
+  "editor.find": "Buscar en el código",
+  "editor.previous": "Coincidencia anterior",
+  "editor.next": "Siguiente coincidencia",
+  "editor.closeFind": "Cerrar búsqueda",
   "sync.changed": "La copia local es diferente. Elimina la copia anterior en Affinity antes de reinstalar.",
   "release.check": "Buscar actualizaciones",
   "release.current": "Aplicación actualizada",

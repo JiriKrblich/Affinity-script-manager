@@ -1,4 +1,9 @@
 {
+  "editor.discard": "Ungespeicherte Änderungen verwerfen?",
+  "editor.find": "Im Code suchen",
+  "editor.previous": "Vorheriger Treffer",
+  "editor.next": "Nächster Treffer",
+  "editor.closeFind": "Suche schließen",
   "sync.changed": "Die lokale Version weicht ab. Entferne vor der Neuinstallation die alte Kopie in Affinity.",
   "release.check": "Nach Updates suchen",
   "release.current": "Die App ist aktuell",

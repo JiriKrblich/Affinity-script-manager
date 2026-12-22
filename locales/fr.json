@@ -1,4 +1,9 @@
 {
+  "editor.discard": "Ignorer les modifications non enregistrées ?",
+  "editor.find": "Rechercher dans le code",
+  "editor.previous": "Résultat précédent",
+  "editor.next": "Résultat suivant",
+  "editor.closeFind": "Fermer la recherche",
   "sync.changed": "La copie locale diffère. Supprimez l’ancienne copie dans Affinity avant de réinstaller.",
   "release.check": "Rechercher des mises à jour",
   "release.current": "Application à jour",

@@ -249,7 +249,7 @@ fn App() -> impl IntoView {
         !busy.get_untracked()
             && (!dirty.get_untracked()
                 || window()
-                    .confirm_with_message("Discard unsaved changes?")
+                    .confirm_with_message(&untrack(|| w.t("editor.discard")))
                     .unwrap_or(false))
     };
     let new_file = move |_| {
@@ -265,12 +265,11 @@ fn App() -> impl IntoView {
         output.set(String::new());
         preview.set(None);
     };
-    let load = move |title: String| {
+    let open_source = move |title: String, from_disk: bool| {
         if !may_replace() {
             return;
         }
         busy.set(true);
-        let from_disk = local.get_untracked();
         spawn_local(async move {
             let result = if from_disk {
                 call::<String>("local_read", json!({"file":title})).await
@@ -340,7 +339,8 @@ fn App() -> impl IntoView {
     };
     let updates = updates::Updates::new(page, local_files, browser);
     let keys = move |ev: leptos::ev::KeyboardEvent| {
-        if !updates.selection.with_untracked(Vec::is_empty)
+        if ev.is_composing()
+            || !updates.selection.with_untracked(Vec::is_empty)
             || confirm.get_untracked()
             || untrack(|| import.active())
         {
@@ -497,7 +497,7 @@ fn App() -> impl IntoView {
         refresh: refresh_tab,
         request_run,
     };
-    let load = Callback::new(load);
+    let load = Callback::new(move |title| open_source(title, local.get_untracked()));
     let edit = Callback::new(move |(name, source): (String, String)| {
         filename.set(name.clone());
         selected.set(name);
@@ -592,10 +592,13 @@ fn App() -> impl IntoView {
                       <div class="editor-header">
                         <button class="gh-btn compact" id="ed-back" title=move ||w.t("nav.myScripts") on:click=move |_|navigate.run("local")>{icon("back",15)}</button>
                         <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
-                          <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|filename.set(event_target_value(&ev))/>
+                          <input type="text" placeholder="Filename.js" aria-label="Local filename" prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));dirty.set(true);}/>
                         </div>
+                        <Show when=move||original.with(Option::is_some)>
+                          <button class="gh-btn compact" id="ed-reload" title=move||w.t("editor.reloadTitle") disabled=move||busy.get() on:click=move |_|open_source(selected.get_untracked(),true)>{move||w.t("editor.reload")}</button>
+                        </Show>
                         <button class="gh-btn compact" disabled=move ||busy.get() on:click=render>{move ||w.t("ui.preview")}</button>
-                        <button class="gh-btn compact" id="ed-run" disabled=move ||busy.get()||code.with(String::is_empty) on:click=move |_|request_run.run(run::Target::Editor(filename.get_untracked(),code.get_untracked()))>{icon("play",13)}{move ||w.t("action.run")}</button>
+                        <button class="gh-btn compact" id="ed-run" title=move||w.t("editor.runTitle") disabled=move ||busy.get()||code.with(String::is_empty) on:click=move |_|request_run.run(run::Target::Editor(filename.get_untracked(),code.get_untracked()))>{icon("play",13)}{move ||w.t("action.run")}</button>
                         <button class="accent-btn compact" id="ed-save" disabled=move ||busy.get()||filename.get().trim().is_empty() on:click=move |_|save()>
                           {move ||if original.with(|v|v.is_some()) && filename.get()==selected.get(){w.t("action.save")}else{w.t("community.saveCopy")}}
                         </button>

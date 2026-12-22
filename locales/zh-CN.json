@@ -1,4 +1,9 @@
 {
+  "editor.discard": "放弃未保存的更改？",
+  "editor.find": "在代码中查找",
+  "editor.previous": "上一个匹配项",
+  "editor.next": "下一个匹配项",
+  "editor.closeFind": "关闭查找",
   "sync.changed": "本地版本不同。重新安装前请先在 Affinity 中删除旧副本。",
   "release.check": "检查更新",
   "release.current": "已是最新版本",
