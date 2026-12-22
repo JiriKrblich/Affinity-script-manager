@@ -261,6 +261,7 @@
   "update.activeNote": "このスクリプトは Affinity にインストール済みのため、自動で置き換えられません。先に古いバージョンを Affinity で削除し、以下から新しいバージョンをインストールしてください。",
   "update.otherNote": "このスクリプトが Affinity にインストールされている場合は、先に削除してから以下の新しいバージョンをインストールしてください。削除しないと重複します。",
   "update.saveOnly": "更新版を保存のみ",
+  "update.alreadyInstalled": "ローカルに保存しました。Affinity で旧バージョンを削除し、マイスクリプトから更新版をインストールしてください。",
   "update.savedOnly": "更新はローカルに保存されましたが、Affinity へのインストールに失敗しました。",
   "update.install": "更新してインストール",
   "action.updating": "更新中",

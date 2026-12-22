@@ -261,6 +261,7 @@
   "update.activeNote": "Dieses Skript ist in Affinity installiert und kann nicht automatisch ersetzt werden. Löschen Sie zuerst die alte Version in Affinity und installieren Sie dann unten die neue Version.",
   "update.otherNote": "Falls dieses Skript in Affinity installiert ist, löschen Sie es zuerst dort und installieren Sie dann unten die neue Version. Andernfalls entsteht ein Duplikat.",
   "update.saveOnly": "Update nur speichern",
+  "update.alreadyInstalled": "Lokal gespeichert. Entferne die alte Version in Affinity und installiere das Update über „Meine Skripte“.",
   "update.savedOnly": "Das Update wurde lokal gespeichert, aber die Installation in Affinity ist fehlgeschlagen.",
   "update.install": "Aktualisieren und installieren",
   "action.updating": "Wird aktualisiert",

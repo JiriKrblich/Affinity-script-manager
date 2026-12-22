@@ -1456,3 +1456,17 @@ html[data-appearance="light"] {
   align-items: center;
   gap: 5px;
 }
+
+.modal.update-dialog {
+  max-height: calc(100vh - 48px);
+}
+.update-dialog .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.update-dialog .modal-head,
+.update-dialog .modal-foot,
+.update-dialog .modal-body > * {
+  flex-shrink: 0;
+}

@@ -7,7 +7,7 @@ use crate::{
 use asm_core::{
     community::{
         Action, Receipt,
-        updates::{Plan, Update},
+        updates::{Outcome, Plan, Update, apply_batch},
     },
     listing::Inventory,
     metadata::Script,
@@ -84,7 +84,7 @@ pub fn Dialog(
     let selection = updates.selection;
     let busy = actions.busy;
     let progress = RwSignal::new(String::new());
-    let results = RwSignal::new(Vec::<String>::new());
+    let results = RwSignal::new(Vec::<(String, Outcome)>::new());
     let closed = move || {
         if !busy.get_untracked() {
             selection.set(vec![]);
@@ -103,51 +103,20 @@ pub fn Dialog(
         }
         busy.set(true);
         spawn_local(async move {
-            let mut report = vec![];
             let action = if install {
                 Action::UpdateInstall
             } else {
                 Action::Update
             };
-            for (i, update) in batch.into_iter().enumerate() {
+            let report = apply_batch(batch, |i, update| {
+                progress.set(format!("{} {}/{total} · {}", untrack(|| w.t("action.updating")), i+1, update.next.name));
+                !(actions.dirty.get_untracked()
+                    && actions.edited_file.get_untracked().as_ref() == Some(&update.previous.file))
+            }, async |update| {
                 let entry = update.next;
-                let file = &update.previous.file;
-                progress.set(format!(
-                    "{} {}/{total} · {}",
-                    untrack(|| w.t("action.updating")),
-                    i + 1,
-                    entry.name
-                ));
-                if actions.dirty.get_untracked()
-                    && actions.edited_file.get_untracked().as_ref() == Some(file)
-                {
-                    report.push(format!("{file} — {}", untrack(|| w.t("update.unsaved"))));
-                    continue;
-                }
                 let args = json!({"source":entry.source,"id":entry.id,"version":entry.version,"previous":update.previous,"action":action});
-                let outcome = call::<Receipt>("community_script", args).await;
-                let result = untrack(|| match outcome {
-                    Ok(Receipt::Local {
-                        installation: None, ..
-                    }) => w.t("nav.myScripts"),
-                    Ok(Receipt::Local {
-                        installation: Some(Ok(true)),
-                        ..
-                    }) => w.t("ui.installed"),
-                    Ok(Receipt::Local {
-                        installation: Some(Ok(false)),
-                        ..
-                    }) => format!("{} · {}", w.t("nav.myScripts"), w.t("update.activeNote")),
-                    Ok(Receipt::Local {
-                        installation: Some(Err(e)),
-                        ..
-                    }) => format!("{} {e}", w.t("update.savedOnly")),
-                    Ok(Receipt::Review { .. }) => w.t("ui.unavailable"),
-                    Ok(Receipt::LocalFailure(e)) => format!("{} · {e}", w.t("action.save")),
-                    Err(e) => format!("{} · {e}", w.t("action.download")),
-                });
-                report.push(format!("{file} — {result}"));
-            }
+                call::<Receipt>("community_script", args).await
+            }).await;
             actions.refresh.run(true);
             if install {
                 actions.refresh.run(false)
@@ -157,14 +126,33 @@ pub fn Dialog(
             busy.set(false);
         });
     };
+    let summary = move || {
+        results.with(|rows| {
+            rows.iter()
+                .map(|(file, outcome)| {
+                    let status = match outcome {
+                        Outcome::Unsaved => w.t("update.unsaved"),
+                        Outcome::Saved => w.t("editor.saved"),
+                        Outcome::Installed => w.t("ui.installed"),
+                        Outcome::AlreadyInstalled => w.t("update.alreadyInstalled"),
+                        Outcome::InstallFailed(e) => format!("{} {e}", w.t("update.savedOnly")),
+                        Outcome::SaveFailed(e) => format!("{} · {e}", w.t("action.save")),
+                        Outcome::DownloadFailed(e) => format!("{} · {e}", w.t("action.download")),
+                        Outcome::Unexpected => w.t("ui.unavailable"),
+                    };
+                    view! { <p>{format!("{file} — {status}")}</p> }
+                })
+                .collect_view()
+        })
+    };
     view! {
     <Show when=move||!selection.with(Vec::is_empty)>
     <div class="modal-backdrop" on:keydown=move|ev|if ev.key()=="Escape"&&!crate::ime_key(&ev){closed()}>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="update-heading">
+    <div class="modal update-dialog" role="dialog" aria-modal="true" aria-labelledby="update-heading">
     <div class="modal-head"><h3 id="update-heading">{move||selection.with(|rows|match rows.as_slice(){[one]=>format!("{} {}",w.t("community.update"),one.next.name),_=>format!("{} ({})",w.t("community.update"),rows.len())})}</h3>
     <button class="icon-btn" disabled=busy title=move||w.t("action.cancel") on:click=move|_|closed()>{icon("close",12)}</button></div>
     <div class="modal-body">
-    <Show when=move||results.with(Vec::is_empty) fallback=move||view!{<div role="status">{move||results.get().into_iter().map(|message|view!{<p>{message}</p>}).collect_view()}</div>}>
+    <Show when=move||results.with(Vec::is_empty) fallback=move||view!{<div role="status">{summary}</div>}>
     <img class="update-illustration" src="assets/updatescript.png" alt=""/>
     <div style="max-height:22vh;overflow:auto">
     {move||selection.get().into_iter().map(|row|view!{

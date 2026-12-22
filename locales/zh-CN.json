@@ -261,6 +261,7 @@
   "update.activeNote": "此脚本已安装在 Affinity 中，因此无法自动替换。请先在 Affinity 中删除旧版本，再安装下面的新版本。",
   "update.otherNote": "如果此脚本已安装在 Affinity 中，请先将其删除，再安装下面的新版本，否则会出现重复脚本。",
   "update.saveOnly": "仅保存更新",
+  "update.alreadyInstalled": "已保存到本地。请在 Affinity 中删除旧版本，然后从我的脚本安装更新。",
   "update.savedOnly": "更新已保存到本地，但未能安装到 Affinity。",
   "update.install": "更新并安装",
   "action.updating": "正在更新",

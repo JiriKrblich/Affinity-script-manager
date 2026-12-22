@@ -261,6 +261,7 @@
   "update.activeNote": "Este script está instalado en Affinity, así que la actualización no puede reemplazarlo automáticamente. Elimina primero la versión actual en Affinity y después instala la nueva versión a continuación.",
   "update.otherNote": "Si este script está instalado en Affinity, elimínalo allí antes de instalar la nueva versión a continuación. De lo contrario, tendrás un duplicado.",
   "update.saveOnly": "Guardar solo la actualización",
+  "update.alreadyInstalled": "Guardado localmente. Elimina la versión anterior en Affinity e instala la actualización desde Mis scripts.",
   "update.savedOnly": "La actualización se guardó localmente, pero falló la instalación en Affinity.",
   "update.install": "Actualizar e instalar",
   "action.updating": "Actualizando",

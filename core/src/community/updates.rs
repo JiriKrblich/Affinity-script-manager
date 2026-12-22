@@ -1,4 +1,4 @@
-use super::{Catalog, Entry};
+use super::{Catalog, Entry, Receipt};
 use crate::metadata::{Script, stem};
 use std::collections::HashMap;
 
@@ -6,6 +6,48 @@ use std::collections::HashMap;
 pub struct Update {
     pub previous: Script,
     pub next: Entry,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Unsaved,
+    DownloadFailed(String),
+    SaveFailed(String),
+    Saved,
+    Installed,
+    AlreadyInstalled,
+    InstallFailed(String),
+    Unexpected,
+}
+
+/// Check the editor before each request. A failed transfer must not drop
+/// the remaining selections or obscure a successful local write.
+pub async fn apply_batch(
+    batch: Vec<Update>,
+    mut prepare: impl FnMut(usize, &Update) -> bool,
+    mut transfer: impl AsyncFnMut(Update) -> Result<Receipt, String>,
+) -> Vec<(String, Outcome)> {
+    let mut report = Vec::with_capacity(batch.len());
+    for (i, update) in batch.into_iter().enumerate() {
+        let file = update.previous.file.clone();
+        let outcome = if !prepare(i, &update) {
+            Outcome::Unsaved
+        } else {
+            match transfer(update).await {
+                Err(error) => Outcome::DownloadFailed(error),
+                Ok(Receipt::LocalFailure(error)) => Outcome::SaveFailed(error),
+                Ok(Receipt::Local { installation, .. }) => match installation {
+                    None => Outcome::Saved,
+                    Some(Ok(true)) => Outcome::Installed,
+                    Some(Ok(false)) => Outcome::AlreadyInstalled,
+                    Some(Err(error)) => Outcome::InstallFailed(error),
+                },
+                Ok(Receipt::Review { .. }) => Outcome::Unexpected,
+            }
+        };
+        report.push((file, outcome));
+    }
+    report
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]

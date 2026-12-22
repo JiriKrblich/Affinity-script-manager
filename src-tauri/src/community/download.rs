@@ -563,6 +563,98 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mixed_batch_continues_after_each_failure_and_reports_saved_files() {
+        use asm_core::community::updates::{Outcome, Update, apply_batch};
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = Library::open(tmp.path()).unwrap();
+        let names = ["dirty", "network", "disk", "bridge", "existing", "success"];
+        for name in names {
+            lib.save(
+                &format!("{name}.js"),
+                &format!("/**name: {name}\nversion: 0*/\nold();"),
+                None,
+            )
+            .unwrap();
+        }
+        let rows = asm_core::index::Index::default()
+            .local_listing(&lib)
+            .unwrap();
+        let batch = names.map(|name| Update {
+            previous: rows
+                .iter()
+                .find(|row| row.info.name == name)
+                .unwrap()
+                .clone(),
+            next: Entry {
+                name: name.into(),
+                version: "1".into(),
+                ..Default::default()
+            },
+        });
+        let result = apply_batch(
+            batch.into(),
+            |i, item| {
+                assert_eq!(names[i], item.next.name);
+                i != 0
+            },
+            async |update| {
+                let name = update.next.name.as_str();
+                assert_ne!(name, "dirty");
+                transfer(
+                    &update.next,
+                    Action::UpdateInstall,
+                    Some(update.previous),
+                    || {
+                        if name == "disk" {
+                            Err("offline".into())
+                        } else {
+                            Ok(tmp.path().into())
+                        }
+                    },
+                    async {
+                        assert_ne!(name, "disk");
+                        if name == "network" {
+                            Err("timeout".into())
+                        } else {
+                            Ok("new();".into())
+                        }
+                    },
+                    async |_, _| match name {
+                        "bridge" => Err("disconnected".into()),
+                        "existing" => Ok(false),
+                        "success" => Ok(true),
+                        _ => panic!("unexpected installation"),
+                    },
+                )
+                .await
+            },
+        )
+        .await;
+        let expected = [
+            Outcome::Unsaved,
+            Outcome::DownloadFailed("timeout".into()),
+            Outcome::SaveFailed("offline".into()),
+            Outcome::InstallFailed("disconnected".into()),
+            Outcome::AlreadyInstalled,
+            Outcome::Installed,
+        ];
+        assert_eq!(result.len(), names.len());
+        for (i, ((file, outcome), expected)) in result.into_iter().zip(expected).enumerate() {
+            assert_eq!(file, format!("{}.js", names[i]));
+            assert_eq!(outcome, expected);
+            let backup = tmp.path().join(format!("{file}.bak"));
+            let code = lib.read(&file).unwrap();
+            if i < 3 {
+                assert!(!backup.exists());
+                assert!(code.ends_with("old();"));
+            } else {
+                assert!(std::fs::read_to_string(backup).unwrap().ends_with("old();"));
+                assert!(code.ends_with("new();"));
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn file_created_during_transfer_is_preserved() {
         let (mut entry, _) = example();
         entry.name = "Example".into();

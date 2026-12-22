@@ -261,6 +261,7 @@
   "update.activeNote": "이 스크립트는 Affinity에 설치되어 있어 자동으로 교체할 수 없습니다. 먼저 Affinity에서 이전 버전을 삭제한 다음 아래에서 새 버전을 설치하세요.",
   "update.otherNote": "이 스크립트가 Affinity에 설치되어 있다면 먼저 삭제한 다음 아래에서 새 버전을 설치하세요. 그렇지 않으면 중복됩니다.",
   "update.saveOnly": "업데이트 저장만 하기",
+  "update.alreadyInstalled": "로컬에 저장했습니다. Affinity에서 이전 버전을 삭제한 다음 내 스크립트에서 업데이트를 설치하세요.",
   "update.savedOnly": "업데이트를 로컬에 저장했지만 Affinity에 설치하지 못했습니다.",
   "update.install": "업데이트하고 설치",
   "action.updating": "업데이트 중",
