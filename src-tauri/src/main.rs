@@ -5,6 +5,7 @@ mod files;
 mod folders;
 mod local;
 mod profiles;
+mod share;
 mod transfer;
 use asm_affinity::Bridge;
 
@@ -42,6 +43,7 @@ fn main() {
         .on_window_event(files::drop_event)
         .manage(folders::Pending::default())
         .manage(Bridge::default())
+        .manage(share::SystemClipboard::default())
         .invoke_handler(tauri::generate_handler![
             folders::main_folder,
             folders::plan_folder,
@@ -64,6 +66,7 @@ fn main() {
             transfer::download_script,
             transfer::export_script,
             affinity_health,
+            share::prepare_issue,
             library,
             read_script,
             run,

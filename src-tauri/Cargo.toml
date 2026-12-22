@@ -8,6 +8,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 open = "5"
+arboard = {version = "3", default-features = false}
 rfd = "0.15"
 reqwest = {version = "0.13", default-features = false, features = ["native-tls","stream"]}
 futures-util = "0.3"
