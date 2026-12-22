@@ -42,7 +42,17 @@ impl Saved {
     }
 }
 pub fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
+    if !text.contains('\r') {
+        return text.to_owned();
+    }
+    let mut normalized = String::with_capacity(text.len());
+    let mut segments = text.split('\r');
+    normalized.push_str(segments.next().unwrap_or_default());
+    for segment in segments {
+        normalized.push('\n');
+        normalized.push_str(segment.strip_prefix('\n').unwrap_or(segment));
+    }
+    normalized
 }
 
 pub fn find(source: &str, query: &str) -> Vec<Range<usize>> {
@@ -160,6 +170,17 @@ pub fn indent(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn long_mixed_line_endings_preserve_search_and_browser_offsets() {
+        let start = "č🐈\r\nα\r\r\n".repeat(60_000);
+        let source = normalize(&format!("{start}Příliš 🐈\r"));
+        let prefix = "č🐈\nα\n\n".repeat(60_000);
+        assert_eq!(source, format!("{prefix}Příliš 🐈\n"));
+        let hit = find(&source, "PŘÍLIŠ 🐈").pop().unwrap();
+        let (a, b) = selection(&source, hit);
+        assert_eq!(a, 7 * 60_000);
+        assert_eq!(selected(&source, a, b), Some("Příliš 🐈"));
+    }
     #[test]
     fn saved_state_tracks_undo_rename_and_disk_identity() {
         let saved = Saved::new("x.js".into(), "🐈\r\nconsole.log(1);\r\n".into(), true);
