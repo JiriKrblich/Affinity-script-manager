@@ -94,7 +94,7 @@ impl Session {
         Ok(s)
     }
 
-    async fn post(&self, body: Value) -> Result<()> {
+    async fn post(&mut self, body: Value) -> Result<()> {
         let status = self
             .http
             .post(self.endpoint.clone())
