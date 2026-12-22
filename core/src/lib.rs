@@ -6,3 +6,5 @@ pub mod highlight;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod library;
 pub mod preferences;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod profile;

@@ -1,0 +1,307 @@
+//! Copy Electron data into a separate profile. Publish only a fully staged directory.
+use crate::preferences::Preferences;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+use tempfile::{NamedTempFile, tempdir_in};
+
+const DEFAULT_REPO: &str = "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json";
+const SETTINGS: &str = "preferences.json";
+const MARKER: &str = "migration-v1.json";
+const EXPORT: &str = "workspace-v1.json";
+
+fn invalid(msg: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, msg)
+}
+fn regular(path: &Path) -> io::Result<()> {
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(invalid("Expected a regular file"));
+    }
+    Ok(())
+}
+fn read_json(path: &Path) -> io::Result<Value> {
+    regular(path)?;
+    serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)
+}
+fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let mut tmp = NamedTempFile::new_in(path.parent().ok_or_else(|| invalid("Invalid target"))?)?;
+    serde_json::to_writer_pretty(&mut tmp, value)?;
+    tmp.flush()?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
+    let path = root.join(SETTINGS);
+    if !path.try_exists()? {
+        return Ok(Preferences::from_legacy(
+            &Value::Null,
+            &Value::Null,
+            locale,
+            cfg!(target_os = "macos"),
+        ));
+    }
+    let pref: Preferences = serde_json::from_value(read_json(&path)?)?;
+    if !pref.valid() {
+        return Err(invalid("Invalid saved preferences"));
+    }
+    Ok(pref)
+}
+pub fn save_preferences(root: &Path, pref: &Preferences) -> io::Result<()> {
+    if !pref.valid() {
+        return Err(invalid("Invalid preferences"));
+    }
+    fs::create_dir_all(root)?;
+    atomic_json(&root.join(SETTINGS), pref)
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub scripts: usize,
+    pub snapshots: usize,
+    pub has_workspace: bool,
+    pub custom_folder: bool,
+    pub missing_folders: usize,
+}
+
+fn copy_directory(src: &Path, dest: &Path, ext: &str) -> io::Result<usize> {
+    fs::create_dir(dest)?;
+    if !src.try_exists()? {
+        return Ok(0);
+    }
+    if !fs::symlink_metadata(src)?.is_dir() {
+        return Err(invalid("Expected a profile directory"));
+    }
+    let mut count = 0;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type()?.is_file() {
+            return Err(invalid("Unexpected link or directory in profile"));
+        }
+        let target = dest.join(entry.file_name());
+        if target.try_exists()? {
+            return Err(invalid("Filename collision during migration"));
+        }
+        fs::copy(&path, &target)?;
+        if path.extension().is_some_and(|v| v == ext) {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
+    if !conf.is_object() {
+        return Err(invalid("Invalid Electron configuration"));
+    }
+    let mut repos = vec![DEFAULT_REPO.to_owned()];
+    for url in conf["repositories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if !repos.iter().any(|r| r == url) {
+            repos.push(url.to_owned());
+        }
+    }
+    let mut favorites = Vec::new();
+    for key in [
+        "favoriteScripts",
+        "favoriteLocalScripts",
+        "favoriteCommunityScripts",
+    ] {
+        for entry in conf[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let mut stem = entry.to_lowercase();
+            if stem.ends_with(".js") {
+                stem.truncate(stem.len() - 3);
+            }
+            if !stem.is_empty() && !favorites.contains(&stem) {
+                favorites.push(stem);
+            }
+        }
+    }
+    let mut dirs = Vec::<PathBuf>::new();
+    for folder in conf["watchedFolders"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let dir = PathBuf::from(folder);
+        if dir.is_absolute() && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    let primary = conf["scriptsDirectory"].as_str().map(PathBuf::from);
+    if !conf["scriptsDirectory"].is_null() && primary.as_ref().is_none_or(|p| !p.is_absolute()) {
+        return Err(invalid("Invalid primary scripts directory"));
+    }
+    let missing = dirs
+        .iter()
+        .chain(primary.iter())
+        .filter(|p| !p.is_dir())
+        .count();
+    conf["repositories"] = json!(repos);
+    conf["favoriteScripts"] = json!(favorites);
+    conf["watchedFolders"] = json!(dirs);
+    Ok((primary.is_some(), missing))
+}
+
+pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
+    if dest.try_exists()? {
+        let marker = read_json(&dest.join(MARKER))?;
+        if marker["source"] != json!(source) {
+            return Err(invalid("Different profile already imported"));
+        }
+        return Ok(serde_json::from_value(marker["report"].clone())?);
+    }
+    if !fs::symlink_metadata(source)?.is_dir() {
+        return Err(invalid("Invalid Electron profile"));
+    }
+    let mut conf = read_json(&source.join("config.json"))?;
+    let (custom_folder, missing_folders) = normalize_config(&mut conf)?;
+    let export_path = source.join(EXPORT);
+    let has_workspace = export_path.try_exists()?;
+    let storage = if has_workspace {
+        let export = read_json(&export_path)?;
+        if export["version"] != 1 || !export["storage"].is_object() {
+            return Err(invalid("Invalid workspace export"));
+        }
+        export["storage"].clone()
+    } else {
+        Value::Null
+    };
+    let pref = Preferences::from_legacy(&conf, &storage, locale, cfg!(target_os = "macos"));
+    let parent = dest
+        .parent()
+        .ok_or_else(|| invalid("Missing profile path"))?;
+    fs::create_dir_all(parent)?;
+    let stage = tempdir_in(parent)?;
+    let root = stage.path();
+    let scripts = copy_directory(&source.join("MyScripts"), &root.join("MyScripts"), "js")?;
+    let snapshots = copy_directory(
+        &source.join("docs_versions"),
+        &root.join("docs_versions"),
+        "json",
+    )?;
+    let sdk = source.join("sdk_docs_snapshot.json");
+    if sdk.try_exists()? {
+        regular(&sdk)?;
+        fs::copy(&sdk, root.join("sdk_docs_snapshot.json"))?;
+    }
+    fs::copy(
+        source.join("config.json"),
+        root.join("config.electron.json"),
+    )?;
+    atomic_json(&root.join("config.json"), &conf)?;
+    save_preferences(root, &pref)?;
+    let report = Report {
+        scripts,
+        snapshots,
+        has_workspace,
+        custom_folder,
+        missing_folders,
+    };
+    atomic_json(
+        &root.join(MARKER),
+        &json!({"source":source,"report":report}),
+    )?;
+    fs::rename(root, dest)?;
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+    fn setup(root: &Path) -> (PathBuf, PathBuf) {
+        let src = root.join("old");
+        fs::create_dir_all(src.join("MyScripts")).unwrap();
+        fs::write(
+            src.join("config.json"),
+            include_str!("../tests/fixtures/profile.json"),
+        )
+        .unwrap();
+        fs::write(src.join("MyScripts/Example.js"), "one").unwrap();
+        (src, root.join("new"))
+    }
+    #[test]
+    fn migrate_once_without_touching_original() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        fs::create_dir(src.join("docs_versions")).unwrap();
+        fs::write(src.join("docs_versions/3.0.json"), "{}").unwrap();
+        fs::write(src.join("sdk_docs_snapshot.json"), "{}").unwrap();
+        fs::write(src.join("MyScripts/Example.js.bak"), "backup").unwrap();
+        atomic_json(
+            &src.join(EXPORT),
+            &json!({"version":1,"storage":{"workspace.appearance":"light"}}),
+        )
+        .unwrap();
+        let report = migrate(&src, &dest, "en").unwrap();
+        assert_eq!((report.scripts, report.snapshots), (1, 1));
+        assert_eq!(preferences(&dest, "en").unwrap().appearance, "light");
+        let conf = read_json(&dest.join("config.json")).unwrap();
+        assert_eq!(conf["favoriteScripts"], json!(["grid"]));
+        assert_eq!(conf["repositories"][0], DEFAULT_REPO);
+        assert!(dest.join("sdk_docs_snapshot.json").exists());
+        assert!(dest.join("MyScripts/Example.js.bak").exists());
+        fs::write(dest.join("MyScripts/Example.js"), "two").unwrap();
+        assert_eq!(migrate(&src, &dest, "en").unwrap(), report);
+        assert_eq!(
+            fs::read_to_string(dest.join("MyScripts/Example.js")).unwrap(),
+            "two"
+        );
+        assert_eq!(
+            fs::read_to_string(src.join("MyScripts/Example.js")).unwrap(),
+            "one"
+        );
+    }
+    #[test]
+    fn fail_closed_then_resume_with_offline_folder() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        fs::write(src.join("config.json"), "{").unwrap();
+        assert!(migrate(&src, &dest, "en").is_err());
+        assert!(!dest.exists());
+        let offline = d.path().join("unmounted");
+        atomic_json(
+            &src.join("config.json"),
+            &json!({"scriptsDirectory":offline}),
+        )
+        .unwrap();
+        fs::write(src.join("docs_versions"), "invalid").unwrap();
+        assert!(migrate(&src, &dest, "en").is_err());
+        assert!(!dest.exists());
+        fs::remove_file(src.join("docs_versions")).unwrap();
+        let report = migrate(&src, &dest, "en").unwrap();
+        assert_eq!(report.missing_folders, 1);
+        assert!(!report.has_workspace);
+        assert!(!offline.exists());
+        assert_eq!(
+            read_json(&dest.join("config.json")).unwrap()["scriptsDirectory"],
+            json!(offline)
+        );
+    }
+    #[test]
+    fn do_not_replace_an_existing_unmarked_profile() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        fs::create_dir(&dest).unwrap();
+        assert!(migrate(&src, &dest, "en").is_err());
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 0);
+    }
+}
