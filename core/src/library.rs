@@ -6,6 +6,14 @@ use tempfile::NamedTempFile;
 
 pub struct Library(pub(crate) PathBuf);
 
+// Atomic replacement alone does not serialize the preceding read. Keep other
+// in-process edits, renames and trash operations out of the check/publish gap.
+fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, ()>> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .map_err(|_| io::Error::other("Library write lock unavailable"))
+}
+
 pub(crate) fn validate(file: &str) -> io::Result<()> {
     let stem = file.strip_suffix(".js").unwrap_or("");
     let device = stem
@@ -77,6 +85,7 @@ impl Library {
         let mut temp = NamedTempFile::new_in(&self.0)?;
         temp.write_all(code.as_bytes())?;
         temp.as_file().sync_all()?;
+        let _guard = publication_guard()?;
         if let Some(expected) = original {
             if self.read(file)? != expected {
                 return Err(io::Error::other(
@@ -112,6 +121,34 @@ mod tests {
         fs::remove_file(d.path().join("Grid.js")).unwrap();
         assert!(lib.save("Grid.js", "four", Some("two")).is_err());
         assert!(lib.list().unwrap().is_empty());
+    }
+    #[test]
+    fn competing_editor_saves_cannot_both_replace_the_same_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        lib.save("Grid.js", "base", None).unwrap();
+        let ready = std::sync::Barrier::new(8);
+        let winners = std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..8)
+                .map(|id| {
+                    let ready = &ready;
+                    let other = Library::existing(dir.path()).unwrap();
+                    scope.spawn(move || {
+                        ready.wait();
+                        let code = format!("edit {id}");
+                        other
+                            .save("Grid.js", &code, Some("base"))
+                            .ok()
+                            .map(|_| code)
+                    })
+                })
+                .collect();
+            jobs.into_iter()
+                .filter_map(|job| job.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(winners, [lib.read("Grid.js").unwrap()]);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
     #[test]
     fn paths_are_single_script_names() {
@@ -197,6 +234,7 @@ impl Library {
         use crate::metadata::{renamed_file, stem};
         let next = renamed_file(input).ok_or_else(|| io::Error::other("Invalid filename"))?;
         validate(&next)?;
+        let _guard = publication_guard()?;
         let old = self.checked_file(item)?;
         if item.file == next {
             return Ok(next);
@@ -242,6 +280,7 @@ impl Library {
         item: &crate::metadata::Script,
         trash: impl FnOnce(&Path) -> io::Result<()>,
     ) -> io::Result<()> {
+        let _guard = publication_guard()?;
         trash(&self.checked_file(item)?)
     }
 }
