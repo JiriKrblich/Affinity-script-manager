@@ -73,9 +73,68 @@ fn shared(root: &Path, dir: &Path) -> io::Result<bool> {
         .any(|p| p == dir || p.canonicalize().is_ok_and(|v| v == target)))
 }
 
+// The Electron watcher starts before Chromium opens local storage. Identify
+// the packaged binary or the project's local Electron, never all Electron apps.
+fn legacy_binary(path: &Path) -> bool {
+    let Some(name) = path.file_stem().and_then(|v| v.to_str()) else {
+        return false;
+    };
+    if name.eq_ignore_ascii_case("Script Manager for Affinity")
+        || name.eq_ignore_ascii_case("affinity-script-manager")
+    {
+        return path.parent().is_some_and(|parent| {
+            parent.join("resources/app.asar").is_file()
+                || (parent.ends_with("Contents/MacOS")
+                    && parent.join("../Resources/app.asar").is_file())
+        });
+    }
+    if !name.eq_ignore_ascii_case("electron") {
+        return false;
+    }
+    let Some(dist) = path
+        .ancestors()
+        .take(6)
+        .find(|p| p.ends_with("node_modules/electron/dist"))
+    else {
+        return false;
+    };
+    let Some(project) = dist.ancestors().nth(3) else {
+        return false;
+    };
+    crate::profile::read_json(&project.join("package.json")).is_ok_and(|manifest| {
+        manifest["name"] == "affinity-script-manager" && manifest["main"] == "main.js"
+    })
+}
+
+fn starting() -> io::Result<bool> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut system = System::new().map_err(io::Error::other)?;
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .without_tasks()
+            .with_exe(UpdateKind::Always),
+    );
+    Ok(system
+        .processes()
+        .values()
+        .filter_map(|process| process.exe())
+        .any(legacy_binary))
+}
+
 pub(crate) fn check(dir: &Path) -> io::Result<()> {
     for root in PROFILES.get().into_iter().flatten() {
-        if running(root)? && shared(root, dir)? {
+        let active = running(root)?;
+        if !active && !root.join("config.json").is_file() {
+            continue;
+        }
+        let overlap = match shared(root, dir) {
+            Ok(value) => value,
+            Err(_) if !active => continue,
+            Err(error) => return Err(error),
+        };
+        if overlap && (active || starting()?) {
             return Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 "Close the older Script Manager before changing this shared folder. It can automatically install edits in Affinity.",
@@ -88,6 +147,30 @@ pub(crate) fn check(dir: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distinguish_electron_apps_and_tauri() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let dev = root.join("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
+        let manifest = root.join("package.json");
+        fs::write(&manifest, r#"{"name":"other","main":"main.js"}"#).unwrap();
+        assert!(!legacy_binary(&dev));
+        fs::write(
+            &manifest,
+            r#"{"name":"affinity-script-manager","main":"main.js"}"#,
+        )
+        .unwrap();
+        assert!(legacy_binary(&dev));
+        assert!(legacy_binary(
+            &root.join("node_modules/electron/dist/electron.exe")
+        ));
+        let binary = root.join("Script Manager for Affinity.exe");
+        assert!(!legacy_binary(&binary));
+        fs::create_dir(root.join("resources")).unwrap();
+        fs::write(root.join("resources/app.asar"), "").unwrap();
+        assert!(legacy_binary(&binary));
+        assert!(!legacy_binary(&root.join("Notion.exe")));
+    }
     #[test]
     fn stale_lock_files_and_shared_paths() {
         let tmp = tempfile::tempdir().unwrap();

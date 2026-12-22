@@ -21,6 +21,7 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 sha2 = "0.10"
 zstd = "0.13"
 tempfile = "3"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1", features = ["fs", "process"] }
