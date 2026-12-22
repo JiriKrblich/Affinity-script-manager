@@ -36,7 +36,7 @@ pub fn Dialog(
     target: Target,
     busy: RwSignal<bool>,
     close: Callback<()>,
-    editor_output: RwSignal<String>,
+    editor_output: RwSignal<crate::EditorOutput>,
     editor_preview: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let title = match &target {
@@ -106,7 +106,7 @@ pub fn Dialog(
                 }
             };
             if editor {
-                editor_output.set(message.clone());
+                editor_output.set(crate::EditorOutput::Text(message.clone()));
             }
             output.set(message);
             if !failed.get_untracked() {

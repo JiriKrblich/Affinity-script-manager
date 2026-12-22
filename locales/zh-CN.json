@@ -1,4 +1,7 @@
 {
+  "editor.saved": "已保存到我的脚本",
+  "editor.missingName": "请先输入文件名。",
+  "editor.noDocument": "没有活动文档。",
   "editor.discard": "放弃未保存的更改？",
   "editor.find": "在代码中查找",
   "editor.previous": "上一个匹配项",

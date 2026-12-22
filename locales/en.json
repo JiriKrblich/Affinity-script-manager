@@ -1,4 +1,7 @@
 {
+  "editor.saved": "Saved to My Scripts",
+  "editor.missingName": "Enter a filename first.",
+  "editor.noDocument": "No active document.",
   "editor.discard": "Discard unsaved changes?",
   "editor.find": "Find in code",
   "editor.previous": "Previous match",

@@ -1,4 +1,7 @@
 {
+  "editor.saved": "マイスクリプトに保存しました",
+  "editor.missingName": "先にファイル名を入力してください。",
+  "editor.noDocument": "アクティブなドキュメントがありません。",
   "editor.discard": "未保存の変更を破棄しますか？",
   "editor.find": "コード内を検索",
   "editor.previous": "前の一致",

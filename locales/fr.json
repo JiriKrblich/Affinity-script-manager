@@ -1,4 +1,7 @@
 {
+  "editor.saved": "Enregistré dans Mes scripts",
+  "editor.missingName": "Saisissez d’abord un nom de fichier.",
+  "editor.noDocument": "Aucun document actif.",
   "editor.discard": "Ignorer les modifications non enregistrées ?",
   "editor.find": "Rechercher dans le code",
   "editor.previous": "Résultat précédent",

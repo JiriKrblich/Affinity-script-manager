@@ -50,6 +50,16 @@ async fn message(text: String, confirm: bool) -> bool {
         .unwrap_or(false)
 }
 
+#[derive(Default)]
+pub(crate) enum EditorOutput {
+    #[default]
+    Empty,
+    Saved,
+    MissingName,
+    NoDocument,
+    Text(String),
+}
+
 enum BridgeStatus {
     Checking,
     Library(usize),
@@ -155,16 +165,21 @@ fn App() -> impl IntoView {
         }
     });
     let close_run = Callback::new(move |()| target.set(None));
-    let output = RwSignal::new(String::new());
+    let output = RwSignal::new(EditorOutput::Empty);
     let preview = RwSignal::new(None::<String>);
     let render = move |_| {
         busy.set(true);
         spawn_local(async move {
             preview.set(None);
             match call::<Option<String>>("preview", json!({})).await {
-                Ok(Some(image)) => preview.set(Some(image)),
-                Ok(None) => output.set("No active document".into()),
-                Err(e) => output.set(e),
+                Ok(Some(image)) => {
+                    if output.with_untracked(|o| matches!(o, EditorOutput::NoDocument)) {
+                        output.set(EditorOutput::Empty);
+                    }
+                    preview.set(Some(image));
+                }
+                Ok(None) => output.set(EditorOutput::NoDocument),
+                Err(e) => output.set(EditorOutput::Text(e)),
             }
             busy.set(false);
         });
@@ -249,7 +264,7 @@ fn App() -> impl IntoView {
             if !keep {
                 filename.set(String::new());
                 code.set(String::new());
-                output.set(String::new());
+                output.set(EditorOutput::Empty);
                 preview.set(None);
             }
         }
@@ -343,7 +358,7 @@ fn App() -> impl IntoView {
             selected.set("New Script".into());
             saved_source.set(None);
 
-            output.set(String::new());
+            output.set(EditorOutput::Empty);
             preview.set(None);
         });
     };
@@ -379,12 +394,23 @@ fn App() -> impl IntoView {
                     selected.set(title);
                     preview.set(None);
 
-                    output.set(String::new());
+                    output.set(EditorOutput::Empty);
                 }
-                Err(e) => output.set(e),
+                Err(e) => output.set(EditorOutput::Text(e)),
             }
             busy.set(false);
         });
+    };
+    let editor_message = move || {
+        output.with(|value| match value {
+            EditorOutput::Saved if !dirty.get() => w.t("editor.saved"),
+            EditorOutput::MissingName if filename.with(|name| name.trim().is_empty()) => {
+                w.t("editor.missingName")
+            }
+            EditorOutput::NoDocument => w.t("editor.noDocument"),
+            EditorOutput::Text(text) => text.clone(),
+            _ => String::new(),
+        })
     };
     let save = move || {
         if busy.get_untracked() {
@@ -392,7 +418,7 @@ fn App() -> impl IntoView {
         }
         let mut file = filename.get_untracked().trim().to_owned();
         if file.is_empty() {
-            output.set("Enter a filename first.".into());
+            output.set(EditorOutput::MissingName);
             return;
         }
         if !file.ends_with(".js") {
@@ -416,12 +442,12 @@ fn App() -> impl IntoView {
                     filename.set(file.clone());
                     selected.set(file);
 
-                    output.set("Saved to My Scripts".into());
+                    output.set(EditorOutput::Saved);
                     local.set(true);
                     query.set(String::new());
                     refresh_local();
                 }
-                Err(e) => output.set(e),
+                Err(e) => output.set(EditorOutput::Text(e)),
             }
             busy.set(false);
         });
@@ -613,7 +639,7 @@ fn App() -> impl IntoView {
         saved_source.set(None);
 
         page.set("develop");
-        output.set(String::new());
+        output.set(EditorOutput::Empty);
         preview.set(None);
     });
     let pick = import.setup(busy, confirm);
@@ -716,7 +742,7 @@ fn App() -> impl IntoView {
                       </div>
                       <div class="editor-host"><editor::Editor w code busy/></div>
                       {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
-                      <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{move ||output.get()}</pre>
+                      <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{editor_message}</pre>
                     </div>
                   </div>
                  </div>

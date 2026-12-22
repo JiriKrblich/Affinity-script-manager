@@ -1,4 +1,7 @@
 {
+  "editor.saved": "Uloženo do Mých skriptů",
+  "editor.missingName": "Nejdřív zadej název souboru.",
+  "editor.noDocument": "Žádný aktivní dokument.",
   "editor.discard": "Zahodit neuložené změny?",
   "editor.find": "Najít v kódu",
   "editor.previous": "Předchozí výskyt",

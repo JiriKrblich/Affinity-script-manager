@@ -1,4 +1,7 @@
 {
+  "editor.saved": "In „Meine Skripte“ gespeichert",
+  "editor.missingName": "Gib zuerst einen Dateinamen ein.",
+  "editor.noDocument": "Kein aktives Dokument.",
   "editor.discard": "Ungespeicherte Änderungen verwerfen?",
   "editor.find": "Im Code suchen",
   "editor.previous": "Vorheriger Treffer",
