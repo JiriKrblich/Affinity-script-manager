@@ -11,6 +11,7 @@ pub struct Update {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     Unsaved,
+    MissingLocal,
     DownloadFailed(String),
     SaveFailed(String),
     Saved,
@@ -35,6 +36,7 @@ pub async fn apply_batch(
         } else {
             match transfer(update).await {
                 Err(error) => Outcome::DownloadFailed(error),
+                Ok(Receipt::MissingLocal) => Outcome::MissingLocal,
                 Ok(Receipt::LocalFailure(error)) => Outcome::SaveFailed(error),
                 Ok(Receipt::Local { installation, .. }) => match installation {
                     None => Outcome::Saved,

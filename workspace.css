@@ -1470,3 +1470,31 @@ html[data-appearance="light"] {
 .update-dialog .modal-body > * {
   flex-shrink: 0;
 }
+.update-dialog .update-illustration {
+  align-self: center;
+  width: auto;
+  max-width: 100%;
+  max-height: clamp(110px, calc(100vh - 510px), 275px);
+}
+.update-versions {
+  max-height: 20vh;
+  overflow-y: auto;
+}
+.update-dialog .update-ver-line {
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 4px 8px 4px 0;
+}
+.update-ver-line > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.update-dialog .update-result strong {
+  display: block;
+  color: var(--text-strong);
+}
+.update-result + .update-result {
+  margin-top: 10px;
+  border-top: 1px solid var(--hair);
+  padding-top: 10px;
+}

@@ -231,6 +231,7 @@ impl Actions {
             let result = call::<Receipt>("community_script", args).await;
             let msg = match result {
                 Err(err) => format!("{} · {err}", untrack(|| w.t("action.download"))),
+                Ok(Receipt::MissingLocal) => untrack(|| w.t("community.scriptUnavailable")),
                 Ok(Receipt::LocalFailure(err)) => {
                     format!("{} · {err}", untrack(|| w.t("action.save")))
                 }

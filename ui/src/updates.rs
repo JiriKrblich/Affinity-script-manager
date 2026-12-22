@@ -131,6 +131,7 @@ pub fn Dialog(
             rows.iter()
                 .map(|(file, outcome)| {
                     let status = match outcome {
+                        Outcome::MissingLocal => w.t("community.scriptUnavailable"),
                         Outcome::Unsaved => w.t("update.unsaved"),
                         Outcome::Saved => w.t("editor.saved"),
                         Outcome::Installed => w.t("ui.installed"),
@@ -140,7 +141,7 @@ pub fn Dialog(
                         Outcome::DownloadFailed(e) => format!("{} · {e}", w.t("action.download")),
                         Outcome::Unexpected => w.t("ui.unavailable"),
                     };
-                    view! { <p>{format!("{file} — {status}")}</p> }
+                    view! { <p class="update-result"><strong>{file.clone()}</strong>{status}</p> }
                 })
                 .collect_view()
         })
@@ -154,9 +155,9 @@ pub fn Dialog(
     <div class="modal-body">
     <Show when=move||results.with(Vec::is_empty) fallback=move||view!{<div role="status">{summary}</div>}>
     <img class="update-illustration" src="assets/updatescript.png" alt=""/>
-    <div style="max-height:22vh;overflow:auto">
+    <div class="update-versions">
     {move||selection.get().into_iter().map(|row|view!{
-    <div class="update-ver-line">{row.next.name}" "<span class="updates-ver-old">"v"{row.previous.info.version}</span>" → "<span class="updates-ver-new">"v"{row.next.version}</span></div>
+    <div class="update-ver-line"><span>{row.next.name}</span><span class="updates-ver-old">"v"{row.previous.info.version}</span>" → "<span class="updates-ver-new">"v"{row.next.version}</span></div>
     }).collect_view()}
     </div>
     <div class="update-note"><div class="update-note-title">{move||w.t("update.noteTitle")}</div>

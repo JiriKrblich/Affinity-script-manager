@@ -203,7 +203,8 @@ async fn transfer(
         file.clone_from(&local.file);
         let original = match Library::existing(&path).and_then(|lib| lib.read(&file)) {
             Ok(code) => code,
-            Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Receipt::MissingLocal),
+            Err(e) => return Ok(Receipt::LocalFailure(e.to_string())),
         };
         Some((local, original))
     } else {
@@ -228,6 +229,7 @@ async fn transfer(
     }
     let content = match persist(&path, entry, &file, &code, before) {
         Ok(content) => content,
+        Err(e) if updating => return Ok(Receipt::LocalFailure(e.to_string())),
         Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
     };
     let installation = if matches!(action, Action::Install | Action::UpdateInstall) {
@@ -559,6 +561,35 @@ mod tests {
                 assert_eq!(library.read("example.js").unwrap(), old);
                 assert_eq!(std::fs::read_to_string(&backup).unwrap(), "previous backup");
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_update_target_never_starts_a_download() {
+        let (mut entry, _) = example();
+        entry.name = "Example".into();
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = Library::open(tmp.path()).unwrap();
+        lib.save("example.js", "/**name: Example\nversion: 0*/", None)
+            .unwrap();
+        let previous = asm_core::index::Index::default()
+            .local_listing(&lib)
+            .unwrap()
+            .remove(0);
+        std::fs::remove_file(tmp.path().join("example.js")).unwrap();
+        for action in [Action::Update, Action::UpdateInstall] {
+            let receipt = transfer(
+                &entry,
+                action,
+                Some(previous.clone()),
+                || Ok(tmp.path().into()),
+                async { panic!("missing file triggered download") },
+                async |_, _| panic!("missing file triggered installation"),
+            )
+            .await
+            .unwrap();
+            assert!(matches!(receipt, Receipt::MissingLocal));
+            assert!(lib.list().unwrap().is_empty());
         }
     }
 
