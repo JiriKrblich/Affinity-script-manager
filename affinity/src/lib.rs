@@ -10,7 +10,51 @@ type Result<T> = std::result::Result<T, String>;
 type Events = BoxStream<'static, Result<(String, String)>>;
 
 #[derive(Default)]
-pub struct Bridge(Mutex<Option<Session>>);
+pub struct Bridge {
+    session: Mutex<Option<Session>>,
+    #[cfg(test)]
+    test_server: Option<(Url, Duration)>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Failure {
+    Connect(String),
+    Transport(String),
+    Unconfirmed(String),
+    Rpc(String),
+    Tool(String),
+}
+impl From<Failure> for String {
+    fn from(error: Failure) -> String {
+        match error {
+            Failure::Connect(msg) => format!("MCP connection failed before request: {msg}"),
+            Failure::Transport(msg) => format!("MCP transport failed: {msg}"),
+            Failure::Unconfirmed(msg) => format!(
+                "Affinity did not confirm the operation. Check the result before retrying. {msg}"
+            ),
+            Failure::Rpc(msg) => format!("MCP request rejected: {msg}"),
+            Failure::Tool(msg) => format!("Affinity tool failed: {msg}"),
+        }
+    }
+}
+enum Reply {
+    Result(Value),
+    Rejected(String),
+}
+impl Reply {
+    fn initialization(self) -> Result<Value> {
+        match self {
+            Self::Result(v) => Ok(v),
+            Self::Rejected(e) => Err(e),
+        }
+    }
+}
+fn repeatable(name: &str) -> bool {
+    matches!(
+        name,
+        "list_library_scripts" | "read_library_script" | "read_sdk_documentation_topic"
+    )
+}
 
 struct Session {
     http: Client,
@@ -29,16 +73,17 @@ fn endpoint(base: &Url, path: &str) -> Result<Url> {
 }
 
 impl Session {
-    async fn connect() -> Result<Self> {
+    async fn connect(bases: Vec<Url>) -> Result<Self> {
         let http = Client::builder()
             .no_proxy()
+            .retry(reqwest::retry::never())
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(2))
             .build()
             .map_err(|e| e.to_string())?;
         let mut last = String::new();
-        for host in ["[::1]", "127.0.0.1"] {
-            let base = Url::parse(&format!("http://{host}:6767/sse")).unwrap();
+        for base in bases {
+            let host = base.to_string();
             match timeout(Duration::from_secs(5), Self::open(http.clone(), base)).await {
                 Ok(Ok(s)) => return Ok(s),
                 Ok(Err(e)) => last.push_str(&format!("{host} {e} ")),
@@ -80,7 +125,8 @@ impl Session {
                     "clientInfo":{"name":"script-mgr-ui","version":env!("CARGO_PKG_VERSION")}
                 }),
             )
-            .await?;
+            .await?
+            .initialization()?;
         s.version = info["serverInfo"]["version"].as_str().map(str::to_owned);
         s.post(json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
             .await?;
@@ -91,7 +137,8 @@ impl Session {
                     "name":"read_sdk_documentation_topic","arguments":{"filename":"preamble"}
                 }),
             )
-            .await?;
+            .await?
+            .initialization()?;
         if preamble["isError"] == true {
             return Err(text(&preamble));
         }
@@ -113,7 +160,7 @@ impl Session {
         Ok(())
     }
 
-    async fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+    async fn request(&mut self, method: &str, params: Value) -> Result<Reply> {
         self.next_id += 1;
         let id = self.next_id;
         self.post(json!({"jsonrpc":"2.0","method":method,"params":params,"id":id}))
@@ -128,11 +175,13 @@ impl Session {
                 continue;
             }
             if let Some(error) = item.get("error") {
-                return Err(error.to_string());
+                return Ok(Reply::Rejected(error.to_string()));
             }
             return item
                 .get_mut("result")
+                .filter(|v| v.is_object())
                 .map(Value::take)
+                .map(Reply::Result)
                 .ok_or("Malformed MCP result".into());
         }
         Err("Affinity disconnected".into())
@@ -205,28 +254,66 @@ impl Bridge {
         })
     }
     pub async fn call(&self, name: &str, args: Value) -> Result<Value> {
+        self.checked_call(name, args).await.map_err(String::from)
+    }
+    pub async fn checked_call(
+        &self,
+        name: &str,
+        args: Value,
+    ) -> std::result::Result<Value, Failure> {
         let (result, _) = self.exchange(name, args).await?;
         if result["isError"] == true {
-            return Err(text(&result));
+            return Err(Failure::Tool(text(&result)));
         }
         Ok(result)
     }
-    async fn exchange(&self, name: &str, args: Value) -> Result<(Value, Option<String>)> {
-        let mut guard = self.0.lock().await;
-        // Removing the session also prevents reusing it after cancellation.
-        let mut session = match guard.take() {
-            Some(s) => s,
-            None => Session::connect().await?,
-        };
-        let result = timeout(
-            Duration::from_secs(60),
-            session.request("tools/call", json!({"name":name,"arguments":args})),
-        )
-        .await
-        .map_err(|_| "MCP timed out")??;
-        let version = session.version.clone();
-        *guard = Some(session);
-        Ok((result, version))
+    fn targets(&self) -> (Vec<Url>, Duration) {
+        #[cfg(test)]
+        if let Some((base, deadline)) = &self.test_server {
+            return (vec![base.clone()], *deadline);
+        }
+        let bases = ["[::1]", "127.0.0.1"]
+            .map(|host| Url::parse(&format!("http://{host}:6767/sse")).unwrap());
+        (bases.into(), Duration::from_secs(60))
+    }
+    async fn exchange(
+        &self,
+        name: &str,
+        args: Value,
+    ) -> std::result::Result<(Value, Option<String>), Failure> {
+        let mut guard = self.session.lock().await;
+        // A cancelled or failed request must never leave a half-read SSE stream for the next caller.
+        let mut cached = guard.take();
+        let mut reconnect = cached.is_some() && repeatable(name);
+        loop {
+            let (bases, deadline) = self.targets();
+            let mut session = match cached.take() {
+                Some(s) => s,
+                None => Session::connect(bases).await.map_err(Failure::Connect)?,
+            };
+            let request = session.request("tools/call", json!({"name":name,"arguments":args}));
+            let result = timeout(deadline, request)
+                .await
+                .unwrap_or_else(|_| Err("MCP timed out".into()));
+            match result {
+                Ok(reply) => {
+                    let version = session.version.clone();
+                    *guard = Some(session);
+                    return match reply {
+                        Reply::Rejected(msg) => Err(Failure::Rpc(msg)),
+                        Reply::Result(value) if value["content"].is_array() => Ok((value, version)),
+                        Reply::Result(_) => Err(if repeatable(name) {
+                            Failure::Transport("Malformed tool response".into())
+                        } else {
+                            Failure::Unconfirmed("Malformed tool response".into())
+                        }),
+                    };
+                }
+                Err(_) if reconnect => reconnect = false,
+                Err(msg) if repeatable(name) => return Err(Failure::Transport(msg)),
+                Err(msg) => return Err(Failure::Unconfirmed(msg)),
+            }
+        }
     }
 }
 
@@ -309,7 +396,7 @@ mod tests {
             preview.is_some()
         );
         // Simulate a discarded connection without closing the user's app.
-        bridge.0.lock().await.take();
+        bridge.session.lock().await.take();
         bridge.titles().await.unwrap();
     }
 
@@ -331,3 +418,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod transport_tests;

@@ -1,0 +1,258 @@
+//! Exercise the real HTTP client and SSE parser without writing to Affinity.
+use super::*;
+use std::{
+    collections::VecDeque,
+    io::{BufRead, BufReader, Read, Write},
+    net::{TcpListener, TcpStream},
+    sync::{
+        Arc, Mutex as StdMutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+};
+
+enum Response {
+    Ok,
+    Drop,
+    Silence,
+    Tool,
+    Rpc,
+    Malformed,
+}
+#[derive(Default, Debug)]
+struct Trace {
+    sessions: usize,
+    tools: Vec<String>,
+}
+struct Server {
+    bridge: Bridge,
+    trace: Arc<StdMutex<Trace>>,
+    stop: Arc<AtomicBool>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            let result = worker.join();
+            if !thread::panicking() {
+                result.unwrap();
+            }
+        }
+    }
+}
+
+fn receive(socket: &mut TcpStream) -> Option<Value> {
+    socket.set_nonblocking(false).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let mut reader = BufReader::new(socket);
+    let mut first = String::new();
+    reader.read_line(&mut first).unwrap();
+    let mut size = 0;
+    for line in reader.by_ref().lines() {
+        let line = line.unwrap();
+        if line.is_empty() {
+            break;
+        }
+        if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
+            size = n.parse().unwrap();
+        }
+    }
+    if first.starts_with("GET /sse ") {
+        return None;
+    }
+    assert!(first.starts_with("POST /rpc "));
+    let mut body = vec![0; size];
+    reader.read_exact(&mut body).unwrap();
+    Some(serde_json::from_slice(&body).unwrap())
+}
+
+impl Server {
+    fn new(replies: Vec<Response>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = Url::parse(&format!("http://{}/sse", listener.local_addr().unwrap())).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let trace = Arc::new(StdMutex::new(Trace::default()));
+        let worker = {
+            let stop = stop.clone();
+            let trace = trace.clone();
+            thread::spawn(move || {
+                let mut stream = None;
+                let mut responses = VecDeque::from(replies);
+                while !stop.load(Ordering::Acquire) {
+                    let (mut socket, _) = match listener.accept() {
+                        Ok(connection) => connection,
+                        Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(1));
+                            continue;
+                        }
+                        Err(err) => panic!("{err}"),
+                    };
+                    let Some(req) = receive(&mut socket) else {
+                        trace.lock().unwrap().sessions += 1;
+                        write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\nevent: endpoint\ndata: /rpc\n\n").unwrap();
+                        stream = Some(socket);
+                        continue;
+                    };
+                    write!(
+                        socket,
+                        "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                    .unwrap();
+                    let mut reply = json!({"jsonrpc":"2.0","id":req["id"]});
+                    match req["method"].as_str().unwrap() {
+                        "initialize" => reply["result"] = json!({"serverInfo":{"version":"test"}}),
+                        "notifications/initialized" => continue,
+                        "tools/call" if req["params"]["name"] == "read_sdk_documentation_topic" => {
+                            reply["result"] = json!({"content":[]})
+                        }
+                        "tools/call" => {
+                            trace
+                                .lock()
+                                .unwrap()
+                                .tools
+                                .push(req["params"]["name"].as_str().unwrap().into());
+                            match responses.pop_front().unwrap_or(Response::Ok) {
+                                Response::Drop => {
+                                    stream.take();
+                                    continue;
+                                }
+                                Response::Silence => continue,
+                                Response::Rpc => {
+                                    reply["error"] =
+                                        json!({"code":-32602,"message":"invalid input"})
+                                }
+                                Response::Tool => {
+                                    reply["result"] = json!({"isError":true,"content":[{"type":"text","text":"denied"}]})
+                                }
+                                Response::Ok => {
+                                    reply["result"] =
+                                        json!({"content":[{"type":"text","text":"Grid"}]})
+                                }
+                                Response::Malformed => reply["result"] = json!({}),
+                            }
+                        }
+                        method => panic!("{method}"),
+                    }
+                    write!(
+                        stream.as_mut().unwrap(),
+                        "event: message\ndata: {reply}\n\n"
+                    )
+                    .unwrap();
+                }
+            })
+        };
+        Self {
+            worker: Some(worker),
+            stop,
+            trace,
+            bridge: Bridge {
+                session: Mutex::new(None),
+                test_server: Some((base, Duration::from_millis(500))),
+            },
+        }
+    }
+}
+#[tokio::test]
+async fn read_reconnects_once_on_stale_session() {
+    let server = Server::new(vec![Response::Ok, Response::Drop, Response::Ok]);
+    assert_eq!(server.bridge.titles().await.unwrap(), ["Grid"]);
+    assert_eq!(server.bridge.titles().await.unwrap(), ["Grid"]);
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.sessions, 2);
+    assert_eq!(trace.tools, ["list_library_scripts"; 3]);
+}
+#[tokio::test]
+async fn read_failure_stops_after_one_reconnect() {
+    let server = Server::new(vec![Response::Ok, Response::Drop, Response::Drop]);
+    server.bridge.titles().await.unwrap();
+    let err = server
+        .bridge
+        .checked_call("read_library_script", json!({}))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Failure::Transport(_)));
+    assert_eq!(server.trace.lock().unwrap().sessions, 2);
+}
+#[tokio::test]
+async fn never_reissue_an_unconfirmed_action() {
+    for (name, reply) in [
+        ("execute_script", Response::Drop),
+        ("save_script_to_library", Response::Silence),
+        ("save_script_to_library", Response::Malformed),
+    ] {
+        let server = Server::new(vec![Response::Ok, reply, Response::Ok]);
+        server.bridge.titles().await.unwrap();
+        let err = server
+            .bridge
+            .checked_call(name, json!({}))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Failure::Unconfirmed(_)));
+        server.bridge.titles().await.unwrap();
+        assert_eq!(
+            server.trace.lock().unwrap().tools,
+            ["list_library_scripts", name, "list_library_scripts"]
+        );
+    }
+}
+#[tokio::test]
+async fn tool_and_rpc_errors_do_not_restart_session() {
+    let server = Server::new(vec![Response::Tool, Response::Rpc, Response::Ok]);
+    let read = || {
+        server
+            .bridge
+            .checked_call("list_library_scripts", json!({}))
+    };
+    assert_eq!(read().await.unwrap_err(), Failure::Tool("denied".into()));
+    assert!(matches!(read().await, Err(Failure::Rpc(_))));
+    assert!(read().await.is_ok());
+    assert_eq!(server.trace.lock().unwrap().sessions, 1);
+}
+#[tokio::test]
+async fn failure_before_dispatch_is_distinct() {
+    let server = Server::new(vec![]);
+    let target = server.bridge.test_server.clone();
+    drop(server);
+    let bridge = Bridge {
+        test_server: target,
+        ..Default::default()
+    };
+    assert!(matches!(
+        bridge.checked_call("execute_script", json!({})).await,
+        Err(Failure::Connect(_))
+    ));
+}
+
+#[tokio::test]
+async fn cancelled_request_discards_session() {
+    let server = Server::new(vec![Response::Silence, Response::Ok]);
+    {
+        let request = server.bridge.checked_call("execute_script", json!({}));
+        tokio::pin!(request);
+        tokio::select! {
+            result=&mut request=>panic!("request finished before cancellation: {result:?}"),
+            ()=async {
+                while server.trace.lock().unwrap().tools.is_empty(){tokio::time::sleep(Duration::from_millis(2)).await;}
+            }=>()
+        }
+    }
+    assert_eq!(server.bridge.titles().await.unwrap(), ["Grid"]);
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.sessions, 2);
+    assert_eq!(trace.tools, ["execute_script", "list_library_scripts"]);
+}
+
+#[tokio::test]
+async fn concurrent_reads_share_session() {
+    let server = Server::new(vec![Response::Ok, Response::Ok]);
+    let (a, b) = tokio::join!(server.bridge.titles(), server.bridge.read("Grid"));
+    assert_eq!(a.unwrap(), ["Grid"]);
+    assert_eq!(b.unwrap(), "Grid");
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.sessions, 1);
+    assert_eq!(trace.tools.len(), 2);
+}
