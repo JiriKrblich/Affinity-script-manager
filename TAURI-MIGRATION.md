@@ -125,13 +125,13 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 
 - [x] 38 `get-favorites`
 - [x] 39 `toggle-favorite`
-- [ ] 40 `get-sidebar-collapsed`
-- [ ] 41 `set-sidebar-collapsed`
-- [ ] 42 `get-editor-settings`
+- [x] 40 `get-sidebar-collapsed`
+- [x] 41 `set-sidebar-collapsed`
+- [x] 42 `get-editor-settings`
 - [ ] 43 `get-locale`
-- [ ] 44 `get-app-language`
-- [ ] 45 `set-app-language`
-- [ ] 46 `set-editor-settings`
+- [x] 44 `get-app-language`
+- [x] 45 `set-app-language`
+- [x] 46 `set-editor-settings`
 
 - [ ] 47 `download-community-script`
 - [ ] 48 `save-community-script`
@@ -246,3 +246,4 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - V otevřeném editoru ASM Undo Check se po externím vytvoření dočasného skriptu změnil počet z jedné na dvě položky a po smazání zpět na jednu. Obsah Check.js zůstal otevřený. Po dřívějším timeoutu nativního watcheru přibylo porovnání názvů při změně času složky. Oba testy včetně vypnutí watcheru prošly v celé sadě i ve třech dalších bězích. Prošlo všech 123 testů včetně živých dotazů při --test-threads=1 a obě kontroly Clippy.
 - Přímý přechod bez workspace-v1.json ověřuje direct_import_preserves_native_settings_then_round_trips_all_views včetně zachování původního profilu. Hlášení profiles.noExport vypisuje skupiny neobnovených předvoleb ve všech osmi jazycích. Cargo test -p asm-core prošlo 68 testů, 7 integračních testů bylo vynecháno.
 - ASM Prefs Check na macOS, samostatný profil se soubory A.js (Zebra) a B.js (Art). Po prvním Cmd+Q a spuštění se otevřel editor seřazený podle názvu Art, Zebra. Liquid Glass a detaily zůstaly vypnuté. Po změně řazení na velikost a druhém restartu editor zobrazil Zebra, Art. Moje skripty se otevřely v kompaktním režimu bez detailů. Světlý motiv byl uložen v preferences.json.
+- ASM Prefs Check po třetím ukončení a restartu na macOS obnovil češtinu, sbalený sidebar, tabulátory a vypnuté zalamování. Čeština se projevila i bez restartu. Test failed_preference_writes_preserve_existing_data_and_clean_up ověřil chybu validace i selhání posledního přejmenování.

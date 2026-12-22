@@ -196,18 +196,18 @@ pub fn Panel(
            <h2>{move ||w.t("ui.workspace")}</h2>
          <label class="option-row">{move||w.t("ui.start")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.start=event_target_value(&ev))>
-           {asm_core::preferences::STARTS.into_iter().map(|route|view!{<option value=route selected=move||p.with(|v|v.start==route)>{move||w.t(crate::nav::title(route))}</option>}).collect_view()}
+           {asm_core::preferences::STARTS.into_iter().map(|route|view!{<option value=route prop:selected=move||p.with(|v|v.start==route)>{move||w.t(crate::nav::title(route))}</option>}).collect_view()}
            </select>
          </label>
          <label class="option-row">{move ||w.t("ui.appearance")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.appearance=event_target_value(&ev))>
-            <option value="dark" selected=move ||p.with(|v|v.appearance=="dark")>{move ||w.t("ui.dark")}</option>
-            <option value="light" selected=move ||p.with(|v|v.appearance=="light")>{move ||w.t("ui.light")}</option>
+            <option value="dark" prop:selected=move ||p.with(|v|v.appearance=="dark")>{move ||w.t("ui.dark")}</option>
+            <option value="light" prop:selected=move ||p.with(|v|v.appearance=="light")>{move ||w.t("ui.light")}</option>
            </select>
          </label>
          <label class="option-row">{move ||w.t("ui.tone")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.tone=event_target_value(&ev))>
-           {TONES.into_iter().map(|tone|view!{<option selected=move ||p.with(|v|v.tone==tone)>{tone}</option>}).collect_view()}
+           {TONES.into_iter().map(|tone|view!{<option prop:selected=move ||p.with(|v|v.tone==tone)>{tone}</option>}).collect_view()}
            </select>
          </label>
          <label class="option-row">{move ||w.t("ui.liquidGlass")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.glass) on:change=move |ev|w.persist(|v|v.glass=event_target_checked(&ev))/></label>
@@ -228,7 +228,7 @@ pub fn Panel(
          <p>{move ||w.t("settings.languageDescription")}</p>
          <label class="option-row">{move ||w.t("settings.language")}
            <select class="view-select" on:change=move |ev|{let language=event_target_value(&ev);w.labels.set(Dictionary::new(&language));w.persist(|v|v.language=language);}>
-             {language_names.into_iter().map(|(id,name)|view!{<option value=id selected=move ||p.with(|v|v.language==id)>{name}</option>}).collect_view()}
+             {language_names.into_iter().map(|(id,name)|view!{<option value=id prop:selected=move ||p.with(|v|v.language==id)>{name}</option>}).collect_view()}
            </select>
          </label>
          </section>
@@ -237,18 +237,18 @@ pub fn Panel(
 
          <label class="option-row">{move ||w.t("ui.size")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.size=event_target_value(&ev).parse().unwrap_or(13))>
-           {SIZES.into_iter().map(|n|view!{<option value=n selected=move ||p.with(|v|v.size==n)>{n}" px"</option>}).collect_view()}
+           {SIZES.into_iter().map(|n|view!{<option value=n prop:selected=move ||p.with(|v|v.size==n)>{n}" px"</option>}).collect_view()}
            </select>
          </label>
          <label class="option-row">{move ||w.t("settings.indentWith")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.tabs=event_target_value(&ev)=="tabs")>
-             <option value="spaces" selected=move ||p.with(|v|!v.tabs)>{move ||w.t("settings.spaces")}</option>
-             <option value="tabs" selected=move ||p.with(|v|v.tabs)>{move ||w.t("settings.tabs")}</option>
+             <option value="spaces" prop:selected=move ||p.with(|v|!v.tabs)>{move ||w.t("settings.spaces")}</option>
+             <option value="tabs" prop:selected=move ||p.with(|v|v.tabs)>{move ||w.t("settings.tabs")}</option>
            </select>
          </label>
          <label class="option-row">{move ||w.t("settings.tabWidth")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.tab_size=event_target_value(&ev).parse().unwrap_or(2))>
-           {(1..=8u8).map(|n|view!{<option value=n selected=move ||p.with(|v|v.tab_size==n)>{n}</option>}).collect_view()}
+           {(1..=8u8).map(|n|view!{<option value=n prop:selected=move ||p.with(|v|v.tab_size==n)>{n}</option>}).collect_view()}
            </select>
          </label>
          <label class="option-row">{move ||w.t("ui.wrap")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.wrap) on:change=move |ev|w.persist(|v|v.wrap=event_target_checked(&ev))/></label>

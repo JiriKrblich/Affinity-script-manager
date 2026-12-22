@@ -228,6 +228,31 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+    #[test]
+    fn failed_preference_writes_preserve_existing_data_and_clean_up() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join(SETTINGS);
+        let saved = Preferences::default();
+        save_preferences(root, &saved).unwrap();
+        let mut invalid = saved.clone();
+        invalid.tab_size = 0;
+        assert!(save_preferences(root, &invalid).is_err());
+        assert_eq!(preferences(root, "cs").unwrap(), saved);
+
+        // A directory occupying the destination forces the final rename to fail
+        // even on CI running with elevated filesystem permissions.
+        fs::rename(&path, root.join("original")).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("marker"), "untouched").unwrap();
+        assert!(save_preferences(root, &saved).is_err());
+        assert_eq!(
+            fs::read_to_string(path.join("marker")).unwrap(),
+            "untouched"
+        );
+        assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+    }
+
     fn setup(root: &Path) -> (PathBuf, PathBuf) {
         let src = root.join("old");
         fs::create_dir_all(src.join("MyScripts")).unwrap();
