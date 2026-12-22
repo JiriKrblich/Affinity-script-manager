@@ -1,3 +1,5 @@
+#[cfg(not(target_arch = "wasm32"))]
+pub mod store;
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod parser;
