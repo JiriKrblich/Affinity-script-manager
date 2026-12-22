@@ -13,4 +13,5 @@ pub mod metadata;
 pub mod preferences;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod profile;
+pub mod relocation;
 pub mod watched;
