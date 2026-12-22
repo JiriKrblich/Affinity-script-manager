@@ -475,3 +475,33 @@ async fn live_missing_title_response() {
         .await;
     assert_eq!(result, Err(Failure::Tool("Script not found".into())));
 }
+
+#[tokio::test]
+#[ignore = "requires running Affinity MCP"]
+async fn live_library_capabilities() {
+    let bridge = Bridge::default();
+    bridge.titles().await.unwrap();
+    let mut session = bridge.session.lock().await;
+    let session = session.as_mut().unwrap();
+    let reply = timeout(
+        Duration::from_secs(5),
+        session.request("tools/list", json!({})),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .initialization()
+    .unwrap();
+    let tools = reply["tools"].as_array().unwrap();
+    for tool in tools {
+        println!("{}", tool["name"]);
+        if tool["name"] == "save_script_to_library" {
+            println!("{tool}");
+        }
+    }
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool["name"] == "save_script_to_library")
+    );
+}
