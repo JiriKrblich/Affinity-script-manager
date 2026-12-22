@@ -48,7 +48,7 @@ pub fn Download(
         });
     };
     view! {
-        <div class="modal-backdrop" on:keydown=move |ev|if ev.key()=="Escape"&&!busy.get_untracked(){close.run(())}>
+        <div class="modal-backdrop" on:keydown=move |ev|if ev.key()=="Escape"&&!crate::ime_key(&ev)&&!busy.get_untracked(){close.run(())}>
           <form class="modal" style="max-width:400px" role="dialog" aria-modal="true" aria-labelledby="download-title" on:submit=submit>
             <div class="modal-head"><h3 id="download-title">{move ||w.t("download.toLibrary")}</h3></div>
             <div class="modal-body">

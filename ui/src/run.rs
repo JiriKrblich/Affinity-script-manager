@@ -123,7 +123,7 @@ pub fn Dialog(
         });
     };
     view! {
-        <div class="modal-backdrop" on:keydown=move |e|if e.key()=="Escape"&&!busy.get_untracked(){close.run(())}>
+        <div class="modal-backdrop" on:keydown=move |e|if e.key()=="Escape"&&!crate::ime_key(&e)&&!busy.get_untracked(){close.run(())}>
           <div class="modal run-modal" role="dialog" aria-modal="true" aria-labelledby="run-title">
             <div class="modal-head">
               <h3 id="run-title">{move ||w.t("community.runWithoutInstall")} " — " {title}</h3>

@@ -414,7 +414,7 @@ fn App() -> impl IntoView {
     };
     let updates = updates::Updates::new(page, local_files, browser);
     let keys = move |ev: leptos::ev::KeyboardEvent| {
-        if ev.is_composing()
+        if crate::ime_key(&ev)
             || !updates.selection.with_untracked(Vec::is_empty)
             || confirm.get_untracked()
             || untrack(|| import.active())
@@ -633,7 +633,7 @@ fn App() -> impl IntoView {
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
-                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" on:keydown=move|ev|if page.get_untracked()=="docs"&&ev.key()=="Enter"{docs.submit(query.get_untracked())} placeholder=move ||w.t(if page.get()=="docs"{"docs.searchPlaceholder"}else if page.get()=="community"{"community.searchPlaceholder"}else if matches!(page.get(),"resources"|"app-settings"|"affinity-status"){"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
+                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" on:keydown=move|ev|if page.get_untracked()=="docs"&&ev.key()=="Enter"&&!ime_key(&ev){docs.submit(query.get_untracked())} placeholder=move ||w.t(if page.get()=="docs"{"docs.searchPlaceholder"}else if page.get()=="community"{"community.searchPlaceholder"}else if matches!(page.get(),"resources"|"app-settings"|"affinity-status"){"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates"|"community")>
@@ -727,6 +727,12 @@ fn App() -> impl IntoView {
           {move ||target.get().map(|target|view!{<run::Dialog w target busy close=close_run editor_output=output editor_preview=preview/>})}
         </div>
     }
+}
+
+// WebKit can deliver the first or last IME key outside composition events.
+// Leave that key to the input method, including Enter and Escape.
+fn ime_key(event: &leptos::ev::KeyboardEvent) -> bool {
+    event.is_composing() || event.key_code() == 229
 }
 
 fn main() {

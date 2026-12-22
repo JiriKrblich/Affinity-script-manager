@@ -310,7 +310,7 @@ fn Card(
     let image = e.image;
     let preview = image.starts_with("https://raw.githubusercontent.com/");
     view! {
-    <div class="c-card" tabindex="0" on:click=move|_|b.detail.set(Some(item.get_value())) on:keydown=move|ev|if ev.key()=="Enter"{b.detail.set(Some(item.get_value()))}>
+    <div class="c-card" tabindex="0" on:click=move|_|b.detail.set(Some(item.get_value())) on:keydown=move|ev|if ev.key()=="Enter"&&!crate::ime_key(&ev){b.detail.set(Some(item.get_value()))}>
     {preview.then(||view!{<div class="c-card-preview">
     <img src=image alt="" loading="lazy" referrerpolicy="no-referrer" hidden=broken on:error=move|_|broken.set(true)/>
     <Show when=move||broken.get()><div class="c-card-preview-ph">{move||w.t("community.previewUnavailable")}</div></Show>

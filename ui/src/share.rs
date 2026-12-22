@@ -54,7 +54,7 @@ pub fn Dialog(w: Workspace, source: Source, share: Share, busy: RwSignal<bool>) 
         });
     };
     view! {
-    <div class="modal-backdrop" on:click=move|_|close() on:keydown=move|ev|if ev.key()=="Escape"{close()}>
+    <div class="modal-backdrop" on:click=move|_|close() on:keydown=move|ev|if ev.key()=="Escape"&&!crate::ime_key(&ev){close()}>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="share-title" on:click=move|ev|ev.stop_propagation()>
     <div class="modal-head"><h3 id="share-title">{move||w.t("share.heading")}</h3>
     <button class="icon-btn" autofocus disabled=busy title=move||w.t("action.cancel") on:click=move|_|close()>{icon("close",14)}</button></div>

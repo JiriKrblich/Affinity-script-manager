@@ -159,7 +159,7 @@ pub fn Dialog(
     };
     view! {
     <Show when=move||!selection.with(Vec::is_empty)>
-    <div class="modal-backdrop" on:keydown=move|ev|if ev.key()=="Escape"{closed()}>
+    <div class="modal-backdrop" on:keydown=move|ev|if ev.key()=="Escape"&&!crate::ime_key(&ev){closed()}>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="update-heading">
     <div class="modal-head"><h3 id="update-heading">{move||selection.with(|rows|match rows.as_slice(){[one]=>format!("{} {}",w.t("community.update"),one.next.name),_=>format!("{} ({})",w.t("community.update"),rows.len())})}</h3>
     <button class="icon-btn" disabled=busy title=move||w.t("action.cancel") on:click=move|_|closed()>{icon("close",12)}</button></div>

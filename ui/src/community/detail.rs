@@ -46,7 +46,7 @@ pub fn Detail(
         });
     };
     view! {
-    <div class="modal-backdrop" on:click=move|_|close() on:keydown=move|ev|if ev.key()=="Escape"{close()}>
+    <div class="modal-backdrop" on:click=move|_|close() on:keydown=move|ev|if ev.key()=="Escape"&&!crate::ime_key(&ev){close()}>
     <div class="modal community-detail-modal" role="dialog" aria-modal="true" aria-label=entry.name.clone() on:click=move|ev|ev.stop_propagation()>
     <button class="icon-btn community-detail-close" autofocus title=move||w.t("action.cancel") on:click=move|_|close() disabled=actions.busy>{icon("close",14)}</button>
     <div class="community-detail-scroll" hidden=history>

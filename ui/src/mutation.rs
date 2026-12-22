@@ -54,7 +54,7 @@ pub fn Dialog(
         });
     };
     view! {
-        <div class="modal-backdrop" on:keydown=move |ev|if ev.key()=="Escape"&&!busy.get_untracked(){close.run(())}>
+        <div class="modal-backdrop" on:keydown=move |ev|if ev.key()=="Escape"&&!crate::ime_key(&ev)&&!busy.get_untracked(){close.run(())}>
           <form class="modal" role="dialog" aria-modal="true" aria-labelledby="mutation-title" style="max-width:400px" on:submit=submit>
             <div class="modal-head">
               <h3 id="mutation-title">{move ||w.t(if remove{"local.trash"}else{"rename.heading"})}</h3>

@@ -257,7 +257,7 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
        <div class="docs-grid">{move||topics.get().into_iter().enumerate().map(|(i,title)|{
        let label=title.clone();
     let heading=title.clone();
-       view!{<div class="doc-card" role="button" tabindex="0" on:click=move|_|docs.read(title.clone(),w) on:keydown=move|ev|if ev.key()=="Enter"{docs.read(label.clone(),w)}>
+       view!{<div class="doc-card" role="button" tabindex="0" on:click=move|_|docs.read(title.clone(),w) on:keydown=move|ev|if ev.key()=="Enter"&&!crate::ime_key(&ev){docs.read(label.clone(),w)}>
        <div class="meta"><span>{format!("{:02}",i+1)}</span><span>"SDK"</span></div>
        <h3>{heading}</h3><div class="read">{move||w.t("docs.read")}</div></div>}
        }).collect_view()}</div></div>

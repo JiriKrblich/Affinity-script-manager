@@ -105,7 +105,8 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
         }
     };
     let key = move |ev: leptos::ev::KeyboardEvent| {
-        if ev.is_composing() || composing.get_untracked() {
+        if crate::ime_key(&ev) || composing.get_untracked() {
+            ev.stop_propagation();
             return;
         }
         if (ev.meta_key() || ev.ctrl_key()) && ev.key().eq_ignore_ascii_case("f") {
@@ -202,7 +203,7 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             {icon("search",14)}
             <input node_ref=search placeholder=move||w.t("editor.find") aria-label=move||w.t("editor.find") prop:value=move||query.get()
                 on:input=move|ev|{position.set(0);query.set(event_target_value(&ev));}
-                on:keydown=move|ev|if !ev.is_composing(){match ev.key().as_str(){
+                on:keydown=move|ev|if !crate::ime_key(&ev){match ev.key().as_str(){
                     "Enter"=>{ev.prevent_default();step(ev.shift_key());},
                     "Escape"=>{ev.prevent_default();close();},
                     _=>()

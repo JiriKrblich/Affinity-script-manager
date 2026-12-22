@@ -288,7 +288,7 @@ pub fn Library(
                   view!{
                     <div class="table-row library-row" tabindex="0"
                      class:selected=move ||details.get()&&choice.with(|s|s.as_ref().is_some_and(|s|s.file==file.get_value()))
-                     on:click=move |_|choose() on:keydown=move |e|if e.key()=="Enter"{choose();}>
+                     on:click=move |_|choose() on:keydown=move |e|if e.key()=="Enter"&&!crate::ime_key(&e){choose();}>
                       {move||{
                           let image = item.with_value(|s|artwork.with(|index|index.get(s).map(|card|card.image.clone()).unwrap_or_default()));
                           view!{<Preview image size=22/>}
