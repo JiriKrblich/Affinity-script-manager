@@ -13,10 +13,37 @@ pub fn revision(source: &str) -> String {
 
 // Atomic replacement alone does not serialize the preceding read. Keep other
 // in-process edits, renames and trash operations out of the check/publish gap.
-fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, ()>> {
+pub(crate) fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, ()>> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock()
         .map_err(|_| io::Error::other("Library write lock unavailable"))
+}
+
+// Keep the handle alive until the last mutation, including backup and rollback.
+// Never wait for another process while holding a second directory lock.
+pub(crate) fn lock_directory(dir: &Path) -> io::Result<fs::File> {
+    #[cfg(unix)]
+    let file = fs::File::open(dir)?;
+    #[cfg(windows)]
+    let file = {
+        // Windows cannot LockFileEx a directory. Keep a stable per-user lock
+        // outside the script library, including across replacement of scripts.
+        let key = revision(&dir.canonicalize()?.to_string_lossy().to_lowercase());
+        fs::File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(std::env::temp_dir().join(format!("asm-library-{key}.lock")))?
+    };
+    file.try_lock().map_err(|error| match error {
+        fs::TryLockError::WouldBlock => io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "Another Script Manager is changing this folder. Retry when it finishes.",
+        ),
+        fs::TryLockError::Error(e) => e,
+    })?;
+    Ok(file)
 }
 
 pub(crate) fn validate(file: &str) -> io::Result<()> {
@@ -102,12 +129,17 @@ impl Library {
 
     /// The original source is required for replacements. Never recreate a removed script.
     pub fn save(&self, file: &str, code: &str, original: Option<&str>) -> io::Result<()> {
+        let _guard = publication_guard()?;
+        let _folder = lock_directory(&self.0)?;
+        self.save_locked(file, code, original)
+    }
+
+    fn save_locked(&self, file: &str, code: &str, original: Option<&str>) -> io::Result<()> {
         validate(file)?;
         let path = self.0.join(file);
         let mut temp = NamedTempFile::new_in(&self.0)?;
         temp.write_all(code.as_bytes())?;
         temp.as_file().sync_all()?;
-        let _guard = publication_guard()?;
         if let Some(expected) = original {
             if self.read(file)? != expected {
                 return Err(io::Error::other(
@@ -236,6 +268,8 @@ impl Library {
         original: &str,
         code: &str,
     ) -> io::Result<()> {
+        let _guard = publication_guard()?;
+        let _folder = lock_directory(&self.0)?;
         self.checked_file(item)?;
         if self.read(&item.file)? != original {
             return Err(io::Error::other("Script changed before update"));
@@ -244,7 +278,7 @@ impl Library {
         backup.write_all(original.as_bytes())?;
         backup.as_file().sync_all()?;
         backup.persist(self.0.join(format!("{}.bak", item.file)))?;
-        self.save(&item.file, code, Some(original))
+        self.save_locked(&item.file, code, Some(original))
     }
 
     pub fn rename(
@@ -257,6 +291,7 @@ impl Library {
         let next = renamed_file(input).ok_or_else(|| io::Error::other("Invalid filename"))?;
         validate(&next)?;
         let _guard = publication_guard()?;
+        let _folder = lock_directory(&self.0)?;
         let old = self.checked_file(item)?;
         if item.file == next {
             return Ok(next);
@@ -303,6 +338,7 @@ impl Library {
         trash: impl FnOnce(&Path) -> io::Result<()>,
     ) -> io::Result<()> {
         let _guard = publication_guard()?;
+        let _folder = lock_directory(&self.0)?;
         trash(&self.checked_file(item)?)
     }
 }
@@ -316,6 +352,40 @@ mod mutation_tests {
             .scan(lib, &[name.into()], false)
             .unwrap()
             .remove(0)
+    }
+    #[test]
+    fn other_process_cannot_change_script_or_backup() {
+        const CHILD: &str = "ASM_TEST_LOCKED_DIRECTORY";
+        if let Some(path) = std::env::var_os(CHILD) {
+            let lib = Library::existing(Path::new(&path)).unwrap();
+            let item = script(&lib, "Grid.js");
+            for result in [
+                lib.save("Grid.js", "changed", Some("base")),
+                lib.update_with_backup(&item, "base", "updated"),
+                lib.rename(&lib.0, &item, "Moved").map(drop),
+                lib.remove(&item, |_| panic!("unexpected trash")),
+            ] {
+                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WouldBlock);
+            }
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let lib = Library::open(d.path()).unwrap();
+        lib.save("Grid.js", "base", None).unwrap();
+        let handle = lock_directory(d.path()).unwrap();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "library::mutation_tests::other_process_cannot_change_script_or_backup",
+            ])
+            .env(CHILD, d.path())
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{:?}", child);
+        assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
+        assert!(!d.path().join("Grid.js.bak").exists());
+        drop(handle);
+        lib.save("Grid.js", "changed", Some("base")).unwrap();
     }
     #[test]
     fn backup_failure_and_stale_selection_preserve_original() {

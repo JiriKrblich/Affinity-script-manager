@@ -124,6 +124,15 @@ pub mod native {
         ) -> io::Result<Vec<String>> {
             let src = Path::new(&self.summary.source);
             let dst = Path::new(&self.summary.target);
+            let _guard = crate::library::publication_guard()?;
+            let _folders = if moving && self.summary.unavailable.is_none() {
+                Some((
+                    crate::library::lock_directory(src)?,
+                    crate::library::lock_directory(dst)?,
+                ))
+            } else {
+                None
+            };
             if root != self.root || Self::prepare(root, dst)? != self {
                 return Err(io::Error::other(
                     "Folder contents changed. Choose the folder again.",
@@ -375,6 +384,23 @@ pub mod native {
             assert_eq!(fs::read_dir(dst).unwrap().count(), 1);
             assert_eq!(fs::read_dir(src).unwrap().count(), 2);
             assert!(!root.join("config.json").exists());
+        }
+        #[test]
+        fn busy_source_or_target_preserves_both_directories() {
+            let (dir, src, dst) = setup();
+            let root = dir.path();
+            let choices = BTreeMap::from([("one.js".into(), Choice::Replace)]);
+            let plan = Plan::prepare(root, &dst).unwrap();
+            for path in [&src, &dst] {
+                let _lock = crate::library::lock_directory(path).unwrap();
+                let result = Plan::prepare(root, &dst)
+                    .unwrap()
+                    .apply(root, true, &choices);
+                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WouldBlock);
+                assert_eq!(Plan::prepare(root, &dst).unwrap(), plan);
+                assert!(!root.join("config.json").exists());
+            }
+            plan.apply(root, true, &choices).unwrap();
         }
         #[test]
         fn stale_plan_and_edit_during_copy() {
