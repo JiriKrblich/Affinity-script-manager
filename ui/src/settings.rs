@@ -202,7 +202,8 @@ pub fn Panel(
          </label>
          <label class="option-row">{move ||w.t("ui.wrap")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.wrap) on:change=move |ev|w.persist(|v|v.wrap=event_target_checked(&ev))/></label>
          </section>
-         <section class="settings-card" data-settings-panel="folders" hidden=move ||hidden("folders",&["profiles.title","settings.folders","settings.watchedFolders","settings.addWatchedFolder"])>
+         <section class="settings-card" data-settings-panel="folders" hidden=move ||hidden("folders",&["profiles.title","settings.folders","settings.watchedFolders","settings.addWatchedFolder","settings.mainFolder","settings.changeFolder"])>
+         <crate::folders::MainFolder w dirty/>
          <crate::watched::Controls w watched/>
          <h2>{move ||w.t("profiles.title")}</h2>
          <label class="option-row"><select class="view-select" aria-label="Profile" on:change=move |ev|chosen.set(event_target_value(&ev))>

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod files;
+mod folders;
 mod local;
 mod profiles;
 use asm_affinity::Bridge;
@@ -34,8 +35,12 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(folders::Pending::default())
         .manage(Bridge::default())
         .invoke_handler(tauri::generate_handler![
+            folders::main_folder,
+            folders::plan_folder,
+            folders::apply_folder,
             profiles::settings,
             profiles::save_settings,
             profiles::switch_profile,
