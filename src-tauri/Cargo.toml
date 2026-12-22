@@ -9,6 +9,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 open = "5"
 arboard = {version = "3", default-features = false}
+time = {version = "0.3", features = ["formatting"]}
 rfd = "0.15"
 reqwest = {version = "0.13", default-features = false, features = ["native-tls","stream"]}
 futures-util = "0.3"
@@ -21,5 +22,4 @@ tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 asm-affinity = { path = "../affinity" }
 
-[dev-dependencies]
 tempfile = "3"

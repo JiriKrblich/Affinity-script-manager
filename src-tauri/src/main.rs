@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod community;
+mod docs;
 mod files;
 mod folders;
 mod local;
@@ -39,6 +40,7 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
 fn main() {
     tauri::Builder::default()
         .manage(community::Service::default())
+        .manage(docs::Service::default())
         .manage(files::Imports::default())
         .on_window_event(files::drop_event)
         .manage(folders::Pending::default())
@@ -66,6 +68,11 @@ fn main() {
             transfer::download_script,
             transfer::export_script,
             affinity_health,
+            docs::docs_list,
+            docs::docs_read,
+            docs::docs_search,
+            docs::docs_export,
+            docs::docs_progress,
             share::prepare_issue,
             library,
             read_script,

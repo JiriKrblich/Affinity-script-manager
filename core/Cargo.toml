@@ -12,6 +12,7 @@ serde_json.workspace = true
 crc32fast = "1"
 url = "2"
 percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 sha2 = "0.10"
 zstd = "0.13"
 tempfile = "3"

@@ -153,6 +153,35 @@ pub mod cache {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render(content: &str) -> String {
+    // MCP currently serves plain JSLib and JSON. Preserve their indentation,
+    // operators and comments even if they contain Markdown punctuation.
+    let first = content.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if !first.starts_with("# ") && !first.starts_with("## ") && !first.starts_with("```") {
+        let escaped = content
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        return format!("<pre><code>{escaped}</code></pre>");
+    }
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
+    // Never pass SDK HTML or remote resource requests into the privileged webview.
+    let events = Parser::new_ext(
+        content,
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
+    )
+    .filter_map(|event| match event {
+        Event::Html(text) | Event::InlineHtml(text) => Some(Event::Text(text)),
+        Event::Start(Tag::Link { .. } | Tag::Image { .. })
+        | Event::End(TagEnd::Link | TagEnd::Image) => None,
+        other => Some(other),
+    });
+    let mut out = String::new();
+    html::push_html(&mut out, events);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +194,13 @@ mod tests {
                 content: "class Node {\r\n addPoint(x, y) {}\r\n}".into(),
             }],
         }
+    }
+    #[test]
+    fn raw_js_is_displayed_verbatim() {
+        assert_eq!(
+            render("const x = '<img>';\n  // **value**"),
+            "<pre><code>const x = '&lt;img&gt;';\n  // **value**</code></pre>"
+        );
     }
     #[test]
     fn topic_paths_and_errors() {
@@ -208,6 +244,16 @@ mod tests {
         assert_eq!(hits[3].title, "test1.json");
     }
     #[test]
+    #[ignore = "read-only legacy Electron SDK cache"]
+    fn legacy_snapshot() {
+        let path = std::path::PathBuf::from(std::env::var_os("ASM_LEGACY_SDK_ROOT").unwrap());
+        let s = cache::load(&path).unwrap();
+        assert!(s.valid());
+        assert!(!s.search("nodes.js").is_empty());
+        assert!(s.markdown().contains("## nodes.js"));
+        println!("{} · {} topics", s.version, s.topics.len());
+    }
+    #[test]
     fn partial_refresh_never_discards_complete_snapshot() {
         let root = tempfile::tempdir().unwrap();
         let mut s = sample();
@@ -219,5 +265,19 @@ mod tests {
         s.topics[0].content = "Error: disconnected".into();
         assert!(cache::publish(root.path(), &["nodes.js".into()], &s).is_err());
         assert_eq!(cache::load(root.path()).unwrap(), sample());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn markdown_keeps_code_and_strips_active_content() {
+    let html = render(
+        "# SDK\n\n<script>alert(1)</script>\n\n[reference](https://example.org) ![image](https://example.org/a.png)\n\n```js\na < b\n```",
+    );
+    assert!(html.contains("<h1>SDK</h1>"));
+    assert!(html.contains("a &lt; b"));
+    assert!(html.contains("reference"));
+    for forbidden in ["<script", "<img", "href=", "src="] {
+        assert!(!html.contains(forbidden))
     }
 }
