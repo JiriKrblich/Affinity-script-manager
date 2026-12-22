@@ -167,7 +167,7 @@ pub fn Panel(
                 on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(&format!("settings.{name}"))}</button>
             }).collect_view()}
          </nav>
-         <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.start","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured"])>
+         <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.start","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured","nav.myScripts","community.favorites","ui.updates","nav.community","ui.list","ui.grid","ui.compact"])>
            <h2>{move ||w.t("ui.workspace")}</h2>
          <label class="option-row">{move||w.t("ui.start")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.start=event_target_value(&ev))>
@@ -188,6 +188,15 @@ pub fn Panel(
          <label class="option-row">{move ||w.t("ui.liquidGlass")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.glass) on:change=move |ev|w.persist(|v|v.glass=event_target_checked(&ev))/></label>
          <label class="option-row">{move ||w.t("community.details")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.details) on:change=move |ev|w.persist(|v|v.details=event_target_checked(&ev))/></label>
          <label class="option-row">{move ||w.t("community.featured")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.featured) on:change=move |ev|w.persist(|v|v.featured=event_target_checked(&ev))/></label>
+         {["local","favorites","updates","community"].into_iter().map(|route|view! {
+             <label class="option-row">{move||w.t(crate::nav::title(route))}
+               <select class="view-select" on:change=move|ev|w.persist(|prefs|prefs.set_view(route,&event_target_value(&ev)))>
+                {["list","grid","compact"].into_iter().map(|mode|view!{
+                    <option value=mode prop:selected=move||p.with(|prefs|prefs.view(route)==mode)>{move||w.t(&format!("ui.{mode}"))}</option>
+                }).collect_view()}
+               </select>
+             </label>
+         }).collect_view()}
          </section>
          <section class="settings-card" data-settings-panel="general" hidden=move ||hidden("general",&["settings.language","settings.languageDescription"])>
          <h2>{move ||w.t("settings.language")}</h2>

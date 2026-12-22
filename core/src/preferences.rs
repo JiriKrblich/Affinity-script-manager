@@ -35,6 +35,41 @@ impl Default for Preferences {
 }
 
 impl Preferences {
+    fn view_slot(&mut self, page: &str) -> Option<&mut String> {
+        match page {
+            "local" => Some(&mut self.local_view),
+            "favorites" => Some(&mut self.favorites_view),
+            "updates" => Some(&mut self.updates_view),
+            "community" => Some(&mut self.community_view),
+            _ => None,
+        }
+    }
+
+    pub fn set_view(&mut self, page: &str, mode: &str) {
+        if VIEWS.contains(&mode)
+            && let Some(slot) = self.view_slot(page)
+        {
+            mode.clone_into(slot);
+        }
+    }
+    pub fn view(&self, page: &str) -> &str {
+        match page {
+            "favorites" => &self.favorites_view,
+            "updates" => &self.updates_view,
+            "community" => &self.community_view,
+            _ => &self.local_view,
+        }
+    }
+
+    pub fn editor_order(&self) -> crate::listing::Order {
+        use crate::listing::Order;
+        match self.editor_sort.as_str() {
+            "size" => Order::Size,
+            "modified" => Order::Modified,
+            _ => Order::Name,
+        }
+    }
+
     pub fn from_legacy(config: &Value, storage: &Value, locale: &str, mac: bool) -> Self {
         let get = |key: &str| storage[format!("workspace.{key}")].as_str();
         let flag = |key: &str, fallback: bool| match get(key) {

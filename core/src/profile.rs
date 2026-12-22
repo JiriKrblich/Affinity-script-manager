@@ -272,6 +272,61 @@ mod tests {
         );
     }
     #[test]
+    fn direct_import_preserves_native_settings_then_round_trips_all_views() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        let report = migrate(&src, &dest, "en").unwrap();
+        assert!(!report.has_workspace);
+        let mut p = preferences(&dest, "en").unwrap();
+        assert_eq!(p.language, "cs");
+        assert!(p.collapsed && p.tabs);
+        assert_eq!(p.tab_size, 4);
+        assert_eq!(p.appearance, "dark");
+        assert_eq!(p.glass, cfg!(target_os = "macos"));
+        assert_eq!(p.view("community"), "grid");
+        for (page, mode) in [
+            ("local", "grid"),
+            ("favorites", "compact"),
+            ("updates", "list"),
+            ("community", "compact"),
+        ] {
+            p.set_view(page, mode);
+        }
+        p.set_view("local", "invalid");
+        p.set_view("unknown", "list");
+        p.language = "de".into();
+        p.collapsed = false;
+        p.tab_size = 8;
+        p.tabs = false;
+        p.size = 18;
+        p.wrap = false;
+        p.editor_sort = "modified".into();
+        p.details = false;
+        p.featured = false;
+        p.appearance = "light".into();
+        p.tone = "Ink".into();
+        p.glass = !p.glass;
+        p.start = "develop".into();
+        save_preferences(&dest, &p).unwrap();
+        let loaded = preferences(&dest, "ja").unwrap();
+        assert_eq!(loaded, p);
+        assert_eq!(
+            [
+                loaded.view("local"),
+                loaded.view("favorites"),
+                loaded.view("updates"),
+                loaded.view("community")
+            ],
+            ["grid", "compact", "list", "compact"]
+        );
+        assert_eq!(loaded.editor_order(), crate::listing::Order::Modified);
+        assert_eq!(loaded.start_page(), "develop");
+        assert!(!src.join(SETTINGS).exists());
+        p.tab_size = 0;
+        assert!(save_preferences(&dest, &p).is_err());
+        assert_eq!(preferences(&dest, "en").unwrap(), loaded);
+    }
+    #[test]
     fn fail_closed_then_resume_with_offline_folder() {
         let d = tempdir().unwrap();
         let (src, dest) = setup(d.path());

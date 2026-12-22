@@ -480,7 +480,13 @@ fn App() -> impl IntoView {
                         })
                         .cloned()
                         .collect::<Vec<_>>();
-                    if page.get() != "develop" {
+                    if page.get() == "develop" {
+                        Filters {
+                            order: w.prefs.with(|p| p.editor_order()),
+                            ..Default::default()
+                        }
+                        .apply(&mut rows, None, keys);
+                    } else {
                         inventory.with(|inv| {
                             filters.get()[filter_index.get()].apply(
                                 &mut rows,
@@ -560,20 +566,9 @@ fn App() -> impl IntoView {
     Effect::new(move |_| {
         let body = document().body().unwrap();
         let _ = body.set_attribute("data-page", page.get());
-        let _ = body.set_attribute(
-            "data-view",
-            &w.prefs.with(|p| {
-                if page.get() == "community" {
-                    p.community_view.clone()
-                } else if updates.page.get() {
-                    p.updates_view.clone()
-                } else if saved.get() {
-                    p.favorites_view.clone()
-                } else {
-                    p.local_view.clone()
-                }
-            }),
-        );
+        w.prefs.with(|p| {
+            let _ = body.set_attribute("data-view", p.view(page.get()));
+        });
     });
     let is_mac = window()
         .navigator()
@@ -597,8 +592,8 @@ fn App() -> impl IntoView {
                     <Show when=move ||page.get()=="community"||(local.get()&&!watched.active.get())><div class="filter-group"><Show when=move||page.get()=="community" fallback=move||view!{<Show when=move||updates.page.get()><updates::Tools w updates files=filtered busy scanning local_error/></Show><library::Tools w filters filter_index connected/>}><community::Tools w b=browser/></Show><div class="view-buttons">
                      {["list","grid","compact"].into_iter().map(|mode|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
-                        aria-pressed=move ||w.prefs.with(|p|(if page.get()=="community"{&p.community_view}else if updates.page.get(){&p.updates_view}else if saved.get(){&p.favorites_view}else{&p.local_view}==mode).to_string())
-                        on:click=move |_|w.persist(|p|if page.get_untracked()=="community"{p.community_view=mode.into()}else if updates.page.get_untracked(){p.updates_view=mode.into()}else if saved.get_untracked(){p.favorites_view=mode.into()}else{p.local_view=mode.into()})>{icon(mode,15)}</button>
+                        aria-pressed=move ||w.prefs.with(|p|(p.view(page.get())==mode).to_string())
+                        on:click=move |_|w.persist(|p|p.set_view(page.get_untracked(),mode))>{icon(mode,15)}</button>
                      }).collect_view()}
                     </div></div></Show></Show>
                     <Show when=move||page.get()=="community"><community::Menu w b=browser share open navigate busy/></Show>
@@ -625,11 +620,20 @@ fn App() -> impl IntoView {
                     <div id="editor-tools">
                       <button class="gh-btn compact" on:click=move |_|{local.set(!local.get_untracked());refresh_tab.run(local.get_untracked());}>{move ||if local.get(){w.t("nav.myScripts")}else{"Affinity".to_owned()}} " " {icon("chevronD",12)}</button>
                       <span>{move ||filtered.with(Vec::len)}</span>
+                      <Show when=move ||local.get()>
+                       <select class="view-select" aria-label=move||w.t("ui.sort") title=move||w.t("ui.sort")
+                         on:change=move|ev|w.persist(|p|p.editor_sort=event_target_value(&ev))>
+                         { [("name",""),("modified","local.modified"),("size","local.size")].into_iter().map(|(value,key)|view!{
+                           <option value=value prop:selected=move||w.prefs.with(|p|p.editor_sort==value)>{move||if key.is_empty(){"A – Z".to_string()}else{w.t(key)}}</option>
+                         }).collect_view() }
+                       </select>
+                      </Show>
                     </div>
                     <div id="dev-local">
-                     <For each=move ||filtered.get().into_iter().map(|s|s.file) key=|s|s.clone() children=move |title| {
+                     <For each=move ||filtered.get() key=|s|s.clone() children=move |script| {
+                        let title=script.file;
                         let name=StoredValue::new(title);
-                        view!{<button class="file-choice" class:selected=move ||selected.get()==name.get_value() on:click=move |_|load.run(name.get_value())><span class="script-art">{icon("code",16)}</span>{name.get_value()}</button>}
+                        view!{<button class="file-choice" title=move||name.get_value() class:selected=move ||selected.get()==name.get_value() on:click=move |_|load.run(name.get_value())><span class="script-art">{icon("code",16)}</span>{script.info.name}</button>}
                      }/>
                     </div>
                   </div>
