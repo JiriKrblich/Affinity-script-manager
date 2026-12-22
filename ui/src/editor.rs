@@ -18,6 +18,17 @@ pub fn Editor(
     let position = RwSignal::new(0usize);
     // Browsers normalize textarea line breaks even when the file uses CRLF.
     let source = Memo::new(move |_| code.with(|s| s.replace("\r\n", "\n").replace('\r', "\n")));
+    // Setting textarea.value after a browser edit clears WebKit's undo stack.
+    // Only assign a different value when the buffer was replaced externally.
+    Effect::new(move |_| {
+        if let Some(area) = input.get() {
+            source.with(|text| {
+                if area.value() != *text {
+                    area.set_value(text);
+                }
+            });
+        }
+    });
     let hits = Memo::new(move |_| {
         if visible.get() {
             query.with(|q| source.with(|s| find(s, q)))
@@ -176,7 +187,7 @@ pub fn Editor(
             style=move ||prefs.with(|p|format!("--code-size:{}px;--tab-size:{}",p.size,p.tab_size))>
             <pre node_ref=backdrop aria-hidden="true">{paint}</pre>
             <textarea node_ref=input aria-label="JavaScript" spellcheck="false" autocomplete="off"
-                disabled=move ||busy.get() prop:value=move ||source.get()
+                disabled=move ||busy.get()
                 on:input=move |_|update() on:keydown=key on:scroll=move |_|sync()></textarea>
         </div>
         </div>
