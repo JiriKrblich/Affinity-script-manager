@@ -106,7 +106,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 20 `push-to-mcp`
 - [x] 21 `list-mcp-scripts`
 - [x] 22 `execute-script`
-- [ ] 23 `run-community-script`
+- [x] 23 `run-community-script`
 - [x] 24 `render-active-preview`
 - [x] 25 `save-script`
 - [x] 26 `download-from-mcp`
@@ -133,7 +133,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 45 `set-app-language`
 - [x] 46 `set-editor-settings`
 
-- [ ] 47 `download-community-script`
+- [x] 47 `download-community-script`
 - [x] 48 `save-community-script`
 - [x] 49 `open-external-repo`
 - [x] 50 `open-url`
@@ -392,3 +392,9 @@ Před potvrzením se vybraný řádek ověří proti aktuálnímu souboru a vytv
 ### Průběh načítání dokumentace
 
 Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během načítání, kontroloval neklesající počet hotových témat, shodu celkového počtu se snímkem i vynulování po dokončení. Test cancellation_releases_progress_before_next_snapshot ověřil vyčištění při zrušení budoucí úlohy. UI drží nejvýše jeden dotaz na průběh pro aktuální operaci a po ukončení ignoruje opožděnou odpověď.
+
+### Komunitní přenos a stav knihovny
+
+- macOS, 1320 × 860, čeština. Markdown import to text frame ve stejné místní verzi i Smart JPEG export ve sledované složce ukázaly stav V knihovně. Detail místního skriptu ponechal možnost běhu bez instalace. Bento Box Generator v0.1 nabídl aktualizaci na kartě i v doporučených skriptech.
+- Deset testů přenosu včetně místní kopie katalogu prošlo. Ověřený obsah se pro kontrolu před spuštěním načítá jednou. Vadný kontrolní součet nepředá zdroj k revizi, zápisu ani instalaci. Existující soubor zabrání požadavku na vydání. Soubor vytvořený v průběhu přenosu zůstává zachován. Simulovaná instalace přijala stejný obsah jako místní soubor i s metadaty. Při chybě instalace zůstala místní kopie dostupná.
+- Přenosy byly ověřeny s náhradou sítě a instalace, běh a náhled samostatně přes MCP. Žádný komunitní skript nebyl spuštěn v uživatelově dokumentu.

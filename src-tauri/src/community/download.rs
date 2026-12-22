@@ -199,6 +199,17 @@ async fn transfer(
         };
         Some((local, original))
     } else {
+        // Avoid counting a release download for an occupied destination.
+        // The atomic no-clobber save still handles files created in flight.
+        match std::fs::symlink_metadata(path.join(&file)) {
+            Ok(_) => {
+                return Ok(Receipt::LocalFailure(format!(
+                    "{file} — file already exists"
+                )));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
+        }
         None
     };
     let code = download.await?;
@@ -356,7 +367,7 @@ mod tests {
             Action::Install,
             None,
             library,
-            download(),
+            async { panic!("duplicate downloaded") },
             async |_, _| panic!("duplicate installed"),
         )
         .await
@@ -390,6 +401,112 @@ mod tests {
             std::fs::read_to_string(other.path().join("example.js")).unwrap(),
             content
         );
+    }
+
+    #[tokio::test]
+    async fn review_and_install_use_the_verified_snapshot_without_fetching_twice() {
+        use asm_core::review::{Review, check};
+        use std::cell::Cell;
+        let (mut entry, index) = example();
+        entry.name = "Example".into();
+        let requests = Cell::new(0);
+        let installs = Cell::new(0);
+        let tmp = tempfile::tempdir().unwrap();
+        let library = Library::open(tmp.path()).unwrap();
+        let download = || {
+            read(&entry, index.lookup(&entry), |url| {
+                assert!(url.starts_with("https://github.com/"));
+                requests.set(requests.get() + 1);
+                ready(Ok(b"ok".to_vec()))
+            })
+        };
+        let receipt = transfer(
+            &entry,
+            Action::Run,
+            None,
+            || panic!("review opened library"),
+            download(),
+            async |_, _| panic!("review installed code"),
+        )
+        .await
+        .unwrap();
+        let Receipt::Review { code, title } = receipt else {
+            panic!("missing review")
+        };
+        assert_eq!(title, entry.name);
+        assert!(library.list().unwrap().is_empty());
+        assert_eq!(check(&code, Ok(code.clone())), Review::Ready("ok".into()));
+        assert!(matches!(check("changed", Ok(code)), Review::Changed(_)));
+        assert_eq!(requests.get(), 1);
+
+        let saved = transfer(
+            &entry,
+            Action::Install,
+            None,
+            || Ok(tmp.path().into()),
+            download(),
+            async |file, source| {
+                installs.set(installs.get() + 1);
+                assert_eq!(library.read(file).unwrap(), source);
+                assert_eq!(source, header(&entry, "ok"));
+                Ok(true)
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            saved,
+            Receipt::Local {
+                installation: Some(Ok(true)),
+                ..
+            }
+        ));
+        assert_eq!((requests.get(), installs.get()), (2, 1));
+    }
+
+    #[tokio::test]
+    async fn invalid_bytes_never_reach_review_library_or_affinity() {
+        let (mut entry, index) = example();
+        entry.name = "Example".into();
+        let tmp = tempfile::tempdir().unwrap();
+        for action in [Action::Run, Action::Save, Action::Install] {
+            let result = transfer(
+                &entry,
+                action,
+                None,
+                || Ok(tmp.path().into()),
+                read(&entry, index.lookup(&entry), |_| {
+                    ready(Ok(b"changed".to_vec()))
+                }),
+                async |_, _| panic!("unverified install"),
+            )
+            .await;
+            assert!(matches!(result,Err(message) if message.contains("checksum")));
+            assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn file_created_during_transfer_is_preserved() {
+        let (mut entry, _) = example();
+        entry.name = "Example".into();
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("example.js");
+        let result = transfer(
+            &entry,
+            Action::Install,
+            None,
+            || Ok(tmp.path().into()),
+            async {
+                std::fs::write(&file, "user edit").unwrap();
+                Ok("download".into())
+            },
+            async |_, _| panic!("conflicting install"),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(result, Receipt::LocalFailure(_)));
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "user edit");
     }
 
     #[tokio::test]
