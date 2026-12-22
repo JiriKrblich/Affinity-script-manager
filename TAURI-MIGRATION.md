@@ -154,3 +154,11 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [ ] `repos-changed`
 - [ ] `sdk-docs-progress`
 - [ ] `update-available`
+
+## Záznam ověření
+
+### Výchozí Electron na macOS arm64
+
+- Referenční verze 1.4.2 se spustila přes `npm run start -- --user-data-dir=<dočasný adresář>`. Vytvořila oddělený profil a prázdnou knihovnu. Součet RSS hlavního procesu a tří pomocných procesů při jednom měření byl 421 220 KiB. RSS zahrnuje sdílené stránky. Samotný vývojový Electron.app měl 270 MiB. Jde o orientační hodnoty, měření distribuce a latence zbývá.
+- V místním ignorovaném adresáři `.codex/baseline` je 22 referenčních snímků z poslední kontroly Electronu s českými testovacími daty v obou motivech. Úzká velikost pokrývá knihovnu a dialog. Ostatní úzké obrazovky je třeba doplnit.
+- Vstupy bez osobních dat jsou v `core/tests/fixtures`. Doména example.invalid se používá pouze v testovacích datech.
