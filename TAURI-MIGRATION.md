@@ -100,7 +100,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] 15 `save-local-script`
 - [x] 16 `rename-local-script`
 - [x] 17 `decode-affinity`
-- [ ] 18 `select-file`
+- [x] 18 `select-file`
 - [ ] 19 `export-to-disk`
 
 - [ ] 20 `push-to-mcp`
@@ -247,3 +247,4 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - Přímý přechod bez workspace-v1.json ověřuje direct_import_preserves_native_settings_then_round_trips_all_views včetně zachování původního profilu. Hlášení profiles.noExport vypisuje skupiny neobnovených předvoleb ve všech osmi jazycích. Cargo test -p asm-core prošlo 68 testů, 7 integračních testů bylo vynecháno.
 - ASM Prefs Check na macOS, samostatný profil se soubory A.js (Zebra) a B.js (Art). Po prvním Cmd+Q a spuštění se otevřel editor seřazený podle názvu Art, Zebra. Liquid Glass a detaily zůstaly vypnuté. Po změně řazení na velikost a druhém restartu editor zobrazil Zebra, Art. Moje skripty se otevřely v kompaktním režimu bez detailů. Světlý motiv byl uložen v preferences.json.
 - ASM Prefs Check po třetím ukončení a restartu na macOS obnovil češtinu, sbalený sidebar, tabulátory a vypnuté zalamování. Čeština se projevila i bez restartu. Test failed_preference_writes_preserve_existing_data_and_clean_up ověřil chybu validace i selhání posledního přejmenování.
+- ASM Import Check, macOS, samostatný český profil. V nativním dialogu vybrány společně kopie Examples.afscripts a Export JPEG with File Size Limit.afscript. Prázdný výběr zakázal uložení. Výběr Add Guides a Export JPEG uložil 2/2. Opakování celé dávky uložilo 23/25 a vypsalo obě přeskočené duplicity. V knihovně je 25 souborů JS. Kopie odpovídají originálům po bajtech, kontrolní součty originálů beze změny. Bez instalace do Affinity. Ověřeny české popisky lišty, názvu souboru, připojování a počtu skriptů. Ruční přetažení zbývá ověřit.
