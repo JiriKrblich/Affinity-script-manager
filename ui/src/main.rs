@@ -627,7 +627,7 @@ fn App() -> impl IntoView {
               </header>
               <div class="work-area">
                <Show when=move||page.get()=="community"><community::Panel w b_actions=community_actions b=browser query starred files=local_files toggle=update_favorites/></Show>
-               <Show when=move ||page.get()=="app-settings"><settings::Panel watched workspace=w dirty query/></Show>
+               <Show when=move ||page.get()=="app-settings"><settings::Panel browser watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>

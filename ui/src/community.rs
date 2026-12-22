@@ -30,6 +30,7 @@ pub struct Browser {
     pub(crate) catalog: RwSignal<Catalog>,
     filters: RwSignal<Filters>,
     pub(crate) loading: RwSignal<bool>,
+    generation: RwSignal<u64>,
     pub(crate) error: RwSignal<String>,
     notice: RwSignal<String>,
     pub detail: RwSignal<Option<Entry>>,
@@ -75,13 +76,28 @@ impl Browser {
         });
     }
 
+    pub(crate) fn repositories_changed(self) {
+        // A request made before removing a registry may still be in flight.
+        self.generation.update(|id| *id = id.wrapping_add(1));
+        self.loading.set(false);
+        self.catalog.set(Catalog::default());
+        self.detail.set(None);
+        self.filters.update(|filters| filters.category.clear());
+        self.load(false);
+    }
+
     pub(crate) fn load(self, refresh: bool) {
         if self.loading.get_untracked() {
             return;
         }
+        let generation = self.generation.get_untracked();
         self.loading.set(true);
         spawn_local(async move {
-            match call("community_catalog", json!({"refresh":refresh})).await {
+            let response = call("community_catalog", json!({"refresh":refresh})).await;
+            if self.generation.try_get_untracked() != Some(generation) {
+                return;
+            }
+            match response {
                 Ok(c) => {
                     self.catalog.set(c);
                     self.error.set(String::new());

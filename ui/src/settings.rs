@@ -127,6 +127,7 @@ impl Workspace {
 
 #[component]
 pub fn Panel(
+    browser: crate::community::Browser,
     watched: crate::watched::Watched,
     workspace: Workspace,
     dirty: Memo<bool>,
@@ -265,7 +266,7 @@ pub fn Panel(
          {move ||dirty.get().then(||w.t("profiles.unsaved"))}
          </section>
          <section class="settings-card" id="settings-repositories" data-settings-panel="repositories" hidden=move ||hidden("repositories",&["settings.repositories","settings.repositoriesDescription","settings.repoUrl"])>
-           <Repositories w/>
+           <Repositories w browser/>
          </section>
          <div role="alert" class="settings-error">{move ||w.error.get()}</div>
         </div></main>
@@ -273,7 +274,7 @@ pub fn Panel(
 }
 
 #[component]
-fn Repositories(w: Workspace) -> impl IntoView {
+fn Repositories(w: Workspace, browser: crate::community::Browser) -> impl IntoView {
     let repos = RwSignal::new(Vec::<String>::new());
     let pending = RwSignal::new(true);
     let input = RwSignal::new(String::new());
@@ -308,6 +309,7 @@ fn Repositories(w: Workspace) -> impl IntoView {
             }
             match call("change_repository", json!({"url":url,"remove":remove})).await {
                 Ok(rows) => {
+                    browser.repositories_changed();
                     repos.try_set(rows);
                     if !remove {
                         input.try_set(String::new());
