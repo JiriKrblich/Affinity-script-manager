@@ -221,6 +221,28 @@ impl Bridge {
         Ok(code)
     }
 
+    /// The library API has no replace-by-ID operation. Never use save as
+    /// an update: even an identical title can produce a second installation.
+    pub async fn differs(&self, file: &str, title: &str, code: &str) -> Result<bool> {
+        if title.trim().is_empty()
+            || code.trim().is_empty()
+            || asm_core::metadata::parse(code, file).name != title
+        {
+            return Ok(false);
+        }
+        let _guard = self.installing.lock().await;
+        let list = text(&self.call("list_library_scripts", json!({})).await?);
+        let mut matches = list
+            .split([',', '\n'])
+            .map(str::trim)
+            .filter(|name| name.to_lowercase() == title.to_lowercase());
+        if matches.next() != Some(title) || matches.next().is_some() {
+            return Ok(false);
+        }
+        let remote = self.read(title).await?;
+        Ok(remote.replace("\r\n", "\n") != code.replace("\r\n", "\n"))
+    }
+
     /// Only for an explicit installation. MCP can hide categories, so neither
     /// the list nor a failed read authorizes background installation.
     pub async fn install(&self, file: &str, code: &str) -> Result<bool> {

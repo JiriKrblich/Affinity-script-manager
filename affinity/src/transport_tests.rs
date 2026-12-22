@@ -406,3 +406,55 @@ async fn compatibility_scan_only_lists_and_reads() {
     );
     assert!(trace.writes.is_empty());
 }
+
+#[tokio::test]
+async fn edited_script_comparison_only_reads_existing_titles() {
+    let server = Server::new(vec![]);
+    assert!(!server.bridge.differs("New.js", "New", "new").await.unwrap());
+    assert!(
+        !server
+            .bridge
+            .differs("Grid.js", "Grid", "Grid")
+            .await
+            .unwrap()
+    );
+    assert!(
+        server
+            .bridge
+            .differs("Grid.js", "Grid", "edited")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !server
+            .bridge
+            .differs("Changed.js", "Grid", "edited")
+            .await
+            .unwrap()
+    );
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(
+        trace.tools,
+        [
+            "list_library_scripts",
+            "list_library_scripts",
+            "read_library_script",
+            "list_library_scripts",
+            "read_library_script"
+        ]
+    );
+    assert!(trace.writes.is_empty());
+}
+
+#[tokio::test]
+async fn comparison_read_failure_never_installs() {
+    let server = Server::new(vec![Response::Ok, Response::Missing]);
+    assert!(
+        server
+            .bridge
+            .differs("Grid.js", "Grid", "edited")
+            .await
+            .is_err()
+    );
+    assert!(server.trace.lock().unwrap().writes.is_empty());
+}
