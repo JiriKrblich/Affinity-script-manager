@@ -12,6 +12,7 @@ mod release;
 mod share;
 mod transfer;
 mod watch;
+mod window;
 use asm_affinity::Bridge;
 
 use tauri::State;
@@ -62,6 +63,13 @@ async fn message(window: tauri::WebviewWindow, text: String, confirm: bool) -> b
 }
 
 fn main() {
+    // Build the configured window ourselves so policy callbacks run before
+    // the first navigation, including with a platform-specific window config.
+    let mut context = tauri::generate_context!();
+    let [main] = context.config_mut().app.windows.as_mut_slice() else {
+        panic!("Expected exactly one Script Manager window");
+    };
+    main.create = false;
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(close::menu).on_menu_event(|app, event| {
@@ -79,6 +87,7 @@ fn main() {
                     .map(|name| root.join(name))
                     .collect(),
             )?;
+            window::create(app)?;
             Ok(())
         })
         .manage(close::Guard::default())
@@ -145,7 +154,7 @@ fn main() {
             local::trash_local,
             local::local_save
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to start Script Manager")
         .run(close::handle);
 }

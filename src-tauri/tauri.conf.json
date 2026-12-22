@@ -13,7 +13,7 @@
       "width": 1320, "height": 860, "minWidth": 960, "minHeight": 640
     }],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://raw.githubusercontent.com",
+      "csp": "default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; connect-src ipc: http://ipc.localhost 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://raw.githubusercontent.com",
       "capabilities": [{
         "identifier": "main-window",
         "windows": ["main"],
