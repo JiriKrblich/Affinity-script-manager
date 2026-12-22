@@ -95,13 +95,13 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [ ] 11 `push-watched-script`
 
 - [x] 12 `list-local-scripts`
-- [ ] 13 `delete-local-script`
+- [x] 13 `delete-local-script`
 - [x] 14 `read-local-script`
 - [x] 15 `save-local-script`
 - [x] 16 `rename-local-script`
 - [x] 17 `decode-affinity`
 - [x] 18 `select-file`
-- [ ] 19 `export-to-disk`
+- [x] 19 `export-to-disk`
 
 - [ ] 20 `push-to-mcp`
 - [x] 21 `list-mcp-scripts`
@@ -249,3 +249,4 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - ASM Prefs Check po třetím ukončení a restartu na macOS obnovil češtinu, sbalený sidebar, tabulátory a vypnuté zalamování. Čeština se projevila i bez restartu. Test failed_preference_writes_preserve_existing_data_and_clean_up ověřil chybu validace i selhání posledního přejmenování.
 - ASM Import Check, macOS, samostatný český profil. V nativním dialogu vybrány společně kopie Examples.afscripts a Export JPEG with File Size Limit.afscript. Prázdný výběr zakázal uložení. Výběr Add Guides a Export JPEG uložil 2/2. Opakování celé dávky uložilo 23/25 a vypsalo obě přeskočené duplicity. V knihovně je 25 souborů JS. Kopie odpovídají originálům po bajtech, kontrolní součty originálů beze změny. Bez instalace do Affinity. Ověřeny české popisky lišty, názvu souboru, připojování a počtu skriptů. Ruční přetažení zbývá ověřit.
 - Test native_drop_is_bound_to_its_notification_and_keeps_the_open_batch vytváří události Tauri DragDropEvent pro JS a kolekci, simuluje zpožděné oznámení, ověřuje jednorázové převzetí cest a zachování otevřené dávky. Prošel spolu s kontrolou Clippy pro Wasm. Nezahrnuje fyzické přetažení z Finderu.
+- ASM Import Check, macOS. Uložit jako přes nativní dialog zachovalo UTF-8 a CRLF (cmp). Zrušení přesunu do koše zachovalo testovací skript, potvrzení přes NSFileManager vrátilo úspěch a knihovna klesla z 26 na 25 souborů. macOS nepovolil nezávislé čtení koše. Následně přesunuto načtení exportu za dialog. Všechny čtyři transfer::tests včetně čtení živého Affinity, aktuálního obsahu, odpojeného zdroje a ochrany symlinků prošly.

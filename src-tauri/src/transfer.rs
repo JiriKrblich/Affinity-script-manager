@@ -55,7 +55,7 @@ fn export(path: &Path, source: &str) -> io::Result<()> {
     if !dir.is_dir() {
         return Err(io::Error::other("Directory unavailable"));
     }
-    let lib = Library::open(dir)?;
+    let lib = Library::existing(dir)?;
     if append {
         return lib.save(file, source, None);
     }
@@ -66,6 +66,13 @@ fn export(path: &Path, source: &str) -> io::Result<()> {
         Err(e) => return Err(e),
     };
     lib.save(file, source, original.as_deref())
+}
+
+fn export_local(root: &Path, file: &str, destination: &Path) -> io::Result<()> {
+    // Read after the native dialog closes. An external editor may have
+    // updated or removed the script while the user was choosing a path.
+    let source = Library::existing(root)?.read(file)?;
+    export(destination, &source)
 }
 
 #[tauri::command]
@@ -80,11 +87,9 @@ pub async fn export_script(
     } else {
         file.clone()
     };
-    let source = if remote {
-        bridge.read(&file).await?
-    } else {
-        crate::local::local_read(app, file).await?
-    };
+    let local_root = (!remote)
+        .then(|| crate::profiles::library_path(&app))
+        .transpose()?;
     let Some(destination) = rfd::AsyncFileDialog::new()
         .add_filter("JavaScript", &["js"])
         .set_file_name(name)
@@ -94,8 +99,13 @@ pub async fn export_script(
         return Ok(false);
     };
     let path = destination.path().to_owned();
-    tauri::async_runtime::spawn_blocking(move || export(&path, &source))
-        .await
+    let job = if let Some(root) = local_root {
+        tauri::async_runtime::spawn_blocking(move || export_local(&root, &file, &path))
+    } else {
+        let source = bridge.read(&file).await?;
+        tauri::async_runtime::spawn_blocking(move || export(&path, &source))
+    };
+    job.await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
     Ok(true)
@@ -105,6 +115,26 @@ pub async fn export_script(
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn local_export_uses_current_bytes_and_leaves_destination_on_read_failure() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let source = root.join("Source.js");
+        let target = root.join("Copy.js");
+        fs::write(&source, "old").unwrap();
+        export_local(root, "Source.js", &target).unwrap();
+        let current = "// Příliš\r\n".as_bytes();
+        fs::write(&source, current).unwrap();
+        export_local(root, "Source.js", &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), current);
+        fs::remove_file(source).unwrap();
+        assert!(export_local(root, "Source.js", &target).is_err());
+        let missing = root.join("offline");
+        assert!(export_local(&missing, "Source.js", &target).is_err());
+        assert!(!missing.exists());
+        assert_eq!(fs::read(target).unwrap(), current);
+    }
+
     #[test]
     fn download_preserves_existing_and_export_preserves_bytes() {
         let folder = tempfile::tempdir().unwrap();
