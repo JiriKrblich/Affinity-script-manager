@@ -227,13 +227,14 @@ pub fn Library(
               <Show when=move ||(files.with(Vec::is_empty)&&remote.with(Vec::is_empty))||local_error.with(Option::is_some)>
                 <div class="empty" role="status">{move ||{
                   if let Some(error)=local_error.get(){return error;}
-                  w.t(if scanning.get()||(updates.page.get()&&updates.browser.loading.get())||(!local.get()&&connecting.get())||(saved.get()&&pending.get()){"common.loading"}
+                  w.t(if scanning.get()||((updates.page.get()||saved.get())&&updates.browser.loading.get())||(!local.get()&&connecting.get())||(saved.get()&&pending.get()){"common.loading"}
                       else if !local.get()&&!connected.get(){"affinityStatus.offlineMyScripts"}
                       else if updates.page.get()&&updates.unavailable(){"ui.unavailable"}
-                      else if updates.page.get(){"community.emptyNoUpdates"}
+                      else if updates.page.get()&&updates.plan.with(|plan|plan.count()==0){"community.emptyNoUpdates"}
                       else if saved.get()&&favorite_count.get()==0{"community.emptyNoFavorites"}
                       else if !local.get()&&inventory.with(|i|i.remote_only.is_empty()){"local.noRemote"}
-                      else if local.get()&&local_files.with(Vec::is_empty){"local.empty"}
+                      else if saved.get()&&updates.unavailable(){"ui.unavailable"}
+                      else if !saved.get()&&local.get()&&local_files.with(Vec::is_empty){"local.empty"}
                       else{"local.noMatches"})
                 }}</div>
               </Show>
