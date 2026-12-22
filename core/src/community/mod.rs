@@ -94,7 +94,47 @@ pub struct Catalog {
     pub errors: Vec<RepoError>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Availability {
+    Missing,
+    Present,
+    Update,
+    Unavailable,
+}
+
+impl Availability {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Missing => "community.install",
+            Self::Present => "community.inLibrary",
+            Self::Update => "community.update",
+            Self::Unavailable => "community.scriptUnavailable",
+        }
+    }
+    pub fn blocked(self) -> bool {
+        matches!(self, Self::Present | Self::Unavailable)
+    }
+}
+
 impl Entry {
+    pub fn availability(
+        &self,
+        files: &[crate::metadata::Script],
+        aliases: &std::collections::HashSet<String>,
+    ) -> Availability {
+        if self.problem.is_some() {
+            return Availability::Unavailable;
+        }
+        if !aliases.contains(&crate::metadata::stem(&self.name)) {
+            return Availability::Missing;
+        }
+        if self.update_target(files).is_some() {
+            Availability::Update
+        } else {
+            Availability::Present
+        }
+    }
+
     pub fn update_target<'a>(
         &self,
         files: &'a [crate::metadata::Script],
@@ -160,14 +200,31 @@ mod tests {
             },
             ..Default::default()
         };
+        let aliases = std::collections::HashSet::from(["grid-a".into()]);
+        assert_eq!(
+            e.availability(&[], &Default::default()),
+            Availability::Missing
+        );
+        assert_eq!(
+            e.availability(std::slice::from_ref(&item), &aliases),
+            Availability::Update
+        );
         assert!(e.can_update(&item));
         item.info.name = "Grid-A".into();
         assert!(!e.can_update(&item));
         item.info.name = e.name.clone();
         e.version = "1".into();
+        assert_eq!(
+            e.availability(std::slice::from_ref(&item), &aliases),
+            Availability::Present
+        );
         assert!(!e.can_update(&item));
         e.version = "2".into();
         item.folder = Some("external".into());
+        assert_eq!(
+            e.availability(std::slice::from_ref(&item), &aliases),
+            Availability::Present
+        );
         assert!(!e.can_update(&item));
     }
     #[test]

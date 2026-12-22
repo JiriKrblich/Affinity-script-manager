@@ -179,11 +179,12 @@ pub fn Menu(
     }
 }
 
-use asm_core::community::{Action, Receipt};
+use asm_core::community::{Action, Availability, Receipt};
 #[derive(Clone, Copy)]
 pub struct Actions {
     pub updates: crate::updates::Updates,
-    pub files: RwSignal<Vec<Script>>,
+    pub files: Memo<Vec<Script>>,
+    pub aliases: Memo<HashSet<String>>,
     pub edited_file: Memo<Option<String>>,
     pub dirty: Memo<bool>,
     pub busy: RwSignal<bool>,
@@ -191,6 +192,15 @@ pub struct Actions {
     pub request_run: Callback<crate::run::Target>,
 }
 impl Actions {
+    fn availability(self, item: StoredValue<Entry>) -> Memo<Availability> {
+        Memo::new(move |_| {
+            item.with_value(|e| {
+                self.aliases
+                    .with(|keys| self.files.with(|files| e.availability(files, keys)))
+            })
+        })
+    }
+
     fn update(self, e: &Entry) -> Option<Script> {
         self.files.with(|list| e.update_target(list).cloned())
     }
@@ -253,6 +263,34 @@ impl Actions {
     }
 }
 #[component]
+fn InstallControls(
+    w: Workspace,
+    state: Memo<Availability>,
+    busy: RwSignal<bool>,
+    start: Callback<Action>,
+    class: &'static str,
+    #[prop(optional)] save_class: Option<&'static str>,
+) -> impl IntoView {
+    let blocked = move || busy.get() || state.get().blocked();
+    let update = move || state.get() == Availability::Update;
+    let present = move || state.get() == Availability::Present;
+    view! {
+        {save_class.map(|style|view!{
+            <button class=style disabled=blocked title=move||w.t(match state.get(){
+                Availability::Update=>"update.saveOnly",
+                Availability::Missing=>"community.saveCopy",
+                other=>other.label(),
+            }) on:click=move|ev|{ev.stop_propagation();start.run(if state.get_untracked()==Availability::Update{Action::Update}else{Action::Save})}>{icon("download",14)}</button>
+        })}
+        <button class=class class:update=update class:installed=present disabled=blocked
+            on:click=move|ev|{ev.stop_propagation();start.run(if state.get_untracked()==Availability::Update{Action::UpdateInstall}else{Action::Install})}>
+            <Show when=present>{icon("check",13)}</Show>
+            {move||w.t(state.get().label())}
+        </button>
+    }
+}
+
+#[component]
 fn Card(
     b: Browser,
     w: Workspace,
@@ -264,7 +302,7 @@ fn Card(
     let disabled = e.problem.is_some();
     let item = StoredValue::new(e.clone());
     let start = move |action| item.with_value(|e| b_actions.start(w, b, e, action));
-    let updating = Memo::new(move |_| item.with_value(|e| b_actions.update(e).is_some()));
+    let state = b_actions.availability(item);
     let blocked = move || disabled || b_actions.busy.get();
     let key = stem(&e.name);
     let target = key.clone();
@@ -288,8 +326,7 @@ fn Card(
     <div class="foot"><span class="tag">{e.category.to_lowercase()}</span>
     <div style="display:flex;gap:6px;align-items:center" on:click=move|ev|ev.stop_propagation() on:keydown=move|ev|ev.stop_propagation()>
     <button class="icon-btn" title=move||w.t("community.runWithoutInstall") disabled=blocked on:click=move|_|start(Action::Run)>{icon("play",13)}</button>
-    <button class="icon-btn c-save" title=move||w.t(if updating.get(){"update.saveOnly"}else{"community.saveCopy"}) disabled=blocked on:click=move|_|start(if updating.get_untracked(){Action::Update}else{Action::Save})>{icon("download",13)}</button>
-    <button class="install-btn" class:update=updating disabled=blocked on:click=move|_|start(if updating.get_untracked(){Action::UpdateInstall}else{Action::Install})>{move||w.t(if updating.get(){"community.update"}else{"community.install"})}</button>
+    <InstallControls w state busy=b_actions.busy start=Callback::new(start) class="install-btn" save_class="icon-btn c-save"/>
     </div></div>
     </div>
     }
@@ -300,7 +337,6 @@ pub fn Panel(
     b: Browser,
     query: RwSignal<String>,
     starred: Memo<HashSet<String>>,
-    files: RwSignal<Vec<Script>>,
     toggle: Callback<Option<String>>,
     b_actions: Actions,
 ) -> impl IntoView {
@@ -308,7 +344,7 @@ pub fn Panel(
     let rows = Memo::new(move |_| {
         b.catalog.with(|c| {
             starred.with(|stars| {
-                files.with(|list| {
+                b_actions.files.with(|list| {
                     b.filters
                         .get()
                         .select(&c.entries, &query.get(), stars, list)

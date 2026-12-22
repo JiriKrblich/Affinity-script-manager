@@ -72,8 +72,8 @@ fn Rail(w: Workspace, b: Browser, actions: Actions, entries: Vec<Entry>) -> impl
     let item=StoredValue::new(e.clone());
     let broken=RwSignal::new(false);
     let has_image=e.image.starts_with("https://raw.githubusercontent.com/");
-    let disabled=e.problem.is_some();
-    let update=Memo::new(move |_|item.with_value(|e|actions.update(e).is_some()));
+
+    let state=actions.availability(item);
     view!{
     <div class="cc-slide" on:click=move|_|b.detail.set(Some(item.get_value()))>
     <div class="cc-media">
@@ -87,7 +87,7 @@ fn Rail(w: Workspace, b: Browser, actions: Actions, entries: Vec<Entry>) -> impl
     <div class="cc-author">{move||w.t("community.by").replace("{author}",&e.author)}</div>
     <p class="cc-desc">{e.description}</p>
     <div class="cc-actions">
-    <button class="accent-btn compact cc-install" class:update=update disabled=move||disabled||actions.busy.get() on:click=move|ev|{ev.stop_propagation();item.with_value(|entry|actions.start(w,b,entry,if update.get_untracked(){Action::UpdateInstall}else{Action::Install}));}>{move||w.t(if update.get(){"community.update"}else{"community.install"})}</button>
+    <InstallControls w state busy=actions.busy class="accent-btn compact cc-install" start=Callback::new(move|action|item.with_value(|entry|actions.start(w,b,entry,action)))/>
     <button class="gh-btn compact cc-details">{move||w.t("community.details")}</button>
     </div></div></div>
     }

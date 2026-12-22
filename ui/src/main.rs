@@ -557,9 +557,24 @@ fn App() -> impl IntoView {
     });
     let refresh_tab =
         Callback::new(move |disk: bool| if disk { refresh_local() } else { refresh() });
+    let catalog_files = Memo::new(move |_| {
+        let mut files = local_files.get();
+        watched.folders.with(|dirs| {
+            files.extend(dirs.iter().flat_map(|dir| dir.scripts.iter().cloned()));
+        });
+        files
+    });
     let community_actions = community::Actions {
         updates,
-        files: local_files,
+        files: catalog_files,
+        aliases: Memo::new(move |_| {
+            catalog_files.with(|files| {
+                files
+                    .iter()
+                    .flat_map(|f| f.aliases().into_iter().map(|name| stem(&name)))
+                    .collect()
+            })
+        }),
         edited_file,
         dirty,
         busy,
@@ -622,7 +637,7 @@ fn App() -> impl IntoView {
                 </div>
               </header>
               <div class="work-area">
-               <Show when=move||page.get()=="community"><community::Panel w b_actions=community_actions b=browser query starred files=local_files toggle=update_favorites/></Show>
+               <Show when=move||page.get()=="community"><community::Panel w b_actions=community_actions b=browser query starred toggle=update_favorites/></Show>
                <Show when=move ||page.get()=="app-settings"><settings::Panel browser watched workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="affinity-status"><health::Status w query connected status/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>

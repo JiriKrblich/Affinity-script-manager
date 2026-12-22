@@ -31,7 +31,7 @@ pub fn Detail(
         .starts_with("https://raw.githubusercontent.com/");
     let disabled = entry.problem.is_some();
     let blocked = move || disabled || actions.busy.get();
-    let update = Memo::new(move |_| item.with_value(|e| actions.update(e).is_some()));
+    let state = actions.availability(item);
     let start = move |action| {
         let e = item.get_value();
         close();
@@ -83,8 +83,7 @@ pub fn Detail(
     <div class="modal-foot community-detail-actions" hidden=history>
     <button class="gh-btn" class:active=favorite aria-pressed=move||favorite.get().to_string() title=move||w.t("community.favorites") on:click=move|_|toggle.run(Some(target.clone()))>{icon("star",15)}</button>
     <button class="gh-btn" disabled=blocked on:click=move|_|start(Action::Run)>{icon("play",14)}{move||w.t("community.runWithoutInstall")}</button>
-    <button class="gh-btn" disabled=blocked title=move||w.t("community.saveCopy") on:click=move|_|start(if update.get_untracked(){Action::Update}else{Action::Save})>{icon("download",14)}</button>
-    <button class="accent-btn" class:update=update disabled=blocked on:click=move|_|start(if update.get_untracked(){Action::UpdateInstall}else{Action::Install})>{move||w.t(if update.get(){"community.update"}else{"community.install"})}</button>
+    <InstallControls w state busy=actions.busy start=Callback::new(start) class="accent-btn" save_class="gh-btn"/>
     </div></div></div>
     }
 }
@@ -120,7 +119,7 @@ fn History(
             actions.files.with(|files| {
                 files
                     .iter()
-                    .find(|f| stem(&f.file) == stem(&e.name))
+                    .find(|f| f.folder.is_none() && stem(&f.file) == stem(&e.name))
                     .cloned()
             })
         })
