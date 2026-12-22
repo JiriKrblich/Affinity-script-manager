@@ -45,6 +45,12 @@ fn App() -> impl IntoView {
         Ok("#develop") => "develop",
         _ => "local",
     });
+    Effect::new(move |_| {
+        if w.open.get() {
+            page.set("app-settings");
+            w.open.set(false);
+        }
+    });
     let search = NodeRef::<leptos::html::Input>::new();
     let drafts = RwSignal::new(Vec::<Draft>::new());
     let connected = RwSignal::new(false);
@@ -249,7 +255,7 @@ fn App() -> impl IntoView {
     });
     let navigate = Callback::new(move |id: &'static str| match id {
         "issues" => open.run(id),
-        "app-settings" => w.open.set(true),
+
         _ => {
             query.set(String::new());
             page.set(id);
@@ -303,7 +309,7 @@ fn App() -> impl IntoView {
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
-                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t(if page.get()=="resources"{"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
+                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" placeholder=move ||w.t(if matches!(page.get(),"resources"|"app-settings"){"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||page.get()=="local">
@@ -320,6 +326,7 @@ fn App() -> impl IntoView {
                 </div>
               </header>
               <div class="work-area">
+               <Show when=move ||page.get()=="app-settings"><settings::Panel workspace=w dirty query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
                <Show when=move ||page.get()=="local"><library::Library w local files=filtered local_files scripts load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
@@ -372,7 +379,7 @@ fn App() -> impl IntoView {
               <button class="gh-btn" on:click=move |_|drafts.set(vec![])>{move ||w.t("action.cancel")}</button>
             </div></div>
           </Show>
-          <Show when=move ||w.open.get()><settings::Panel workspace=w dirty/></Show>
+
           <Show when=move ||confirm.get()>
             <div class="modal-backdrop"><div class="modal" role="dialog">
               <h2>"Run the current code in Affinity?"</h2>

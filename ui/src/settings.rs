@@ -74,6 +74,9 @@ impl Workspace {
         self.prefs.set(pref);
     }
     pub fn persist(self, change: impl FnOnce(&mut Preferences)) {
+        if self.settings.with_untracked(|s| s.profiles.is_empty()) {
+            return;
+        }
         self.prefs.update(change);
         let preferences = self.prefs.get_untracked();
         self.settings
@@ -91,30 +94,25 @@ impl Workspace {
 }
 
 #[component]
-pub fn Panel(workspace: Workspace, dirty: RwSignal<bool>) -> impl IntoView {
+pub fn Panel(
+    workspace: Workspace,
+    dirty: RwSignal<bool>,
+    query: RwSignal<String>,
+) -> impl IntoView {
     let w = workspace;
     let p = w.prefs;
     let pending = RwSignal::new(false);
     let active = w.settings.with_untracked(|s| s.active.clone());
     let chosen = RwSignal::new(active.clone());
-    let close = move |_| {
-        w.apply(w.settings.with_untracked(|s| s.preferences.clone()));
-        w.open.set(false);
-    };
-    let save = move |_| {
-        pending.set(true);
-        let preferences = p.get_untracked();
-        spawn_local(async move {
-            match call::<()>("save_settings", json!({"preferences":preferences})).await {
-                Ok(()) => {
-                    w.settings.update(|s| s.preferences = preferences);
-                    w.error.set(String::new());
-                    w.open.set(false);
-                }
-                Err(e) => w.error.set(e),
-            }
-            pending.set(false);
-        });
+    let category = RwSignal::new("general");
+    let hidden = move |section: &str, keys: &[&str]| {
+        let text = query.get().trim().to_lowercase();
+        if text.is_empty() {
+            return section != category.get();
+        }
+        !keys
+            .iter()
+            .any(|key| w.t(key).to_lowercase().contains(&text))
     };
     let switch = move |_| {
         if dirty.get_untracked()
@@ -147,56 +145,72 @@ pub fn Panel(workspace: Workspace, dirty: RwSignal<bool>) -> impl IntoView {
         ("ko", "한국어"),
         ("zh-CN", "简体中文"),
     ];
-    let can_save = !profiles.is_empty();
     view! {
-        <div class="modal-backdrop">
-        <section class="modal pref-panel" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
-         <div class="pref-content"><h2 id="prefs-title">{move ||w.t("nav.appSettings")}</h2>
-         <label>{move ||w.t("settings.language")}
-           <select on:change=move |ev|{let mut next=p.get_untracked();next.language=event_target_value(&ev);w.apply(next);}>
-             {language_names.into_iter().map(|(id,name)|view!{<option value=id selected=move ||p.with(|v|v.language==id)>{name}</option>}).collect_view()}
-           </select>
-         </label>
-         <label>{move ||w.t("ui.appearance")}
-           <select on:change=move |ev|p.update(|v|v.appearance=event_target_value(&ev))>
+        <main class="main" id="main">
+        <div class="screen app-settings-screen">
+         <nav class="settings-categories" aria-label=move ||w.t("settings.categoriesLabel")>
+            {["general","folders","editor","repositories"].into_iter().map(|name|view!{
+              <button data-settings-category=name class:active=move ||category.get()==name disabled=name=="repositories"
+                on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(&format!("settings.{name}"))}</button>
+            }).collect_view()}
+         </nav>
+         <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured"])>
+           <h2>{move ||w.t("ui.workspace")}</h2>
+         <label class="option-row">{move ||w.t("ui.appearance")}
+           <select class="view-select" on:change=move |ev|w.persist(|v|v.appearance=event_target_value(&ev))>
             <option value="dark" selected=move ||p.with(|v|v.appearance=="dark")>{move ||w.t("ui.dark")}</option>
             <option value="light" selected=move ||p.with(|v|v.appearance=="light")>{move ||w.t("ui.light")}</option>
            </select>
          </label>
-         <label>{move ||w.t("ui.tone")}
-           <select on:change=move |ev|p.update(|v|v.tone=event_target_value(&ev))>
+         <label class="option-row">{move ||w.t("ui.tone")}
+           <select class="view-select" on:change=move |ev|w.persist(|v|v.tone=event_target_value(&ev))>
            {TONES.into_iter().map(|tone|view!{<option selected=move ||p.with(|v|v.tone==tone)>{tone}</option>}).collect_view()}
            </select>
          </label>
-         <label>{move ||w.t("ui.liquidGlass")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.glass) on:change=move |ev|p.update(|v|v.glass=event_target_checked(&ev))/></label>
-         <h3>{move ||w.t("settings.editor")}</h3>
-         <label>{move ||w.t("ui.size")}
-           <select on:change=move |ev|p.update(|v|v.size=event_target_value(&ev).parse().unwrap_or(13))>
+         <label class="option-row">{move ||w.t("ui.liquidGlass")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.glass) on:change=move |ev|w.persist(|v|v.glass=event_target_checked(&ev))/></label>
+         <label class="option-row">{move ||w.t("community.details")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.details) on:change=move |ev|w.persist(|v|v.details=event_target_checked(&ev))/></label>
+         <label class="option-row">{move ||w.t("community.featured")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.featured) on:change=move |ev|w.persist(|v|v.featured=event_target_checked(&ev))/></label>
+         </section>
+         <section class="settings-card" data-settings-panel="general" hidden=move ||hidden("general",&["settings.language","settings.languageDescription"])>
+         <h2>{move ||w.t("settings.language")}</h2>
+         <p>{move ||w.t("settings.languageDescription")}</p>
+         <label class="option-row">{move ||w.t("settings.language")}
+           <select class="view-select" on:change=move |ev|{let language=event_target_value(&ev);w.labels.set(Dictionary::new(&language));w.persist(|v|v.language=language);}>
+             {language_names.into_iter().map(|(id,name)|view!{<option value=id selected=move ||p.with(|v|v.language==id)>{name}</option>}).collect_view()}
+           </select>
+         </label>
+         </section>
+         <section class="settings-card" data-settings-panel="editor" hidden=move ||hidden("editor",&["settings.editor","settings.indentWith","settings.tabWidth","ui.size","ui.wrap"])>
+         <h2>{move ||w.t("settings.editor")}</h2>
+
+         <label class="option-row">{move ||w.t("ui.size")}
+           <select class="view-select" on:change=move |ev|w.persist(|v|v.size=event_target_value(&ev).parse().unwrap_or(13))>
            {SIZES.into_iter().map(|n|view!{<option value=n selected=move ||p.with(|v|v.size==n)>{n}" px"</option>}).collect_view()}
            </select>
          </label>
-         <label>{move ||w.t("settings.indentWith")}
-           <select on:change=move |ev|p.update(|v|v.tabs=event_target_value(&ev)=="tabs")>
+         <label class="option-row">{move ||w.t("settings.indentWith")}
+           <select class="view-select" on:change=move |ev|w.persist(|v|v.tabs=event_target_value(&ev)=="tabs")>
              <option value="spaces" selected=move ||p.with(|v|!v.tabs)>{move ||w.t("settings.spaces")}</option>
              <option value="tabs" selected=move ||p.with(|v|v.tabs)>{move ||w.t("settings.tabs")}</option>
            </select>
          </label>
-         <label>{move ||w.t("settings.tabWidth")}
-           <select on:change=move |ev|p.update(|v|v.tab_size=event_target_value(&ev).parse().unwrap_or(2))>
+         <label class="option-row">{move ||w.t("settings.tabWidth")}
+           <select class="view-select" on:change=move |ev|w.persist(|v|v.tab_size=event_target_value(&ev).parse().unwrap_or(2))>
            {(1..=8u8).map(|n|view!{<option value=n selected=move ||p.with(|v|v.tab_size==n)>{n}</option>}).collect_view()}
            </select>
          </label>
-         <label>{move ||w.t("ui.wrap")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.wrap) on:change=move |ev|p.update(|v|v.wrap=event_target_checked(&ev))/></label>
-         <h3>{move ||w.t("profiles.title")}</h3>
-         <label><select aria-label="Profile" on:change=move |ev|chosen.set(event_target_value(&ev))>
+         <label class="option-row">{move ||w.t("ui.wrap")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.wrap) on:change=move |ev|w.persist(|v|v.wrap=event_target_checked(&ev))/></label>
+         </section>
+         <section class="settings-card" data-settings-panel="folders" hidden=move ||hidden("folders",&["profiles.title","settings.folders"])>
+         <h2>{move ||w.t("profiles.title")}</h2>
+         <label class="option-row"><select class="view-select" aria-label="Profile" on:change=move |ev|chosen.set(event_target_value(&ev))>
            {profiles.into_iter().map(|name|{let selected=name==active;view!{<option selected=selected>{name}</option>}}).collect_view()}
          </select>
          <button class="gh-btn compact" disabled=move ||pending.get()||dirty.get()||chosen.get()==active on:click=switch>{move ||w.t("profiles.switch")}</button></label>
          {report.map(|r|view!{<small>{move ||format!("{} {} {}", w.t("profiles.summary").replace("{n}",&r.scripts.to_string()).replace("{m}",&r.missing_folders.to_string()),if r.has_workspace{String::new()}else{w.t("profiles.noExport")},if r.custom_folder{w.t("profiles.linked")}else{String::new()})}</small>})}
          {move ||dirty.get().then(||w.t("profiles.unsaved"))}
-         <div role="alert">{move ||w.error.get()}</div>
-         </div><div class="modal-actions"><button class="gh-btn" disabled=move ||pending.get() on:click=close>{move ||w.t("action.cancel")}</button>
-         <button class="accent-btn" disabled=move ||pending.get()||!can_save on:click=save>{move ||w.t("action.save")}</button></div>
-        </section></div>
+         </section>
+         <div role="alert" class="settings-error">{move ||w.error.get()}</div>
+        </div></main>
     }
 }

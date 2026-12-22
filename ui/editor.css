@@ -40,49 +40,9 @@
 .rust-editor .literal { color: light-dark(#965400,#ffbf78); }
 .rust-editor .string { color: light-dark(#366809,#ade28d); }
 .rust-editor .comment { color: var(--text-faint); }
-.save-bar { display: flex; align-items: center; gap: 8px; }
-.save-bar input {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding-inline: 12px;
-  background: var(--bg-app);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--pill);
-}
-.pref-panel.modal {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 92vh;
-  overflow: hidden;
-  padding: 18px;
-}
-.pref-content {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  overflow: auto;
-  padding-inline: 3px 10px;
-}
-.pref-panel label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 32px;
-  gap: 10px;
-}
-.pref-panel h3 { margin-top: 6px; font-size: 13px; }
-.pref-panel select { background:var(--bg-app);color:var(--text);border:1px solid var(--border);height:30px; }
-.pref-panel [role="alert"] { color:var(--warn); }
 .rust-editor textarea,.rust-editor pre {font-size:var(--code-size);line-height:1.55;tab-size:var(--tab-size);}
 .rust-editor.no-wrap textarea,.rust-editor.no-wrap pre {white-space:pre;overflow-wrap:normal;}
 
-.pref-panel .modal-actions { flex-shrink: 0; margin: 0; }
-.pref-content h2 { margin: 0 0 6px; }
-.pref-content [role="alert"]:empty { display: none; }
-.pref-content select { border-radius: var(--pill); padding-inline: 10px; }
 .editor-host .rust-editor { height: 100%; }
 .editor-workspace .editor-pane { min-height: 0; }
 .nav-item:disabled { opacity: .56; cursor: default; }
