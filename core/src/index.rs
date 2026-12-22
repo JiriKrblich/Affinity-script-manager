@@ -20,6 +20,23 @@ struct Stamp {
 }
 const CAPACITY: usize = 4096;
 
+// Electron sliced local headers by UTF-16 code units. A split surrogate
+// cannot close the comment, so truncate at the preceding scalar boundary.
+fn local_header(code: &str) -> &str {
+    const LIMIT: usize = 4096;
+    if code.len() <= LIMIT {
+        return code;
+    }
+    let mut units = 0;
+    for (offset, ch) in code.char_indices() {
+        units += ch.len_utf16();
+        if units > LIMIT {
+            return &code[..offset];
+        }
+    }
+    code
+}
+
 struct Cached {
     stamp: Stamp,
     row: Script,
@@ -103,7 +120,7 @@ impl Index {
         let header = if watched {
             &code[..]
         } else {
-            &code[..code.char_indices().nth(4096).map_or(code.len(), |i| i.0)]
+            local_header(&code)
         };
         let item = Script {
             file: file.to_owned(),
@@ -132,6 +149,23 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_header_limit_counts_utf16_units_and_preserves_watched_headers() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let files = ["a.js".to_owned()];
+        let name = "🍏".repeat(2042);
+        let exact = format!("/**name: {name}x*/");
+        assert_eq!(exact.encode_utf16().count(), 4096);
+        assert_eq!(local_header(&format!("{exact}more")), exact);
+        assert_eq!(local_header(&format!("{}🍏", "a".repeat(4095))).len(), 4095);
+        let longer = format!("{name}xy");
+        fs::write(lib.0.join("a.js"), format!("/**name: {longer}*/")).unwrap();
+        let mut index = Index::default();
+        assert_eq!(index.scan(&lib, &files, false).unwrap()[0].info.name, "a");
+        assert_eq!(index.scan(&lib, &files, true).unwrap()[0].info.name, longer);
+    }
+
     #[test]
     fn watched_folders_share_one_sweep_even_with_identical_filenames() {
         use crate::watched::native::{add, remove, scan};

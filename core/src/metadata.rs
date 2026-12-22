@@ -43,10 +43,11 @@ pub fn parse(code: &str, file: &str) -> Metadata {
         .map_or("", |v| v.0);
     let field = |key: &str| {
         header
-            .lines()
+            .split(['\r', '\n', '\u{2028}', '\u{2029}'])
             .filter_map(|line| {
-                line.trim_start()
-                    .trim_start_matches('*')
+                let line = line.trim_start();
+                line.strip_prefix('*')
+                    .unwrap_or(line)
                     .trim_start()
                     .split_once(':')
             })
@@ -119,6 +120,19 @@ mod tests {
             "fallback"
         );
     }
+    #[test]
+    fn legacy_header_line_boundaries_and_single_optional_star() {
+        let info = parse(
+            "/**name: Žluťoučký\r * version: 2\u{2028}author: Jiří\u{2029}description: A: B*/",
+            "a.js",
+        );
+        assert_eq!(info.name, "Žluťoučký");
+        assert_eq!(info.version, "2");
+        assert_eq!(info.author, "Jiří");
+        assert_eq!(info.description, "A: B");
+        assert_eq!(parse("/****name: Extra*/", "d.js").name, "d");
+    }
+
     #[test]
     fn shared_keys() {
         assert_eq!(stem("Grid 2"), stem("grid-2.JS"));
