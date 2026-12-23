@@ -58,8 +58,66 @@ pub async fn install_file(
     .await
 }
 
+// Keep each inspector alive across page unmounts without holding on to
+// script metadata. The visible row is always resolved from the latest list.
+#[derive(Clone, Copy)]
+pub struct Inspectors {
+    selected: RwSignal<[Option<String>; 4]>,
+    open: RwSignal<[bool; 4]>,
+    current: Memo<usize>,
+}
+
+impl Inspectors {
+    const REMOTE: usize = 3;
+
+    pub fn new(w: Workspace, local: RwSignal<bool>, filter_index: Memo<usize>) -> Self {
+        let default_open = Memo::new(move |_| w.prefs.with(|p| p.details));
+        let open = RwSignal::new([default_open.get_untracked(); 4]);
+        Effect::new(move |_| open.set([default_open.get(); 4]));
+        Self {
+            selected: RwSignal::default(),
+            open,
+            current: Memo::new(move |_| {
+                if local.get() {
+                    filter_index.get()
+                } else {
+                    Self::REMOTE
+                }
+            }),
+        }
+    }
+
+    fn choose(self, file: String) {
+        let index = self.current.get_untracked();
+        self.selected.update(|rows| rows[index] = Some(file));
+        self.open.update(|open| open[index] = true);
+    }
+
+    fn changed(self, old: &str, new: Option<&str>) {
+        self.selected.update(|rows| {
+            for row in &mut rows[..Self::REMOTE] {
+                if row.as_deref() == Some(old) {
+                    *row = new.map(str::to_owned);
+                }
+            }
+        });
+    }
+
+    fn close(self) {
+        use wasm_bindgen::JsCast;
+        if let Ok(Some(row)) = document().query_selector(".library-row.selected")
+            && let Some(element) = row.dyn_ref::<web_sys::HtmlElement>()
+        {
+            let _ = element.focus();
+        }
+        let index = self.current.get_untracked();
+        self.open.update(|open| open[index] = false);
+    }
+}
+
 #[component]
 pub fn Library(
+    inspectors: Inspectors,
     navigate: Callback<&'static str>,
     differences: crate::reconcile::Differences,
     share: crate::share::Share,
@@ -196,12 +254,12 @@ pub fn Library(
             }
         });
     });
-    let selected = RwSignal::new(None::<String>);
+
     let mutation = RwSignal::new(None::<(Script, bool)>);
     let cancel_mutation = Callback::new(move |()| mutation.set(None));
     let changed = Callback::new(move |(old, new): (String, Option<String>)| {
         mutation.set(None);
-        selected.set(new.clone());
+        inspectors.changed(&old, new.as_deref());
         file_changed.run((old, new));
         update_favorites.run(None);
         refresh.run(true);
@@ -211,18 +269,19 @@ pub fn Library(
     let downloaded = Callback::new(move |file: String| {
         download.set(None);
         query.set(String::new());
-        selected.set(Some(file));
+        inspectors.selected.update(|rows| rows[0] = Some(file));
         local.set(true);
         refresh.run(true);
     });
     let tab = move |on_disk| {
-        selected.set(None);
         watched.active.set(false);
         local.set(on_disk);
         refresh.run(on_disk);
     };
     let choice = Memo::new(move |_| {
-        let selected = selected.get();
+        let selected = inspectors
+            .selected
+            .with(|rows| rows[inspectors.current.get()].clone());
         files.with(|items| {
             selected
                 .and_then(|name| items.iter().find(|s| s.file == name).cloned())
@@ -253,9 +312,7 @@ pub fn Library(
             })
         })
     });
-    let default_details = Memo::new(move |_| w.prefs.with(|p| p.details));
-    let details = RwSignal::new(default_details.get_untracked());
-    Effect::new(move |_| details.set(default_details.get()));
+    let details = Memo::new(move |_| inspectors.open.with(|open| open[inspectors.current.get()]));
     view! {
         {move ||mutation.get().map(|(item,remove)|view!{<crate::mutation::Dialog w item remove busy close=cancel_mutation changed/>})}
         {move ||download.get().map(|title|view!{<crate::transfer::Download w title busy close=close_download saved=downloaded/>})}
@@ -297,7 +354,7 @@ pub fn Library(
                   let file=StoredValue::new(script.file);
                   let installed=move ||!local.get()||inventory.with(|i|file.with_value(|name|i.installed.contains(name)));
                   let label=script.info.name;
-                  let choose=move || {selected.set(Some(file.get_value()));details.set(true);};
+                  let choose=move || inspectors.choose(file.get_value());
                   view!{
                     <div class="table-row library-row" tabindex="0"
                      class:selected=move ||details.get()&&choice.with(|s|s.as_ref().is_some_and(|s|s.file==file.get_value()))
@@ -368,7 +425,7 @@ pub fn Library(
         </main>
         <Show when=move ||!watched.active.get()&&details.get()&&choice.get().is_some()>
           <aside id="inspector">
-            <div class="panel-title">{move ||w.t("community.details")}<button class="icon-btn" title=move||w.t("action.done") on:click=move |_|details.set(false)>{icon("close",14)}</button></div>
+            <div class="panel-title">{move ||w.t("community.details")}<button class="icon-btn" title=move||w.t("action.done") on:click=move |_|inspectors.close()>{icon("close",14)}</button></div>
             {move||view!{<Preview image=selected_card.with(|card|card.image.clone()) size=40/>}}
             <h2>{move ||choice.get().unwrap_or_default().info.name}</h2>
             {move ||choice.get().filter(|_|local.get()).map(|s|{

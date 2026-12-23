@@ -173,6 +173,7 @@ def reconnect(app, draft):
             if title == "Grid":
                 raise RuntimeError("Stale script requested after reconnecting")
             pending.discard(title)
+        check_inspector(app)
         click(app, "Code Editor")
         if draft:
             first, original, text = draft
@@ -190,6 +191,48 @@ def reconnect(app, draft):
 def click(app, label):
     if not wait_for(app, label, pyatspi.ROLE_PUSH_BUTTON).queryAction().doAction(0):
         raise RuntimeError(f"Cannot activate {label!r}")
+
+
+def check_inspector(app):
+    def back_to_library():
+        click(app, "Useful links")
+        wait_for(app, "Useful links", pyatspi.ROLE_HEADING)
+        button = wait_for(app, "My Scripts", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+        if not button.queryAction().doAction(0):
+            raise RuntimeError("Cannot return to the library")
+        wait_for(app, "Just in Affinity 2", pyatspi.ROLE_PUSH_BUTTON)
+
+    def expect_selection():
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            if pyatspi.findDescendant(pyatspi.Registry.getDesktop(0),
+                    lambda n: n.getRole() == pyatspi.ROLE_HEADING
+                    and n.queryText().getText(0, -1) == "Restored Two.js"):
+                return
+            time.sleep(0.1)
+        raise RuntimeError("Inspector did not show the second remote script")
+
+    wait_for(app, "Restored One", pyatspi.ROLE_HEADING)
+    buttons = pyatspi.findAllDescendants(pyatspi.Registry.getDesktop(0),
+        lambda n: n.getRole() == pyatspi.ROLE_PUSH_BUTTON and n.name == "Download to Library")
+    rows = [n.parent for n in buttons if n.parent.getRole() == pyatspi.ROLE_SECTION]
+    if len(rows) != 2 or not rows[1].queryComponent().grabFocus():
+        raise RuntimeError("Cannot focus the second remote script")
+    press_key(0xff0d)
+    expect_selection()
+    back_to_library()
+    expect_selection()
+    click(app, "Done")
+    time.sleep(0.2)
+    press_key(0xff0d)  # Enter on the row focused by the close action.
+    expect_selection()
+    click(app, "Done")
+    back_to_library()
+    wait_for(app, "Download to Library", pyatspi.ROLE_PUSH_BUTTON)
+    if pyatspi.findDescendant(pyatspi.Registry.getDesktop(0),
+            lambda n: n.getRole() == pyatspi.ROLE_PUSH_BUTTON and n.name == "Done"):
+        raise RuntimeError("Closed inspector reopened after navigation")
+    print("Restored script details, keyboard focus and the closed inspector")
 
 
 def check_panel_cancel(app, server):

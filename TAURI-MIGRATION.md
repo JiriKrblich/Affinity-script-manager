@@ -64,7 +64,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 Komponenty vznikají průběžně s příslušnou službou. Zde projít výslednou aplikaci proti referenci z kroku 0.
 
-- [ ] Moje skripty, sledované a pouze v Affinity, oblíbené, aktualizace, komunita, editor, stav Affinity, dokumentace, užitečné odkazy, hlášení problémů a nastavení. Zachovat startovní stránku, sidebar a detaily.
+- [x] Moje skripty, sledované a pouze v Affinity, oblíbené, aktualizace, komunita, editor, stav Affinity, dokumentace, užitečné odkazy, hlášení problémů a nastavení. Zachovat startovní stránku, sidebar a detaily.
 - [ ] Hledání uprostřed, filtry v horní liště, řazení, seznam, kompaktní zobrazení a mřížka. Zkontrolovat hvězdičku, oranžovou aktualizaci na konci řádku, náhledy 16:9, carousel, historii, skeletony, chyby a prázdné stavy.
 - [ ] Přenést Lucide SVG s licencí, oba motivy, barevné odstíny a volitelný skleněný efekt. Přepínače, barevná tlačítka a detaily zůstanou bez efektu. Prověřit WebKit, WebView2 a WebKitGTK včetně zvětšení, dlouhých překladů, klávesnice, fokusu a dialogů.
 - [x] Při rychlém přepínání obrazovek rušit zastaralé požadavky a časovače. Porovnat odezvu s měřením z kroku 0.
@@ -556,3 +556,7 @@ Na Ubuntu ARM64 s WebKitGTK prošly dvě varianty testu nativní debug aplikace 
 ### Sledování při změně hlavní složky a odpojeném disku
 
 Tři regresní testy na macOS před opravou selhaly. Po opravě prošlo všech osm testů `watch::tests` souběžně i jednotlivě. Opakované pokusy o připojení nedostupné složky zachovají frontu událostí z dostupné knihovny. Výměna rolí hlavní a sledované složky vyvolá nové načtení i při stejných cestách. Nahrazení adresáře na stejné cestě se na Unixu pozná podle zařízení a čísla inode. Windows porovnává číslo svazku a 128bitový identifikátor složky přes `FileIdInfo`. Pokud je nelze získat, použije čas vytvoření. V takovém případě může výměna složky při zachování času vytvoření uniknout. Na macOS prošel test přejmenování a opětovného použití cesty i osm testů sledování. Samostatný modul včetně testu s vynuceným shodným časem vytvoření prošel kontrolou typů a Clippy pro Windows x64 GNU. Spuštění na Windows zůstává otevřené. Automatický zápis do Affinity zůstává vypnutý kvůli nejednoznačné identifikaci položek v MCP.
+
+### Návrat do knihovny a ovládání detailu
+
+Každá ze čtyř knihoven si samostatně pamatuje výběr i zavřený detail. Před opravou se po návratu z Užitečných odkazů vybral první skript místo druhého. Dva průchody ve WebKitGTK se simulovaným MCP ověřily zachování druhého skriptu, návrat fokusu na řádek, otevření Enterem a zachování zavřeného panelu. Cíl odkazu pro hlášení problémů ověřil test only_known_destinations_can_be_requested.
