@@ -199,6 +199,9 @@ def check_start_pages(args, env, preferences):
     settings = json.loads(preferences.read_text())
     if not settings["collapsed"]:
         raise RuntimeError("Sidebar toggle was not persisted")
+    library, = Path(env["XDG_DATA_HOME"]).glob("*/MyScripts")
+    initial = library / "000-start.js"
+    initial.write_text("// restored editor")
     for route, label in [("favorites", "Favorites"), ("updates", "Updates"),
                          ("community", "Community"), ("develop", "Code Editor"),
                          ("local", "My Scripts")]:
@@ -222,6 +225,8 @@ def check_start_pages(args, env, preferences):
                 time.sleep(0.1)
             else:
                 raise RuntimeError(f"Did not restore {route} with a collapsed sidebar")
+            if route == "develop":
+                expect_buffer(app, initial.name, initial.read_text())
             print(f"Restored {label} and collapsed sidebar")
         finally:
             stop(app)
@@ -354,6 +359,14 @@ def check_file_drop(app, home, env):
     )
     if background:
         raise RuntimeError("The import modal exposes background controls")
+    press_key(0xff1b)  # Escape
+    wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)
+    if originals != [p.read_bytes() for p in paths]:
+        raise RuntimeError("Changed original files during drag and drop")
+    print("Imported JS and both Affinity archive types offline, skipping the duplicate")
+
+
+def press_key(keysym):
     import ctypes as c
     x11 = c.CDLL("libX11.so.6")
     xt = c.CDLL("libXtst.so.6")
@@ -362,16 +375,48 @@ def check_file_drop(app, home, env):
     if not display:
         raise RuntimeError("Missing Xvfb display")
     try:
-        escape = x11.XKeysymToKeycode(display, 0xff1b)
+        key = x11.XKeysymToKeycode(display, keysym)
         for pressed in (1, 0):
-            xt.XTestFakeKeyEvent(display, escape, pressed, c.c_ulong(0))
+            xt.XTestFakeKeyEvent(display, key, pressed, c.c_ulong(0))
         x11.XFlush(display)
     finally:
         x11.XCloseDisplay(display)
-    wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)
-    if originals != [p.read_bytes() for p in paths]:
-        raise RuntimeError("Changed original files during drag and drop")
-    print("Imported JS and both Affinity archive types offline, skipping the duplicate")
+
+
+def expect_buffer(app, filename, text):
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        area = wait_for(app, "JavaScript", pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
+        name = wait_for(app, "File name", pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
+        if (area.getState().contains(pyatspi.STATE_EDITABLE)
+                and name.queryText().getText(0, -1) == filename
+                and area.queryText().getText(0, -1) == text):
+            return area
+        time.sleep(0.1)
+    raise RuntimeError(f"Incorrect editor buffer for {filename}")
+
+
+def check_editor_buffer(app, env):
+    library, = Path(env["XDG_DATA_HOME"]).glob("*/MyScripts")
+    first = min(library.glob("*.js"), key=lambda path: path.name.lower())
+    original = first.read_text()
+
+    area = expect_buffer(app, first.name, original)
+    deadline = time.monotonic() + 5
+    while not area.getState().contains(pyatspi.STATE_FOCUSED):
+        if time.monotonic() > deadline:
+            raise TimeoutError("Loaded script never received keyboard focus")
+        time.sleep(0.05)
+    draft = "x" + original
+    press_key(ord("x"))
+    expect_buffer(app, first.name, draft)
+    click(app, "Useful links")
+    wait_for(app, "Useful links", pyatspi.ROLE_HEADING)
+    click(app, "Code Editor")
+    expect_buffer(app, first.name, draft)
+    if first.read_text() != original:
+        raise RuntimeError("Returning to the editor wrote an unsaved change")
+    print("Opened the first local script and preserved the unsaved buffer across navigation")
 
 
 def check_profile_recovery(args, env, preferences):
@@ -424,6 +469,8 @@ with TemporaryDirectory() as home:
         editor = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
         if not editor.queryAction().doAction(0):
             raise RuntimeError("Could not activate Code Editor")
+        if os.environ.get("ASM_TEST_DROP") == "1":
+            check_editor_buffer(app, env)
         area = wait_for(app, "JavaScript", pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
         if not area.getState().contains(pyatspi.STATE_EDITABLE):
             raise RuntimeError("Editor is not editable")

@@ -507,5 +507,10 @@ Měření na zdrojích `d0181d6`, stejná virtuální Ubuntu 24.04 ARM64 se 4 CP
 
 - Každá varianta absolvovala třikrát dvojici spuštění. První start s novým profilem a požadavkem POSIX_FADV_DONTNEED pro soubory rozbalené aplikace, druhý se stejným profilem a teplou mezipamětí. Hostitelská a systémová cache zůstala zachována. První start je jen aproximace studeného startu. Rozptyl byl značný, u Electronu 2242 až 9083 ms. Pořadí dvojic bylo Electron, Tauri, Tauri, Electron, Electron, Tauri a poté třikrát upravené Tauri.
 - Oddělená síť bez Affinity, angličtina, výchozí motiv, jediný soubor PerfProbe.js. Xvfb 1600 × 1000 bez akcelerace, okno 1320 × 860. Od vytvoření procesu do vykreslení názvu v řádku knihovny. Po 1,5 s součet RSS procesu a všech jeho potomků, sdílené stránky se započítávají vícekrát.
-- Čtyři přechody do editoru a zpět při každém spuštění. XTest vyslal kliknutí, GDK po 5 ms sledovalo název skriptu v knihovně nebo zelené tlačítko New Script. Jde o čas do viditelného prvku, nikoli do dokončení všech operací. Electron načetl první skript automaticky, Tauri při tomto měření otevřelo prázdný editor. Shodu tohoto chování je ještě potřeba doplnit.
+- Čtyři přechody do editoru a zpět při každém spuštění. XTest vyslal kliknutí, GDK po 5 ms sledovalo název skriptu v knihovně nebo zelené tlačítko New Script. Jde o čas do viditelného prvku, nikoli do dokončení všech operací. Electron načetl první skript automaticky, Tauri při tomto měření otevřelo prázdný editor. Následná úprava editoru níže není zahrnuta v těchto časech.
 - Upravený WASM má na Ubuntu 8 954 196 bajtů. Opakované spuštění a RSS se ve vzorku zlepšily, samotné přechody zůstaly pomalejší než v Electronu. Čísla nelze přenášet na macOS nebo Windows.
+
+### Výchozí soubor editoru
+
+- Při vstupu do prázdného editoru se načte první lokální soubor podle pořadí knihovny. Existující dokument, rozepsaný návrh a výběr z Affinity mají přednost. Pokud při spuštění stále běží čtení knihovny, editor počká na dokončení aktuálního požadavku.
+- Ověřeno na Ubuntu ARM64 v izolovaném WebKitGTK s optimalizovaným WASM. Po importu tří souborů test porovnal název a obsah prvního souboru, napsal znak klávesnicí, přešel na Useful links a po návratu ověřil zachování změny i původního obsahu na disku. Po restartu s Code Editor jako výchozí stránkou se otevřel nově přidaný první soubor.

@@ -317,7 +317,9 @@ fn App() -> impl IntoView {
                 }
                 Err(e) => local_error.set(Some(e)),
             }
-            if !background {
+            // The latest scan may be a watcher refresh that superseded
+            // the initial foreground scan.
+            if scanning.get_untracked() {
                 scanning.set(false);
             }
         })
@@ -424,6 +426,31 @@ fn App() -> impl IntoView {
             }
         });
     };
+    // Only choose an initial document once per visit. A watcher refresh,
+    // a cleared buffer, or an explicit open must never trigger another read.
+    Effect::new(move |handled: Option<bool>| {
+        if page.get() != "develop" {
+            return false;
+        }
+        if handled == Some(true) {
+            return true;
+        }
+        if scanning.get() {
+            return false;
+        }
+        if local.get_untracked()
+            && !busy.get_untracked()
+            && !dirty.get_untracked()
+            && selected.with_untracked(String::is_empty)
+            && filename.with_untracked(String::is_empty)
+            && local_error.with_untracked(Option::is_none)
+            && let Some(file) =
+                local_files.with_untracked(|files| files.first().map(|s| s.file.clone()))
+        {
+            open_source(file, true);
+        }
+        true
+    });
     let editor_message = move || {
         output.with(|value| match value {
             EditorOutput::Saved if !dirty.get() => w.t("editor.saved"),
