@@ -1,0 +1,10 @@
+{
+  "repositories": ["https://example.invalid/registry.json"],
+  "favoriteLocalScripts": ["Grid.js", "grid.js"],
+  "sidebarCollapsed": true,
+  "language": "cs",
+  "editorIndentStyle": "tabs",
+  "editorTabSize": 4,
+  "scriptsDirectory": null,
+  "watchedFolders": []
+}

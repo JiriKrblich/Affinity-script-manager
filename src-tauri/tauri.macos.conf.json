@@ -1,0 +1,10 @@
+{
+  "app": {
+    "windows": [{
+      "title": "Script Manager for Affinity",
+      "width": 1320, "height": 860, "minWidth": 960, "minHeight": 640,
+      "titleBarStyle": "Overlay", "hiddenTitle": true,
+      "trafficLightPosition": { "x": 18, "y": 19 }
+    }]
+  }
+}

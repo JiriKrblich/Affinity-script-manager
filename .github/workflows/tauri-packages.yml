@@ -1,0 +1,133 @@
+name: Tauri packages
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: universal-apple-darwin
+            arch: all
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            arch: x64
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            arch: arm64
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            arch: x64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check standalone Rust sources
+        run: |
+          if [[ -n $(git ls-files -- '*.js' '*.cjs' '*.mjs' 'package.json' 'package-lock.json') ]]; then
+            echo "Unexpected JavaScript or npm source in checkout" >&2
+            exit 1
+          fi
+          for path in package.json package-lock.json main.js index.html node_modules; do
+            if [[ -e "$path" ]]; then
+              echo "Unexpected Electron input: $path" >&2
+              exit 1
+            fi
+          done
+      - name: Install Linux packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libxtst6 libfuse2t64 xvfb xauth gir1.2-gtk-3.0 dbus-x11 at-spi2-core python3-pyatspi
+      - name: Install Rust build tools
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            rustup set default-host "${{ matrix.target }}"
+          fi
+          rustup default stable
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            rustc -vV | grep -F "host: ${{ matrix.target }}"
+          fi
+          rustup target add wasm32-unknown-unknown
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          else
+            rustup target add "${{ matrix.target }}"
+          fi
+          cargo install tauri-cli --version '=2.13.1' --locked
+          cargo install trunk --version '=0.22.3' --locked
+      - name: Build installer
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export APPLE_SIGNING_IDENTITY=-
+          fi
+          bash build.sh "${{ matrix.arch }}"
+      - name: Verify the three macOS disk images
+        if: runner.os == 'macOS'
+        env:
+          ASM_TEST_MAC_LAUNCH: native
+        run: |
+          for target in x86_64-apple-darwin aarch64-apple-darwin universal-apple-darwin; do
+            bash .github/tests/macos-bundle.sh "$target"
+          done
+      - name: Test native logic
+        run: |
+          cargo test --locked -p asm-ui
+          cargo test --locked --workspace --exclude asm-ui
+      - name: Check script sharing with a private X11 clipboard
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: xvfb-run -a env ASM_PRIVATE_XVFB=1 cargo test --locked -p affinity-script-manager share::tests::isolated_clipboard_handoff -- --ignored --exact
+      - name: Inspect webview assets
+        run: cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
+      - name: Verify the macOS development WebView
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: python3 .github/tests/macos-dev.py
+      - name: Verify NSIS, WebView2 and Electron profile migration
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
+        shell: powershell
+        env:
+          ASM_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./.github/tests/windows-webview.ps1 -Target '${{ matrix.target }}'
+      - name: Open the packaged Linux editor
+        if: runner.os == 'Linux'
+        run: |
+          images=(target/${{ matrix.target }}/release/bundle/appimage/*.AppImage)
+          [[ ${#images[@]} == 1 && -f "${images[0]}" ]] || exit 1
+          chmod +x "${images[0]}"
+          run_editor_test() {
+            sudo unshare -n -- sh -ec 'ip link set lo up; exec "$@"' sh \
+              runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_DROP="$2" ASM_TEST_RESTART="$1" ASM_TEST_FUSE="$3" \
+              timeout 120s dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
+          }
+          run_editor_test 0 1 0
+          if [[ -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]]; then
+            run_editor_test 1 0 1
+          else
+            echo "::notice::FUSE unavailable on this runner. Running restart and migration tests in extraction mode."
+            run_editor_test 1 0 0
+          fi
+      - name: Preserve test packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Script-Manager-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            target/*-apple-darwin/release/bundle/dmg/*.dmg
+            target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
