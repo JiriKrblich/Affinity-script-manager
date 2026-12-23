@@ -257,6 +257,10 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 
 ## Záznam ověření
 
+- Na macOS ověřeno zveřejnění importu bez přepsání existujícího adresáře. Pokud mezitím jiná instance dokončí stejný import, zůstane zachovaná první publikovaná kopie včetně následných úprav. Samostatná kontrola typů ověřila volání MoveFileW pro x86_64-pc-windows-gnu. Běh na Windows zbývá.
+- Před přejmenováním se kontroluje obsah skriptů, záloh, dokumentace, konfigurace a exportu předvoleb. Testy pokryly nový soubor, změnu při stejné délce a přerušení procesu až po zápisu značky do dočasného adresáře. Po pádu může zůstat pracovní kopie. Nový import ji ignoruje a čte aktuální zdroj.
+- Změny oblíbených, repozitářů a sledovaných složek v Tauri sdílejí zámek `.config.lock` vedle `config.json`. Při souběhu dvou procesů se druhý zápis odmítne a lze jej opakovat. Zámek neřídí původní Electron.
+
 - Obnova po poškození `active-profile.json` prošla v izolovaném WebKitGTK na Ubuntu ARM64 bez Zenity. Výběr původního profilu vyžádal potvrzení GTK, obnovil stránku My Scripts a nezměnil obsah předvoleb. Automatický test běží v `.github/tests/linux-webview.py` při `ASM_TEST_RESTART=1`. Nativní testy pokrývají také poškození značky importu, konfigurace a předvoleb. Změna oblíbených nesmí obnovit chybějící konfiguraci importu prázdnými daty.
 
 - Všech 49 příkazů vracejících `Result` sdílí `CommandError`, dalších pět vrací přímo hodnotu nebo nic. Test `fallible_commands_use_shared_errors` čte signatury pomocí syn. Kontroly balíčku ověřily CSP a tři oprávnění hlavního okna. Testy navigace, pevných cílů, kontaktů autorů a přístupu ke sledovaným složkám prošly.

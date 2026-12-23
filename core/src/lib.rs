@@ -17,6 +17,8 @@ pub mod legacy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod library;
 pub mod listing;
+#[cfg(not(target_arch = "wasm32"))]
+mod lock;
 pub mod metadata;
 pub mod preferences;
 #[cfg(not(target_arch = "wasm32"))]

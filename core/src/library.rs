@@ -1,4 +1,5 @@
 //! An editor library is rooted at a directory chosen by the native application.
+use crate::lock::ExclusiveLock;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -19,19 +20,9 @@ pub(crate) fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, (
         .map_err(|_| io::Error::other("Library write lock unavailable"))
 }
 
-pub(crate) struct DirectoryLock(fs::File);
-
-impl Drop for DirectoryLock {
-    fn drop(&mut self) {
-        // A concurrent process launch can briefly inherit a duplicate handle.
-        // Release the lock at the end of the mutation even if that copy lives on.
-        let _ = self.0.unlock();
-    }
-}
-
 // Keep the handle alive until the last mutation, including backup and rollback.
 // Never wait for another process while holding a second directory lock.
-pub(crate) fn lock_directory(dir: &Path) -> io::Result<DirectoryLock> {
+pub(crate) fn lock_directory(dir: &Path) -> io::Result<ExclusiveLock> {
     crate::legacy::check(dir)?;
     #[cfg(unix)]
     let file = fs::File::open(dir)?;
@@ -47,14 +38,10 @@ pub(crate) fn lock_directory(dir: &Path) -> io::Result<DirectoryLock> {
             .write(true)
             .open(std::env::temp_dir().join(format!("asm-library-{key}.lock")))?
     };
-    file.try_lock().map_err(|error| match error {
-        fs::TryLockError::WouldBlock => io::Error::new(
-            io::ErrorKind::WouldBlock,
-            "Another Script Manager is changing this folder. Retry when it finishes.",
-        ),
-        fs::TryLockError::Error(e) => e,
-    })?;
-    Ok(DirectoryLock(file))
+    ExclusiveLock::acquire(
+        file,
+        "Another Script Manager is changing this folder. Retry when it finishes.",
+    )
 }
 
 pub(crate) fn validate(file: &str) -> io::Result<()> {
@@ -272,7 +259,7 @@ mod tests {
     fn duplicate_descriptor_cannot_keep_finished_mutation_locked() {
         let dir = tempfile::tempdir().unwrap();
         let guard = lock_directory(dir.path()).unwrap();
-        let duplicate = guard.0.try_clone().unwrap();
+        let duplicate = guard.duplicate().unwrap();
         assert!(lock_directory(dir.path()).is_err());
         drop(guard);
         let _next = lock_directory(dir.path()).unwrap();

@@ -731,9 +731,24 @@ pub fn update_configuration<T>(
     let _guard = CONFIG_LOCK
         .lock()
         .map_err(|_| io::Error::other("Configuration lock failed"))?;
+    fs::create_dir_all(root)?;
+    // config.json itself is replaced atomically. Use a stable sibling so
+    // concurrent instances lock the same file across replacements.
+    let path = root.join(".config.lock");
+    let file = match fs::File::create_new(&path) {
+        Ok(new) => new,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            regular(&path)?;
+            fs::File::options().read(true).write(true).open(path)?
+        }
+        Err(e) => return Err(e),
+    };
+    let _lock = crate::lock::ExclusiveLock::acquire(
+        file,
+        "Another Script Manager is changing this profile. Retry when it finishes.",
+    )?;
     let mut config = configuration(root)?;
     let result = change(&mut config)?;
-    fs::create_dir_all(root)?;
     atomic_json(&root.join("config.json"), &config)?;
     Ok(result)
 }
@@ -761,6 +776,36 @@ pub fn toggle(root: &Path, name: &str) -> io::Result<Vec<String>> {
 #[cfg(test)]
 mod favorite_tests {
     use super::*;
+    #[test]
+    fn concurrent_profile_edits_do_not_lose_watched_folders_or_favorites() {
+        const CHILD: &str = "ASM_TEST_PROFILE_WRITER";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let root = PathBuf::from(root);
+            let error = crate::watched::native::add(&root, &root.join("watched")).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let watched = root.join("watched");
+        fs::create_dir(&watched).unwrap();
+        update_configuration(root, |cfg| {
+            cfg["favoriteScripts"] = json!(["grid"]);
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact","profile::favorite_tests::concurrent_profile_edits_do_not_lose_watched_folders_or_favorites"])
+                .env(CHILD,root).output()?;
+            assert!(child.status.success(),"{child:?}");
+            assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
+            Ok(())
+        }).unwrap();
+        crate::watched::native::add(root, &watched).unwrap();
+        assert_eq!(favorites(root).unwrap(), ["grid"]);
+        assert_eq!(
+            configuration(root).unwrap()["watchedFolders"],
+            json!([watched.canonicalize().unwrap()])
+        );
+    }
+
     #[test]
     fn remove_legacy_favorite_permanently() {
         let d = tempfile::tempdir().unwrap();
