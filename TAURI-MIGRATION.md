@@ -659,3 +659,7 @@ Na macOS při opakovaném sestavení asm-core bez změn Cargo knihovnu znovu nep
 Test Windows po spuštění Electronu 1.4.2 a kontrole izolovaného importu znovu otevírá nainstalovaný Tauri build. Oba profily mají stejný název skriptu s diakritikou a odlišný obsah. Test vybírá profil v nastavení, potvrzuje pouze odpovídající dialog daného procesu, kontroluje výběr na disku a otisk kopie. Po restartu čte obsah z editoru a ověřuje zachování původních souborů obou profilů.
 
 Na macOS prošel rozbor PowerShellu a lokální test funkce Assert-ProfileCopy pro obě jména profilu včetně odmítnutí nesprávného profilu a změněného obsahu. Ovládání WebView2, nativního dialogu a spuštění instalátoru zbývá ověřit na Windows.
+
+### Živé ověření parametrů knihovny (#40)
+
+`live_library_capabilities` kontroluje ve schématech MCP typy odesílaných argumentů a případné nové povinné parametry. Na běžícím Affinity na macOS výpis `list_library_scripts` neinzeroval žádný argument, `read_library_script` pouze povinný `title` a `save_script_to_library` pouze povinné `title`, `description` a `code`. Žádný z nich neinzeroval výběr kategorie ani ID konkrétního skriptu. Test schémat do knihovny nezapisuje a neprokazuje bezpečné nahrazení položky. Prošlo všech 34 testů asm-affinity včetně živých kontrol.

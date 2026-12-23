@@ -654,6 +654,8 @@ async fn live_library_capabilities() {
             tool["name"].as_str(),
             Some(
                 "save_script_to_library"
+                    | "read_library_script"
+                    | "list_library_scripts"
                     | "render_spread"
                     | "execute_script"
                     | "list_sdk_documentation"
@@ -662,10 +664,45 @@ async fn live_library_capabilities() {
             println!("{tool}");
         }
     }
-    for required in ["save_script_to_library", "execute_script", "render_spread"] {
-        assert!(
-            tools.iter().any(|tool| tool["name"] == required),
-            "Missing {required}"
-        );
+    // Validate the arguments we send without saving or executing user code.
+    // Additional optional parameters remain compatible.
+    let arguments: &[(&str, &[(&str, &str)])] = &[
+        ("list_library_scripts", &[]),
+        ("read_library_script", &[("title", "string")]),
+        (
+            "save_script_to_library",
+            &[
+                ("title", "string"),
+                ("description", "string"),
+                ("code", "string"),
+            ],
+        ),
+        ("execute_script", &[("script", "string")]),
+        (
+            "render_spread",
+            &[
+                ("document_session_uuid", "string"),
+                ("spread_index", "number"),
+            ],
+        ),
+    ];
+    for &(name, sent) in arguments {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .unwrap_or_else(|| panic!("Missing {name}"));
+        let schema = &tool["inputSchema"];
+        assert_eq!(schema["type"], "object", "{name}");
+        for &(key, kind) in sent {
+            assert_eq!(schema["properties"][key]["type"], kind, "{name}.{key}");
+        }
+        if let Some(required) = schema.get("required") {
+            for key in required.as_array().expect("required must be an array") {
+                assert!(
+                    sent.iter().any(|&(field, _)| key == field),
+                    "{name} now requires an unsupported argument {key}"
+                );
+            }
+        }
     }
 }
