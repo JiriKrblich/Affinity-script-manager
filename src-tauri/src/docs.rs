@@ -19,17 +19,34 @@ struct Stored {
 pub struct Service {
     current: tokio::sync::Mutex<Option<Stored>>,
     jobs: Jobs,
+    index: Jobs,
     progress: Mutex<(usize, usize)>,
 }
 
-#[tauri::command]
-pub fn docs_begin(state: State<'_, Service>) -> u32 {
-    state.jobs.begin()
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    Index,
+    Content,
+}
+
+impl Service {
+    fn requests(&self, scope: Scope) -> &Jobs {
+        match scope {
+            Scope::Index => &self.index,
+            Scope::Content => &self.jobs,
+        }
+    }
 }
 
 #[tauri::command]
-pub fn docs_cancel(state: State<'_, Service>, ticket: u32) {
-    state.jobs.cancel(ticket);
+pub fn docs_begin(state: State<'_, Service>, scope: Scope) -> u32 {
+    state.requests(scope).begin()
+}
+
+#[tauri::command]
+pub fn docs_cancel(state: State<'_, Service>, scope: Scope, ticket: u32) {
+    state.requests(scope).cancel(ticket);
 }
 
 struct Progress<'a>(&'a Mutex<(usize, usize)>);
@@ -100,42 +117,66 @@ impl Service {
 pub fn docs_progress(state: State<'_, Service>) -> (usize, usize) {
     state.progress()
 }
+// Keep transport errors inside the job so cancellation never reads the cache.
+async fn read_or_cached<T>(
+    jobs: &Jobs,
+    ticket: u32,
+    remote: impl Future<Output = Result<T, String>>,
+    profile: impl FnOnce() -> Result<PathBuf, String>,
+    select: impl FnOnce(Vec<docs::Topic>) -> Option<T>,
+) -> Result<(T, Option<String>), CommandError> {
+    match jobs
+        .run(ticket, async { Ok(remote.await) })
+        .await
+        .map_err(CommandError::Documentation)?
+    {
+        Ok(value) => Ok((value, None)),
+        Err(error) => {
+            let root = profile().map_err(CommandError::Profile)?;
+            cache::load(&root)
+                .and_then(|s| select(s.topics).map(|value| (value, Some(s.version))))
+                .ok_or(CommandError::Affinity(error))
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn docs_list(
     app: AppHandle,
     bridge: State<'_, Bridge>,
+    state: State<'_, Service>,
+    ticket: u32,
 ) -> Result<(Vec<String>, Option<String>), CommandError> {
-    match bridge.sdk_titles().await {
-        Ok(list) => Ok((list, None)),
-        Err(e) => {
-            let s = cache::load(&crate::profiles::active(&app).map_err(CommandError::Profile)?)
-                .ok_or(CommandError::Affinity(e))?;
-            Ok((
-                s.topics.into_iter().map(|t| t.title).collect(),
-                Some(s.version),
-            ))
-        }
-    }
+    read_or_cached(
+        &state.index,
+        ticket,
+        bridge.sdk_titles(),
+        || crate::profiles::active(&app),
+        |topics| Some(topics.into_iter().map(|t| t.title).collect()),
+    )
+    .await
 }
 #[tauri::command]
 pub async fn docs_read(
     app: AppHandle,
     bridge: State<'_, Bridge>,
+    state: State<'_, Service>,
+    ticket: u32,
     title: String,
 ) -> Result<(String, Option<String>), CommandError> {
-    let (content, cached) = match bridge.sdk_topic(&title).await {
-        Ok(text) => (text, None),
-        Err(e) => {
-            let s = cache::load(&crate::profiles::active(&app).map_err(CommandError::Profile)?)
-                .ok_or_else(|| CommandError::Affinity(e.clone()))?;
-            let topic = s
-                .topics
+    let (content, cached) = read_or_cached(
+        &state.jobs,
+        ticket,
+        bridge.sdk_topic(&title),
+        || crate::profiles::active(&app),
+        |topics| {
+            topics
                 .into_iter()
                 .find(|t| t.title == title)
-                .ok_or(CommandError::Affinity(e))?;
-            (topic.content, Some(s.version))
-        }
-    };
+                .map(|t| t.content)
+        },
+    )
+    .await?;
     Ok((docs::render(&content), cached))
 }
 #[tauri::command]
@@ -213,6 +254,55 @@ fn export(path: &Path, snapshot: &Snapshot) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn leaving_reader_cancels_only_content_and_offline_index_still_loads() {
+        let service = Service::default();
+        let root = tempfile::tempdir().unwrap();
+        let snapshot = Snapshot {
+            version: "3.1".into(),
+            captured_at: "2026-10-30".into(),
+            topics: vec![docs::Topic {
+                title: "nodes.js".into(),
+                content: "class Node {}".into(),
+            }],
+        };
+        cache::publish(root.path(), &["nodes.js".into()], &snapshot).unwrap();
+        let index = service.requests(Scope::Index).begin();
+        let content = service.requests(Scope::Content).begin();
+        let mut read = Box::pin(read_or_cached::<String>(
+            &service.jobs,
+            content,
+            std::future::pending(),
+            || panic!("cancelled read accessed profile"),
+            |_| None,
+        ));
+        assert!(futures_util::poll!(&mut read).is_pending());
+        service.requests(Scope::Content).cancel(content);
+        assert!(matches!(
+            futures_util::poll!(&mut read),
+            std::task::Poll::Ready(Err(CommandError::Documentation(_)))
+        ));
+        let offline = async { Err("offline".to_owned()) };
+        let profile = || Ok(root.path().to_owned());
+        let list = read_or_cached(&service.index, index, offline, profile, |topics| {
+            Some(topics.into_iter().map(|t| t.title).collect::<Vec<_>>())
+        })
+        .await
+        .unwrap();
+        assert_eq!(list, (vec!["nodes.js".to_owned()], Some("3.1".into())));
+        let topic = read_or_cached(
+            &service.jobs,
+            service.jobs.begin(),
+            async { Err("offline".into()) },
+            profile,
+            |topics| topics.into_iter().next().map(|t| t.content),
+        )
+        .await
+        .unwrap();
+        assert_eq!(topic, ("class Node {}".into(), Some("3.1".into())));
+    }
+
     #[tokio::test]
     async fn cancelled_work_never_advances_to_export_and_late_cancel_is_ignored() {
         let service = Service::default();
