@@ -39,6 +39,36 @@ pub fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
     Ok(())
 }
 
+/// A concurrent first launch or explicit profile switch takes precedence.
+pub fn initialize_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    match staged_json(path, value)?.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e.error),
+    }
+}
+
+pub fn has_scripts(dir: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+        Ok(meta) if !meta.is_dir() => return Err(invalid("Expected a script directory")),
+        Ok(_) => {}
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry
+            .path()
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("js"))
+            && entry.file_type()?.is_file()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
     let path = root.join(SETTINGS);
     // A published import always has preferences. Only a fresh native
@@ -53,11 +83,7 @@ pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
         // Electron chooses the system language once. Never replace settings
         // saved concurrently by another launch.
         fs::create_dir_all(root)?;
-        match staged_json(&path, &initial)?.persist_noclobber(&path) {
-            Ok(_) => return Ok(initial),
-            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => (),
-            Err(e) => return Err(e.error),
-        }
+        initialize_json(&path, &initial)?;
     }
     existing_preferences(root)
 }
@@ -316,9 +342,12 @@ fn migrate_with(
         return Err(invalid("Invalid Electron profile"));
     }
     let config = source.join("config.json");
-    regular(&config)?;
-    let original = fs::read(&config)?;
-    let mut conf = serde_json::from_slice(&original)?;
+    let original = optional_file(&config, |path| fs::read(path))?;
+    let mut conf = match &original {
+        Some(bytes) => serde_json::from_slice(bytes)?,
+        None if has_scripts(&source.join("MyScripts"))? => json!({}),
+        None => return Err(invalid("Missing Electron configuration")),
+    };
     normalize_config(&mut conf)?;
     let (custom_folder, missing_folders) = import_folders(&mut conf, source, dest)?;
     let export_path = source.join(EXPORT);
@@ -350,7 +379,9 @@ fn migrate_with(
         regular(&sdk)?;
         fs::copy(&sdk, root.join("sdk_docs_snapshot.json"))?;
     }
-    fs::write(root.join("config.electron.json"), &original)?;
+    if let Some(bytes) = &original {
+        fs::write(root.join("config.electron.json"), bytes)?;
+    }
     atomic_json(&root.join("config.json"), &conf)?;
     save_preferences(root, &pref)?;
     let report = Report {
@@ -373,8 +404,7 @@ fn migrate_with(
         }
     }
     use crate::relocation::native::fingerprint;
-    regular(&config)?;
-    if fs::read(&config)? != original
+    if optional_file(&config, |path| fs::read(path))? != original
         || optional_file(&export_path, read_json)? != workspace
         || optional_file(&sdk, fingerprint)?
             != optional_file(&root.join("sdk_docs_snapshot.json"), fingerprint)?

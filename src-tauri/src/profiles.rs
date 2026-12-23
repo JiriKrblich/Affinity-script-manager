@@ -40,6 +40,13 @@ impl Session {
         Self(std::sync::RwLock::new(current(base)))
     }
 
+    pub fn launch(base: &Path, legacy: &Path) -> Self {
+        match auto_import(base, legacy) {
+            Ok(()) => Self::open(base),
+            Err(error) => Self(std::sync::RwLock::new(Err(error.to_string()))),
+        }
+    }
+
     fn name(&self) -> Result<String, String> {
         self.0
             .read()
@@ -50,6 +57,49 @@ impl Session {
     fn directory(&self, base: &Path) -> Result<PathBuf, String> {
         resolve(base, &self.name()?).map(|(path, _)| path)
     }
+}
+
+// Prefer an actual library over an empty Electron installation. A configured
+// external path still matters when its drive is disconnected at launch.
+fn auto_import(base: &Path, legacy: &Path) -> io::Result<()> {
+    for file in [ACTIVE, "preferences.json", "config.json"] {
+        if base.join(file).try_exists()? {
+            return Ok(());
+        }
+    }
+    if profile::has_scripts(&base.join("MyScripts"))? {
+        return Ok(());
+    }
+
+    let mut folders = None;
+    let mut selected = None;
+    for name in SOURCES {
+        let source = legacy.join(name);
+        if profile::has_scripts(&source.join("MyScripts"))? {
+            selected = Some(name);
+            break;
+        }
+        let path = source.join("config.json");
+        if path.try_exists()? {
+            let config = profile::read_json(&path)?;
+            if config["scriptsDirectory"]
+                .as_str()
+                .is_some_and(|p| Path::new(p).is_absolute())
+                || config["watchedFolders"]
+                    .as_array()
+                    .is_some_and(|dirs| !dirs.is_empty())
+            {
+                folders.get_or_insert(name);
+            }
+        }
+    }
+    if let Some(name) = selected.or(folders) {
+        let dest = imported(base, name).map_err(io::Error::other)?;
+        profile::migrate(&legacy.join(name), &dest, &locale())?;
+        describe(base, legacy, name.into()).map_err(io::Error::other)?;
+        profile::initialize_json(&base.join(ACTIVE), &name)?;
+    }
+    Ok(())
 }
 
 fn resolve(base: &Path, name: &str) -> Result<(PathBuf, Option<Report>), String> {
@@ -110,6 +160,7 @@ fn choices(base: &Path, legacy: &Path) -> Vec<String> {
     for source in SOURCES {
         if imported(base, source).is_ok_and(|dir| dir.join("migration-v1.json").is_file())
             || legacy.join(source).join("config.json").is_file()
+            || legacy.join(source).join("MyScripts").is_dir()
         {
             profiles.push(source.into());
         }
@@ -219,6 +270,79 @@ pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, Co
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn first_launch_prefers_scripts_and_preserves_later_edits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("native");
+        let legacy = tmp.path().join("legacy");
+        for name in SOURCES {
+            let path = legacy.join(name);
+            fs::create_dir_all(path.join("MyScripts")).unwrap();
+            fs::write(path.join("config.json"), "{}").unwrap();
+        }
+        let source = legacy.join(SOURCES[1]).join("MyScripts/test.js");
+        fs::write(&source, "old").unwrap();
+        let session = Session::launch(&base, &legacy);
+        assert_eq!(session.name().unwrap(), SOURCES[1]);
+        let file = session.directory(&base).unwrap().join("MyScripts/test.js");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "old");
+        fs::write(&file, "new").unwrap();
+        let restarted = Session::launch(&base, &legacy);
+        assert_eq!(restarted.name().unwrap(), SOURCES[1]);
+        assert_eq!(fs::read_to_string(file).unwrap(), "new");
+        assert_eq!(fs::read_to_string(source).unwrap(), "old");
+        restarted.switch(&base, &legacy, DEFAULT.into()).unwrap();
+        assert_eq!(Session::launch(&base, &legacy).name().unwrap(), DEFAULT);
+    }
+
+    #[test]
+    fn first_launch_links_custom_and_offline_watched_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("native");
+        let legacy = tmp.path().join("legacy");
+        let source = legacy.join(SOURCES[0]);
+        let custom = tmp.path().join("custom");
+        let offline = tmp.path().join("offline");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir(&custom).unwrap();
+        fs::write(custom.join("test.js"), "linked").unwrap();
+        profile::atomic_json(
+            &source.join("config.json"),
+            &serde_json::json!({
+                "scriptsDirectory": custom, "watchedFolders": [offline],
+                "editorTabSize": 4
+            }),
+        )
+        .unwrap();
+        let session = Session::launch(&base, &legacy);
+        let dir = session.directory(&base).unwrap();
+        assert_eq!(resolve_library(&dir, false).unwrap(), custom);
+        assert!(!dir.join("MyScripts/test.js").exists());
+        assert_eq!(
+            profile::configuration(&dir).unwrap()["watchedFolders"],
+            serde_json::json!([offline])
+        );
+        assert!(!offline.exists());
+        assert_eq!(session.startup(&base, &legacy).preferences.tab_size, 4);
+    }
+
+    #[test]
+    fn first_launch_accepts_orphan_scripts_but_keeps_existing_native_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("native");
+        let legacy = tmp.path().join("legacy");
+        let dir = legacy.join(SOURCES[1]).join("MyScripts");
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(Session::launch(&base, &legacy).name().unwrap(), DEFAULT);
+        fs::write(dir.join("test.js"), "old").unwrap();
+        let used = tmp.path().join("existing");
+        fs::create_dir_all(used.join("MyScripts")).unwrap();
+        fs::write(used.join("MyScripts/keep.js"), "new").unwrap();
+        assert_eq!(Session::launch(&used, &legacy).name().unwrap(), DEFAULT);
+        assert_eq!(Session::launch(&base, &legacy).name().unwrap(), SOURCES[1]);
+        assert!(!dir.parent().unwrap().join("config.json").exists());
+    }
 
     #[test]
     #[ignore = "reads Electron profiles beside ASM_LEGACY_SDK_ROOT into a temporary directory"]

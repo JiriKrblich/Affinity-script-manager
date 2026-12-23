@@ -742,6 +742,31 @@ def check_profile_import(args, env):
     (source / "docs_versions/1.json").write_bytes(b"{}")
     (source / "sdk_docs_snapshot.json").write_bytes(b'{"topics":[]}')
 
+    # A fresh upgrade must discover this library without opening Settings.
+    # Keep the existing native workspace below for the manual switch test.
+    fresh = Path(env["XDG_DATA_HOME"]) / "first-upgrade"
+    upgrade = dict(env, XDG_DATA_HOME=str(fresh))
+    for launch in range(2):
+        app = subprocess.Popen(args, env=upgrade, start_new_session=True)
+        try:
+            wait_for(app, "Migrated", pyatspi.ROLE_HEADING)
+            pointer, = fresh.glob("*/active-profile.json")
+            if json.loads(pointer.read_text()) != name:
+                raise RuntimeError("Wrong automatic upgrade profile")
+            copy, = pointer.parent.glob("import-*/MyScripts/Migrated.js")
+            settings = json.loads((copy.parents[1] / "config.json").read_text())
+            if settings["watchedFolders"] != config["watchedFolders"]:
+                raise RuntimeError("Automatic upgrade lost a watched folder")
+            if copy.read_bytes() != (b"// updated" if launch else script.read_bytes()):
+                raise RuntimeError("Unexpected automatic import content")
+        finally:
+            stop(app)
+        if not launch:
+            copy.write_bytes(b"// updated")
+    if script.read_bytes() != b"// original\r\n" or (source / "Offline").exists():
+        raise RuntimeError("Automatic import changed the original library")
+    print("Automatic upgrade restored scripts and folders, keeping edits across restart")
+
     def switch_to(app, target, key):
         click(app, "App Settings")
         click(app, "Script folders")

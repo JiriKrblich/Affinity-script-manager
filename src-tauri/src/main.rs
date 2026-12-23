@@ -161,8 +161,11 @@ fn main() {
     builder
         .setup(|app| {
             use tauri::Manager;
-            app.manage(profiles::Session::open(&app.path().app_data_dir()?));
             let root = app.path().config_dir()?;
+            app.manage(profiles::Session::launch(
+                &app.path().app_data_dir()?,
+                &root,
+            ));
             asm_core::legacy::register(
                 profiles::SOURCES
                     .iter()

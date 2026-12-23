@@ -674,3 +674,9 @@ V Ubuntu ARM64 bez Node a npm proběhl z archivu zdrojů překlad pro x86_64-pc-
 | --- | --- |
 | x64 | `fc3a4d45ba71acebbfbf59da509ea186df9981136f701c941ab10a9d7bc3ea7f` |
 | ARM64 | `a1ecb8d724751a5989a4053199207f6590c1b3a639a5603e010cd04e6a06036e` |
+
+### Automatická migrace při prvním spuštění
+
+Prázdný profil Tauri hledá ve známých profilech Electronu skripty v MyScripts, potom nastavenou hlavní složku nebo sledované složky. Při shodě má přednost Script Manager for Affinity před affinity-script-manager. Explicitní výběr, vlastní skripty a uložená nastavení Tauri mají přednost před automatickým importem. Ostatní profily zůstávají dostupné v nastavení. Kopie výchozí knihovny zůstává oddělená, externí složky zůstávají propojené.
+
+Na macOS nové testovací ID zobrazilo bez výběru profilu 71 místních skriptů a po připojení 118 položek v Affinity. Všech 71 souborů, tři dokumentační soubory a záloha config.json odpovídaly původním bajtům. Export workspace-v1.json chyběl, takže se pro vzhled použily výchozí hodnoty. Prošlo 11 testů profilu aplikace a 18 testů jádra. Na Ubuntu ARM64 prošel automatický import, zachování změny po restartu a přepnutí zpět. První kombinovaný běh vypršel při čekání na uložení sbaleného panelu. Samostatný i opakovaný kombinovaný běh prošly.
