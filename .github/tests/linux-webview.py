@@ -742,6 +742,21 @@ def check_profile_import(args, env):
     app = subprocess.Popen(args, env=env, start_new_session=True)
     try:
         wait_for(app, "Migrated", pyatspi.ROLE_HEADING)
+        # Simulate another instance choosing the next startup profile. The
+        # active window must still load and edit the imported workspace.
+        pointer.write_text(json.dumps("Tauri"))
+        click(app, "Toggle sidebar")
+        deadline = time.monotonic() + 5
+        while json.loads((imported / "preferences.json").read_text())["collapsed"]:
+            if time.monotonic() > deadline:
+                raise TimeoutError("Running instance lost its selected profile")
+            time.sleep(0.1)
+        if prefs.read_bytes() != native or json.loads(pointer.read_text()) != "Tauri":
+            raise RuntimeError("Running instance modified the other profile or startup choice")
+        click(app, "Code Editor")
+        expect_buffer(app, "Migrated.js", "// original\n")
+        print("Kept editor and settings on the open profile after another startup choice")
+        pointer.write_text(json.dumps(name))
         switch_to(app, "Tauri", 0xff52)
         wait_for(app, "000-start", pyatspi.ROLE_HEADING)
         if (prefs.read_bytes() != native or (source / "config.json").read_bytes() != original
