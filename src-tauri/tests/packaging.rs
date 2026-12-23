@@ -89,3 +89,66 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
     }
     assert_eq!((js, wasm), (1, 1));
 }
+
+#[test]
+fn webview_permissions_are_local_and_minimal() {
+    use serde_json::{Value, json};
+    let native = root().join("src-tauri");
+    let config: Value =
+        serde_json::from_slice(&fs::read(native.join("tauri.conf.json")).unwrap()).unwrap();
+    let security = &config["app"]["security"];
+    assert_eq!(
+        security["capabilities"],
+        json!([{
+            "identifier":"main-window",
+            "windows":["main"],
+            "permissions":["core:window:allow-start-dragging","core:event:allow-listen","core:event:allow-unlisten"]
+        }])
+    );
+    assert!(security.get("devCsp").is_none());
+    assert!(
+        security
+            .get("dangerousDisableAssetCspModification")
+            .is_none()
+    );
+    let mut directives = std::collections::BTreeMap::new();
+    for directive in security["csp"].as_str().unwrap().split(';') {
+        let mut words = directive.split_whitespace();
+        let name = words.next().unwrap();
+        assert!(directives.insert(name, words.collect::<Vec<_>>()).is_none());
+    }
+    assert_eq!(directives["default-src"], ["'self'"]);
+    assert_eq!(directives["script-src"], ["'self'", "'wasm-unsafe-eval'"]);
+    assert_eq!(
+        directives["connect-src"],
+        ["ipc:", "http://ipc.localhost", "'self'"]
+    );
+    assert_eq!(
+        directives["img-src"],
+        [
+            "'self'",
+            "data:",
+            "blob:",
+            "https://raw.githubusercontent.com"
+        ]
+    );
+    assert_eq!(directives["style-src"], ["'self'", "'unsafe-inline'"]);
+    for key in ["base-uri", "form-action", "object-src", "frame-src"] {
+        assert_eq!(directives[key], ["'none'"]);
+    }
+    assert_eq!(directives.len(), 9);
+    for entry in fs::read_dir(native).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy();
+        if name
+            .strip_prefix("tauri.")
+            .is_some_and(|suffix| suffix.ends_with(".conf.json"))
+        {
+            let overlay: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert!(
+                overlay["app"].get("security").is_none(),
+                "{name} overrides webview policy"
+            );
+        }
+    }
+}
