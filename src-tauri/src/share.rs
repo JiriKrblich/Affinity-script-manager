@@ -74,6 +74,84 @@ pub async fn prepare_issue(
 mod tests {
     use super::*;
     #[tokio::test]
+    #[ignore = "requires a running Affinity library with a script"]
+    async fn live_affinity_draft() {
+        let bridge = asm_affinity::Bridge::default();
+        let title = bridge.titles().await.unwrap().into_iter().next().unwrap();
+        let mut original = String::new();
+        let draft = draft_for(
+            Source::Affinity(title),
+            async |_| unreachable!(),
+            async |name| {
+                original = bridge.read(name).await?;
+                Ok(original.clone())
+            },
+        )
+        .await
+        .unwrap();
+        let mut copied = false;
+        let mut opened = false;
+        present(
+            draft,
+            |body| {
+                assert!(!original.is_empty() && body.contains(&original));
+                copied = true;
+                Ok(())
+            },
+            |link| {
+                let url = tauri::Url::parse(link).unwrap();
+                assert_eq!(url.host_str(), Some("github.com"));
+                assert_eq!(url.query_pairs().count(), 1);
+                assert_eq!(url.query_pairs().next().unwrap().0, "title");
+                opened = true;
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(copied && opened);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run under a private Xvfb display"]
+    fn isolated_clipboard_handoff() {
+        assert_eq!(std::env::var("ASM_PRIVATE_XVFB").as_deref(), Ok("1"));
+        let clipboard = SystemClipboard::default();
+        let code = "// Příliš žluťoučký 🦀\nconst x = '⟨⟩';";
+        let draft = Draft::new(code, "Local.js").unwrap();
+        let expected = draft.body.clone();
+        let mut received = None;
+        present(
+            Some(draft),
+            |text| clipboard.write(text),
+            |_| {
+                // Read from a different process, as the browser would.
+                let output = std::process::Command::new("/usr/bin/python3")
+                    .args([
+                        "-c",
+                        r#"
+import gi, sys
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gtk
+sys.stdout.buffer.write(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text().encode())
+"#,
+                    ])
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                received = Some(String::from_utf8(output.stdout).unwrap());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(received.as_ref(), Some(&expected));
+    }
+
+    #[tokio::test]
     async fn local_and_affinity_issues_copy_code_but_only_open_the_title() {
         let temp = tempfile::tempdir().unwrap();
         let lib = asm_core::library::Library::open(temp.path()).unwrap();

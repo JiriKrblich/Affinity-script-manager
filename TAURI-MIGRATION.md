@@ -53,7 +53,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 - [x] Převést `community-distribution.js` a `community-checksums.json`. Zachovat ověření zdroje, cesty, verze a obsahu, stahování přes release asset, povolenou shodnou raw kopii při výpadku a pravidla vlastních registrů. Procházení katalogu a statistiky nesmějí navyšovat stažení.
 - [x] Ověřit celkové, týdenní a měsíční statistiky, řazení a nedostupná data na testovacích odpovědích. Zachovat obnovu statistik po 15 minutách. Neměnit komunitní repozitář.
 - [x] Přenést stažení, uložení, instalaci i běh bez instalace. Jednotlivé a hromadné aktualizace musí rozlišit selhání stažení, místního zápisu a instalace v Affinity. Zachovat upozornění na ruční odstranění staré instalace, atomické nahrazení a zálohu `.bak`.
-- [ ] Ověřit posledních 10 revizí, uložení kopie, návrat ke starší verzi a sdílení místního i Affinity skriptu přes připravené GitHub issue a schránku bez tokenu.
+- [x] Ověřit posledních 10 revizí, uložení kopie, návrat ke starší verzi a sdílení místního i Affinity skriptu přes připravené GitHub issue a schránku bez tokenu.
 
 ## 6. Dokumentace a kompatibilita
 
@@ -430,3 +430,8 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Jednotlivé a hromadné aktualizace sdílejí apply_batch. Test šesti položek ověřil pořadí a výsledky pro neuložené změny, chybu stažení, nedostupný disk, výpadek Affinity, již instalovaný skript a úspěch. První tři soubory zůstaly původní bez nové zálohy, další tři měly novou verzi a přesnou původní koncovku v .bak. Test použil skutečný zápis do dočasné knihovny a simulované stažení a instalaci. Prošlo všech 13 testů přenosu včetně místního katalogu, Clippy i release sestavení UI. Posouvání ověřeno na macOS v okně 960 × 640.
 - Dva vizuální průchody s 27 aktualizacemi v izolované knihovně. Po otevření dialogu byly testovací soubory přesunuty mimo knihovnu. Po opravě je upozornění vidět celé, název je v každém výsledku pouze jednou a poslední výsledek je čitelný nad pevným tlačítkem Hotovo. Test missing_update_target_never_starts_a_download potvrdil, že chybějící soubor nevyvolá stažení ani instalaci. Všech 14 testů přenosu a Clippy UI prošlo.
 - Katalog s nedostupným zdrojem zůstává v paměti 30 sekund, aby každá další položka dávky neopakovala čekání na výpadek. Ruční obnova načte registry i index ihned a znovu prověří soubory vlastních zdrojů. Simulace dvou registrů ověřila zachování dostupného zdroje, opakované čtení bez síťových požadavků, odstranění chyby po obnově i nově chybějící soubor. Test live_catalog načetl skutečný GitHub vedle neplatného zdroje. Prošlo 7 testů služby, 16 komunitních testů jádra a Clippy nativního workspace.
+
+### Historie a předání návrhu GitHub issue
+
+- Na macOS prošlo 10 testů historie a sdílení včetně uložené odpovědi GitHubu, návratu ke starší verzi, zálohy, konfliktů a čtení skriptu z běžícího Affinity. Samostatně prošlo uložení kopií všech šesti dostupných revizí `gradient-tweak.js` z místního komunitního repozitáře. Pořadí a limit deseti položek ověřuje připravená odpověď s 12 revizemi a nedostupným třetím souborem.
+- Místní i Affinity skript vytvářejí návrh bez tokenu. Test zachycuje URL s jediným parametrem `title` a tělo v paměti. Prohlížeč se neotvíral a žádné issue nevzniklo. V Ubuntu ARM64 přečetl samostatný proces GTK z privátní schránky Xvfb celý návrh s testovacím kódem včetně Unicode a konců řádků. Test `isolated_clipboard_handoff` spouští i linuxová část workflow pro balíčky.

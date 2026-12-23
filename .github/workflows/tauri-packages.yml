@@ -38,7 +38,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64 xvfb xauth dbus-x11 at-spi2-core python3-pyatspi
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64 xvfb xauth gir1.2-gtk-3.0 dbus-x11 at-spi2-core python3-pyatspi
       - name: Install Rust build tools
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
@@ -60,6 +60,10 @@ jobs:
         run: bash build.sh "${{ matrix.arch }}"
       - name: Test native logic
         run: cargo test --locked --workspace --exclude asm-ui
+      - name: Check script sharing with a private X11 clipboard
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: xvfb-run -a env ASM_PRIVATE_XVFB=1 cargo test --locked -p affinity-script-manager share::tests::isolated_clipboard_handoff -- --ignored --exact
       - name: Inspect webview assets
         run: cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
       - name: Install NSIS and open the Windows editor
