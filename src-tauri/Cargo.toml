@@ -29,3 +29,6 @@ tempfile = "3"
 [dev-dependencies]
 memchr = "2"
 syn = { version = "2", features = ["full"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"

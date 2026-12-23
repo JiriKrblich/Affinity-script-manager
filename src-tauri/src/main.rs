@@ -47,6 +47,53 @@ async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, CommandErr
 
 #[tauri::command]
 async fn message(window: tauri::WebviewWindow, text: String, confirm: bool) -> bool {
+    show_message(window, text, confirm).await
+}
+
+// The portal backend of rfd delegates message dialogs to an optional Zenity
+// executable. Use the existing GTK main loop so confirmation works offline
+// even on a minimal desktop without Zenity.
+#[cfg(target_os = "linux")]
+async fn show_message(window: tauri::WebviewWindow, text: String, confirm: bool) -> bool {
+    use gtk::{ButtonsType, DialogFlags, MessageDialog, MessageType, ResponseType, prelude::*};
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let owner = window.clone();
+    if window
+        .run_on_main_thread(move || {
+            let Ok(parent) = owner.gtk_window() else {
+                return;
+            };
+            let (kind, buttons) = if confirm {
+                (MessageType::Question, ButtonsType::OkCancel)
+            } else {
+                (MessageType::Info, ButtonsType::Ok)
+            };
+            let dialog = MessageDialog::new(
+                Some(&parent),
+                DialogFlags::MODAL | DialogFlags::DESTROY_WITH_PARENT,
+                kind,
+                buttons,
+                &text.replace('\0', "�"),
+            );
+            dialog.set_title("Script Manager for Affinity");
+            if confirm {
+                dialog.set_default_response(ResponseType::Cancel);
+            }
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let accepted = dialog.run_future().await == ResponseType::Ok;
+                dialog.close();
+                let _ = send.send(accepted);
+            });
+        })
+        .is_err()
+    {
+        return false;
+    }
+    receive.await.unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn show_message(window: tauri::WebviewWindow, text: String, confirm: bool) -> bool {
     use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
     let buttons = if confirm {
         MessageButtons::OkCancel
