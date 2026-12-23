@@ -642,3 +642,27 @@ async fn import_install_refuses_a_same_title_replacement_after_save() {
         [json!({"title":"Example","description":"Test","code":code})]
     );
 }
+
+#[tokio::test]
+async fn health_distinguishes_permission_failures_from_disconnects() {
+    let server = Server::new(vec![
+        Response::Tool,
+        Response::Text("not permission data"),
+        Response::Text(
+            r#"{"permissions":{"fileSystem":false,"network":true},"roots":[],"desktopPath":"","desktopAllowed":true}"#,
+        ),
+        Response::Drop,
+    ]);
+    let denied = server.bridge.health().await.unwrap();
+    assert_eq!(denied.version.as_deref(), Some("test"));
+    assert_eq!(denied.access.unwrap_err(), "denied");
+    assert!(server.bridge.health().await.unwrap().access.is_err());
+    let access = server.bridge.health().await.unwrap().access.unwrap();
+    assert_eq!(access.permissions.network, Some(true));
+    assert_eq!(access.permissions.ai, None);
+    assert!(!access.desktop_allowed);
+    assert!(server.bridge.health().await.is_err());
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.tools, ["execute_script"; 4]);
+    assert!(trace.writes.is_empty());
+}
