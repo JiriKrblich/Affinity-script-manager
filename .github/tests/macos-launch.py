@@ -114,6 +114,34 @@ def main():
         raise RuntimeError("Missing watched folder was lost or created")
     print(f"Verified automatic {stage} upgrade and preservation of the Electron profile")
 
+    # A community-only user has preferences but no script directories.
+    with tempfile.TemporaryDirectory(prefix="launch.", dir=app.parent) as temp:
+        home = Path(temp)
+        support = home / "Library/Application Support"
+        old = support / old.name
+        native = support / native.name
+        old.mkdir(parents=True)
+        packaged = support / "Script Manager for Affinity"
+        packaged.mkdir()
+        (packaged / "config.json").write_text('{"language":"de"}')
+        fixture = Path(__file__).resolve().parents[2] / "core/tests/fixtures/profile.json"
+        original_config = fixture.read_bytes()
+        (old / "config.json").write_bytes(original_config)
+        pointer = native / "active-profile.json"
+        launch(command, home, pointer.is_file)
+        if json.loads(pointer.read_text()) != old.name:
+            raise RuntimeError("Default settings masked community favorites")
+        imported = native / "import-1"
+        config = json.loads((imported / "config.json").read_text())
+        prefs = json.loads((imported / "preferences.json").read_text())
+        expected = {"language": "cs", "tabs": True, "tabSize": 4, "collapsed": True}
+        if (config["favoriteScripts"] != ["grid"]
+                or "https://example.invalid/registry.json" not in config["repositories"]
+                or any(prefs[key] != value for key, value in expected.items())
+                or (old / "config.json").read_bytes() != original_config):
+            raise RuntimeError("Community-only upgrade lost settings or changed its source")
+        print(f"Verified {stage} favorites and settings without a local library")
+
 
 if __name__ == "__main__":
     main()

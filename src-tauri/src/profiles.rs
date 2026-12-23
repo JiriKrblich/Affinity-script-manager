@@ -117,7 +117,7 @@ fn auto_import(base: &Path, legacy: &Path) -> io::Result<()> {
     if let Some(name) = selected.or(folders).or(community).or(settings) {
         let dest = imported(base, name).map_err(io::Error::other)?;
         profile::migrate(&legacy.join(name), &dest, &locale())?;
-        describe(base, legacy, name.into()).map_err(io::Error::other)?;
+        describe(base, name.into()).map_err(io::Error::other)?;
         profile::initialize_json(&base.join(ACTIVE), &name)?;
     }
     Ok(())
@@ -169,45 +169,29 @@ fn resolve_library(dir: &Path, native: bool) -> io::Result<PathBuf> {
 pub struct Settings {
     preferences: Preferences,
     active: String,
-    profiles: Vec<String>,
     report: Option<Report>,
     load_error: Option<String>,
 }
 fn locale() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "en".into())
 }
-fn choices(base: &Path, legacy: &Path) -> Vec<String> {
-    let mut profiles = vec![DEFAULT.to_owned()];
-    for source in SOURCES {
-        if imported(base, source).is_ok_and(|dir| dir.join("migration-v1.json").is_file())
-            || legacy.join(source).join("config.json").is_file()
-            || legacy.join(source).join("MyScripts").is_dir()
-        {
-            profiles.push(source.into());
-        }
-    }
-    profiles
-}
-
-fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
+fn describe(base: &Path, name: String) -> Result<Settings, String> {
     let (dir, report) = resolve(base, &name)?;
     profile::configuration(&dir).map_err(|e| e.to_string())?;
     let preferences = profile::preferences(&dir, &locale()).map_err(|e| e.to_string())?;
     Ok(Settings {
         preferences,
         active: name,
-        profiles: choices(base, legacy),
         load_error: None,
         report,
     })
 }
 
-// Keep profile selection available even if the pointer, import marker or
-// preferences cannot be decoded. Never silently activate another library.
+// Report damaged data without silently activating another library.
 impl Session {
-    fn startup(&self, base: &Path, legacy: &Path) -> Settings {
+    fn startup(&self, base: &Path) -> Settings {
         self.name()
-            .and_then(|name| describe(base, legacy, name))
+            .and_then(|name| describe(base, name))
             .unwrap_or_else(|error| Settings {
                 active: String::new(),
                 preferences: Preferences::from_legacy(
@@ -217,7 +201,6 @@ impl Session {
                     cfg!(target_os = "macos"),
                 ),
                 report: None,
-                profiles: choices(base, legacy),
                 load_error: Some(error),
             })
     }
@@ -226,11 +209,7 @@ impl Session {
 #[tauri::command]
 pub fn settings(app: AppHandle) -> Result<Settings, CommandError> {
     let base = root(&app).map_err(CommandError::Profile)?;
-    let legacy = app
-        .path()
-        .config_dir()
-        .map_err(|e| CommandError::Profile(e.to_string()))?;
-    Ok(app.state::<Session>().startup(&base, &legacy))
+    Ok(app.state::<Session>().startup(&base))
 }
 #[tauri::command]
 pub async fn save_settings(
@@ -256,13 +235,15 @@ impl Session {
         profile::save_preferences(&resolve(base, expected)?.0, preferences)
             .map_err(|e| e.to_string())
     }
+    // Reproduce profile selections written by earlier previews in isolated tests.
+    #[cfg(test)]
     fn switch(&self, base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
         if name != DEFAULT {
             let dest = imported(base, &name)?;
             let source = legacy.join(&name);
             profile::migrate(&source, &dest, &locale()).map_err(|e| e.to_string())?;
         }
-        let settings = describe(base, legacy, name)?;
+        let settings = describe(base, name)?;
         let mut selected = self
             .0
             .write()
@@ -272,21 +253,6 @@ impl Session {
         Ok(settings)
     }
 }
-#[tauri::command]
-pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, CommandError> {
-    let base = root(&app).map_err(CommandError::Profile)?;
-    let legacy = app
-        .path()
-        .config_dir()
-        .map_err(|e| CommandError::Profile(e.to_string()))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Session>().switch(&base, &legacy, name)
-    })
-    .await
-    .map_err(|e| CommandError::Worker(e.to_string()))?
-    .map_err(CommandError::Profile)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -393,7 +359,7 @@ mod tests {
             serde_json::json!([offline])
         );
         assert!(!offline.exists());
-        assert_eq!(session.startup(&base, &legacy).preferences.tab_size, 4);
+        assert_eq!(session.startup(&base).preferences.tab_size, 4);
     }
 
     #[test]
@@ -449,18 +415,23 @@ mod tests {
         let sandbox = tempfile::tempdir().unwrap();
         let base = sandbox.path();
         let session = Session::open(base);
-        let initial = session.startup(base, legacy);
+        let initial = session.startup(base);
         assert_eq!(initial.active, DEFAULT);
-        assert!(initial.profiles.len() > 1);
+        assert!(root.join("config.json").is_file());
 
-        for name in initial.profiles.iter().filter(|name| *name != DEFAULT) {
+        for name in SOURCES
+            .iter()
+            .map(|name| name.to_string())
+            .filter(|name| legacy.join(name).join("config.json").is_file())
+        {
+            let name = &name;
             let source = legacy.join(name);
             let original = fs::read(source.join("config.json")).unwrap();
             let config = profile::read_json(&source.join("config.json")).unwrap();
             let settings = session.switch(base, legacy, name.clone()).unwrap();
             let copy = imported(base, name).unwrap();
             assert!(settings.preferences.valid());
-            assert_eq!(Session::open(base).startup(base, legacy).active, *name);
+            assert_eq!(Session::open(base).startup(base).active, *name);
             assert!(fs::read(copy.join("config.electron.json")).unwrap() == original);
             for folder in ["MyScripts", "docs_versions"] {
                 let from = source.join(folder);
@@ -588,11 +559,11 @@ mod tests {
                 .save(&base, SOURCES[0], &settings.preferences)
                 .is_err()
         );
-        assert!(describe(&base, &legacy, SOURCES[0].into()).is_err());
+        assert!(describe(&base, SOURCES[0].into()).is_err());
         assert!(session.switch(&base, &legacy, DEFAULT.into()).is_ok());
     }
     #[test]
-    fn damaged_profile_keeps_switcher_available_without_implicit_writes() {
+    fn damaged_profile_reports_error_without_implicit_writes() {
         for damaged in [
             ACTIVE,
             "migration-v1.json",
@@ -616,10 +587,9 @@ mod tests {
             };
             fs::write(&path, "{").unwrap();
             let session = Session::open(&base);
-            let recovery = session.startup(&base, &legacy);
+            let recovery = session.startup(&base);
             assert!(recovery.load_error.is_some());
             assert!(recovery.active.is_empty());
-            assert_eq!(recovery.profiles, [DEFAULT, SOURCES[1]]);
             assert!(
                 session
                     .save(&base, &recovery.active, &recovery.preferences)
@@ -629,7 +599,7 @@ mod tests {
             assert!(session.switch(&base, &legacy, "unknown".into()).is_err());
             assert_eq!(fs::read_to_string(&path).unwrap(), "{");
             session.switch(&base, &legacy, DEFAULT.into()).unwrap();
-            let recovered = session.startup(&base, &legacy);
+            let recovered = session.startup(&base);
             assert_eq!(recovered.active, DEFAULT);
             assert!(recovered.load_error.is_none());
             assert_eq!(recovered.preferences, original.preferences);
@@ -667,7 +637,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "{");
         fs::remove_file(&path).unwrap();
         assert!(session.save(&base, SOURCES[1], &edited).is_err());
-        let recovery = session.startup(&base, &legacy);
+        let recovery = session.startup(&base);
         assert!(recovery.load_error.is_some());
         assert!(recovery.active.is_empty());
         session.switch(&base, &legacy, DEFAULT.into()).unwrap();
@@ -698,12 +668,12 @@ mod tests {
         let file = "MyScripts/Example.js";
         fs::write(source.join(file), "original").unwrap();
         let session = Session::open(&base);
-        let original = session.startup(&base, &legacy).preferences;
+        let original = session.startup(&base).preferences;
         // The copy can be published, but the pointer cannot be renamed.
         fs::create_dir(base.join(ACTIVE)).unwrap();
         assert!(session.switch(&base, &legacy, SOURCES[0].into()).is_err());
         assert_eq!(session.name().unwrap(), DEFAULT);
-        assert_eq!(session.startup(&base, &legacy).preferences, original);
+        assert_eq!(session.startup(&base).preferences, original);
         let copy = imported(&base, SOURCES[0]).unwrap();
         assert_eq!(fs::read_to_string(copy.join(file)).unwrap(), "original");
         fs::remove_dir(base.join(ACTIVE)).unwrap();
@@ -741,7 +711,7 @@ mod tests {
         let file = "Same.js";
         fs::write(source.join("MyScripts").join(file), "// original").unwrap();
         let first = Session::open(&base);
-        let mut prefs = first.startup(&base, &legacy).preferences;
+        let mut prefs = first.startup(&base).preferences;
         let library = |session: &Session| {
             let dir = session.directory(&base).unwrap();
             asm_core::library::Library::existing(&resolve_library(&dir, dir == base).unwrap())
@@ -759,7 +729,7 @@ mod tests {
         assert!(child.status.success(), "{child:?}");
         let restarted = Session::open(&base);
         assert_eq!(restarted.name().unwrap(), SOURCES[1]);
-        assert_eq!(first.startup(&base, &legacy).active, DEFAULT);
+        assert_eq!(first.startup(&base).active, DEFAULT);
         library(&first)
             .save(file, "// draft", Some("// original"))
             .unwrap();
@@ -767,7 +737,7 @@ mod tests {
         assert_eq!(library(&first).read(file).unwrap(), "// draft");
         prefs.language = "ja".into();
         first.save(&base, DEFAULT, &prefs).unwrap();
-        assert_eq!(first.startup(&base, &legacy).preferences, prefs);
+        assert_eq!(first.startup(&base).preferences, prefs);
         assert_eq!(current(&base).unwrap(), SOURCES[1]);
         assert!(first.switch(&base, &legacy, "unknown".into()).is_err());
         assert_eq!(first.name().unwrap(), DEFAULT);
@@ -786,10 +756,6 @@ mod tests {
             include_str!("../../core/tests/fixtures/profile.json"),
         )
         .unwrap();
-        assert_eq!(
-            describe(&base, &legacy, DEFAULT.into()).unwrap().profiles,
-            [DEFAULT, SOURCES[1]]
-        );
         let session = Session::open(&base);
         let imported = session.switch(&base, &legacy, SOURCES[1].into()).unwrap();
         assert_eq!(imported.preferences.language, "cs");
@@ -797,7 +763,7 @@ mod tests {
         edited.language = "de".into();
         session.save(&base, SOURCES[1], &edited).unwrap();
         assert_eq!(
-            describe(&base, &legacy, current(&base).unwrap())
+            describe(&base, current(&base).unwrap())
                 .unwrap()
                 .preferences,
             edited
@@ -813,15 +779,11 @@ mod tests {
                 .is_err()
         );
         assert_eq!(
-            describe(&base, &legacy, DEFAULT.into())
-                .unwrap()
-                .preferences,
+            describe(&base, DEFAULT.into()).unwrap().preferences,
             original.preferences
         );
         assert_eq!(
-            describe(&base, &legacy, SOURCES[1].into())
-                .unwrap()
-                .preferences,
+            describe(&base, SOURCES[1].into()).unwrap().preferences,
             edited
         );
         assert_eq!(current(&base).unwrap(), DEFAULT);

@@ -721,7 +721,7 @@ def check_appearance(app, env):
 
 
 def check_profile_import(args, env):
-    """Import an Electron profile, restart on the copy, then switch back."""
+    """Automatically import an Electron library and restart on the copy."""
     name = "affinity-script-manager"
     source = Path(env["XDG_CONFIG_HOME"]) / name
     (source / "MyScripts").mkdir(parents=True)
@@ -743,7 +743,6 @@ def check_profile_import(args, env):
     (source / "sdk_docs_snapshot.json").write_bytes(b'{"topics":[]}')
 
     # A fresh upgrade must discover this library without opening Settings.
-    # Keep the existing native workspace below for the manual switch test.
     fresh = Path(env["XDG_DATA_HOME"]) / "first-upgrade"
     upgrade = dict(env, XDG_DATA_HOME=str(fresh))
     for launch in range(2):
@@ -762,78 +761,23 @@ def check_profile_import(args, env):
         finally:
             stop(app)
         if not launch:
+            imported = copy.parents[1]
+            settings = json.loads((imported / "preferences.json").read_text())
+            data = json.loads((imported / "config.json").read_text())
+            if not (settings["tabs"] and settings["tabSize"] == 4 and settings["collapsed"]
+                    and set(data["favoriteScripts"]) == {"migrated", "remote"}
+                    and data["watchedFolders"] == config["watchedFolders"]
+                    and data["repositories"] == config["repositories"]):
+                raise RuntimeError("Missing imported settings")
+            for path in ["MyScripts/Migrated.js", "docs_versions/1.json", "sdk_docs_snapshot.json"]:
+                if (source / path).read_bytes() != (imported / path).read_bytes():
+                    raise RuntimeError(f"Changed bytes in {path}")
+            if (imported / "config.electron.json").read_bytes() != original:
+                raise RuntimeError("Incorrect configuration backup")
             copy.write_bytes(b"// updated")
     if script.read_bytes() != b"// original\r\n" or (source / "Offline").exists():
         raise RuntimeError("Automatic import changed the original library")
     print("Automatic upgrade restored scripts and folders, keeping edits across restart")
-
-    def switch_to(app, target, key):
-        click(app, "App Settings")
-        click(app, "Script folders")
-        select_with_arrow(app, "Profiles", key)
-        click(app, "Switch")
-        click(app, "OK")
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            if pointer.exists() and json.loads(pointer.read_text()) == target:
-                wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
-                return
-            time.sleep(0.1)
-        raise TimeoutError(f"Failed to activate {target}")
-
-    app = subprocess.Popen(args, env=env, start_new_session=True)
-    try:
-        wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
-        prefs, = Path(env["XDG_DATA_HOME"]).glob("*/preferences.json")
-        native = prefs.read_bytes()
-        pointer = prefs.parent / "active-profile.json"
-        switch_to(app, name, 0xff54)
-        wait_for(app, "Migrated", pyatspi.ROLE_HEADING)
-        copy, = prefs.parent.glob("import-*/migration-v1.json")
-        imported = copy.parent
-        settings = json.loads((imported / "preferences.json").read_text())
-        data = json.loads((imported / "config.json").read_text())
-        if not (settings["tabs"] and settings["tabSize"] == 4 and settings["collapsed"]
-                and set(data["favoriteScripts"]) == {"migrated", "remote"}
-                and data["watchedFolders"] == config["watchedFolders"]
-                and data["repositories"] == config["repositories"]):
-            raise RuntimeError("Missing imported settings")
-        for path in ["MyScripts/Migrated.js", "docs_versions/1.json", "sdk_docs_snapshot.json"]:
-            if (source / path).read_bytes() != (imported / path).read_bytes():
-                raise RuntimeError(f"Changed bytes in {path}")
-        if (imported / "config.electron.json").read_bytes() != original:
-            raise RuntimeError("Incorrect configuration backup")
-    finally:
-        stop(app)
-    script.write_bytes(b"// changed after migration")
-    app = subprocess.Popen(args, env=env, start_new_session=True)
-    try:
-        wait_for(app, "Migrated", pyatspi.ROLE_HEADING)
-        # Simulate another instance choosing the next startup profile. The
-        # active window must still load and edit the imported workspace.
-        pointer.write_text(json.dumps("Tauri"))
-        click(app, "Toggle sidebar")
-        deadline = time.monotonic() + 5
-        while json.loads((imported / "preferences.json").read_text())["collapsed"]:
-            if time.monotonic() > deadline:
-                raise TimeoutError("Running instance lost its selected profile")
-            time.sleep(0.1)
-        if prefs.read_bytes() != native or json.loads(pointer.read_text()) != "Tauri":
-            raise RuntimeError("Running instance modified the other profile or startup choice")
-        click(app, "Code Editor")
-        expect_buffer(app, "Migrated.js", "// original\n")
-        print("Kept editor and settings on the open profile after another startup choice")
-        pointer.write_text(json.dumps(name))
-        switch_to(app, "Tauri", 0xff52)
-        wait_for(app, "000-start", pyatspi.ROLE_HEADING)
-        if (prefs.read_bytes() != native or (source / "config.json").read_bytes() != original
-                or (imported / "MyScripts/Migrated.js").read_bytes() != b"// original\r\n"
-                or (source / "Offline").exists()):
-            raise RuntimeError("Switching profiles changed an existing workspace")
-        print("Imported Electron preferences, library and documentation, restarted and returned to Tauri")
-    finally:
-        stop(app)
-
 
 def check_profile_recovery(args, env, preferences):
     pointer = preferences.parent / "active-profile.json"
@@ -841,23 +785,17 @@ def check_profile_recovery(args, env, preferences):
     pointer.write_text("{")
     app = subprocess.Popen(args, env=env, start_new_session=True)
     try:
-        button = wait_for(app, "Switch", pyatspi.ROLE_PUSH_BUTTON)
-        if pointer.read_text() != "{":
-            raise RuntimeError("Profile changed before confirmation")
-        if not button.queryAction().doAction(0):
-            raise RuntimeError("Cannot switch to the original profile")
-        confirm = wait_for(app, "OK", pyatspi.ROLE_PUSH_BUTTON)
-        if not confirm.queryAction().doAction(0):
-            raise RuntimeError("Cannot confirm profile change")
-        deadline = time.monotonic() + 10
-        while pointer.read_text() == "{":
-            if time.monotonic() > deadline:
-                raise TimeoutError("Profile switch was not persisted")
-            time.sleep(0.1)
-        if json.loads(pointer.read_text()) != "Tauri" or preferences.read_bytes() != original:
-            raise RuntimeError("Unexpected change to the original profile")
+        wait_for(app, "The profile could not be loaded.", pyatspi.ROLE_HEADING)
+        if pointer.read_text() != "{" or preferences.read_bytes() != original:
+            raise RuntimeError("Damaged selection was silently overwritten")
+    finally:
+        stop(app)
+    pointer.unlink()
+    app = subprocess.Popen(args, env=env, start_new_session=True)
+    try:
         wait_for(app, "My Scripts", pyatspi.ROLE_HEADING)
-        print("Recovered the original profile after a damaged profile selection")
+        if preferences.read_bytes() != original:
+            raise RuntimeError("Recovery changed saved settings")
     finally:
         stop(app)
 

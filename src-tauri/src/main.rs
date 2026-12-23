@@ -204,7 +204,6 @@ fn main() {
             community::history::author_link,
             profiles::settings,
             profiles::save_settings,
-            profiles::switch_profile,
             files::open_target,
             files::pick_scripts,
             files::close_import,

@@ -106,14 +106,16 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
             check_integrity(&html, name, &bytes);
         }
         if matches!(extension, Some("js" | "html" | "wasm")) {
-            for probe in [
+            for forbidden in [
+                "switch_profile",
+                "profiles.switch",
                 "Application.shortVersion",
                 "Environment.fileSystemRoots",
                 "Document.current.sessionUuid",
             ] {
                 assert!(
-                    memchr::memmem::find(&bytes, probe.as_bytes()).is_none(),
-                    "Native MCP probe {probe} found in {}",
+                    memchr::memmem::find(&bytes, forbidden.as_bytes()).is_none(),
+                    "Unexpected WebView content {forbidden} found in {}",
                     path.display()
                 );
             }

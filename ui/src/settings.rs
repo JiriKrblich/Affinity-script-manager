@@ -18,7 +18,6 @@ pub const VIEW_MODES: [(&str, &str); 3] = [
 pub struct Settings {
     pub preferences: Preferences,
     active: String,
-    profiles: Vec<String>,
     report: Option<Report>,
     load_error: Option<String>,
 }
@@ -148,15 +147,7 @@ pub fn Panel(
 ) -> impl IntoView {
     let w = workspace;
     let p = w.prefs;
-    let pending = RwSignal::new(false);
-    let active = w.settings.with_untracked(|s| s.active.clone());
     let recovery = w.settings.with_untracked(|s| s.load_error.is_some());
-    let profiles = w.settings.with_untracked(|s| s.profiles.clone());
-    let chosen = RwSignal::new(if recovery {
-        profiles.first().cloned().unwrap_or_default()
-    } else {
-        active.clone()
-    });
     let category = RwSignal::new(if w.repositories_requested.get_untracked() {
         "repositories"
     } else {
@@ -173,42 +164,14 @@ pub fn Panel(
             .filter(|&&key| key != "ui.tone" || p.with(|prefs| prefs.appearance == "dark"))
             .any(|key| w.t(key).to_lowercase().contains(&text))
     };
-    let switch = move |_| {
-        if dirty.get_untracked() || pending.get_untracked() || w.saving.get_untracked() {
-            return;
-        }
-        pending.set(true);
-        spawn_local(async move {
-            if !crate::message(untrack(|| w.t("profiles.confirm")), true).await {
-                pending.set(false);
-                return;
-            }
-            match call::<Settings>("switch_profile", json!({"name":chosen.get_untracked()})).await {
-                Ok(_) => {
-                    let _ = window().location().reload();
-                }
-                Err(e) => w.error.set(e),
-            }
-            pending.set(false);
-        });
-    };
     let report = w.settings.with_untracked(|s| s.report.clone());
-    let selector = view! {
-         <h2>{move ||w.t("profiles.title")}</h2>
-         <div class="option-row"><select class="view-select" aria-label=move ||w.t("profiles.title") on:change=move |ev|chosen.set(event_target_value(&ev))>
-           {profiles.into_iter().map(|name|{let selected=name==chosen.get_untracked();view!{<option selected=selected>{name}</option>}}).collect_view()}
-         </select>
-         <button class="gh-btn compact" disabled=move ||pending.get()||w.saving.get()||dirty.get()||chosen.get().is_empty()||chosen.get()==active on:click=switch>{move ||w.t("profiles.switch")}</button></div>
-    };
     if recovery {
         return view! {
             <main class="main" id="main">
                 <div class="screen app-settings-screen">
                     <section class="settings-card">
-                        <p>{move ||w.t("profiles.recovery")}</p>
-                        {selector}
+                        <h2>{move ||w.t("profiles.recovery")}</h2>
                         <p class="settings-error" role="alert">{move ||w.error.get()}</p>
-                        {move ||dirty.get().then(||w.t("profiles.unsaved"))}
                     </section>
                 </div>
             </main>
@@ -295,12 +258,10 @@ pub fn Panel(
          </label>
          <label class="option-row">{move ||w.t("ui.wrap")}<input type="checkbox" class="option-switch" role="switch" prop:checked=move ||p.with(|v|v.wrap) on:change=move |ev|w.persist(|v|v.wrap=event_target_checked(&ev))/></label>
          </section>
-         <section class="settings-card" data-settings-panel="folders" hidden=move ||hidden("folders",&["profiles.title","settings.folders","settings.watchedFolders","settings.addWatchedFolder","settings.mainFolder","settings.changeFolder"])>
+         <section class="settings-card" data-settings-panel="folders" hidden=move ||hidden("folders",&["settings.folders","settings.watchedFolders","settings.addWatchedFolder","settings.mainFolder","settings.changeFolder"])>
          <crate::folders::MainFolder w dirty/>
          <crate::watched::Controls w watched/>
-         {selector}
          {report.map(|r|view!{<small>{move ||format!("{} {} {}", w.t("profiles.summary").replace("{n}",&r.scripts.to_string()).replace("{m}",&r.missing_folders.to_string()),if r.has_workspace{String::new()}else{w.t("profiles.noExport")},if r.custom_folder{w.t("profiles.linked")}else{String::new()})}</small>})}
-         {move ||dirty.get().then(||w.t("profiles.unsaved"))}
          </section>
          <section class="settings-card" id="settings-repositories" data-settings-panel="repositories" hidden=move ||hidden("repositories",&["settings.repositories","settings.repositoriesDescription","settings.repoUrl"])>
            <Repositories w browser/>
