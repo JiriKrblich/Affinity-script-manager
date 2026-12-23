@@ -489,3 +489,23 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Na Ubuntu ARM64 v izolované síti test WebKitGTK zadrží odpověď MCP na dotaz na aktivní dokument. Otevře stav Affinity, vrátí se do editoru a vyžádá další náhled. První odpověď uvolní až po přijetí druhého dotazu. Každé spojení SSE má vlastní frontu.
 - Se starším WASM bez rušení nový dotaz čekal na uvolnění první odpovědi po 20 s. Po čistém sestavení UI prošly oba běhy za 0,22 a 0,25 s od začátku přepnutí po opětovné povolení tlačítka včetně režie AT-SPI. Druhý běh zahrnoval i předchozí import přetažením. Jde o regresní test s místním serverem, srovnání latence s Electronem zůstává otevřené.
 - Ubuntu ARM64, WebKitGTK v Xvfb 1600 × 1000, izolovaná síť a testovací MCP. Při samostatném zadržení seznamu témat, verze SDK a článku se po změně stránky požadavek na náhled pokaždé dostal na server před uvolněním odpovědi. Po návratu prošlo otevření článku i návrat na seznam. Kontrola obou nadpisů přes AT-SPI a snímek odhalily a po opravě ověřily skrytý název souboru i nadpis Markdownu. Stejný běh zahrnoval import přetažením.
+
+### Srovnání s Electronem na Linuxu ARM64
+
+Měření na zdrojích `d0181d6`, stejná virtuální Ubuntu 24.04 ARM64 se 4 CPU a 8 GiB paměti. Electron 1.4.2 byl sestaven z aktuálního rendereru přes `npm run build:linux:arm64` v čisté kopii bez Rustu. Tauri 2.0.0-alpha.1 přes `bash build.sh native`. Třetí varianta mění pouze volbu Trunku `data-no-demangle`, takže wasm-bindgen nerozepisuje dlouhé názvy funkcí. Velikost se týká komprimovaného AppImage. Časy jsou pro rozbalené balíčky přes AppRun, u Electronu se standardním pomocným programem chrome-sandbox. Nezahrnují připojení obrazu.
+
+| Medián | Electron | Tauri před úpravou | Tauri s kratšími názvy |
+| --- | ---: | ---: | ---: |
+| AppImage v MiB | 132,22 | 84,09 | 84,27 |
+| První start v ms | 8076 | 2783 | 1979 |
+| Opakovaný start v ms | 352 | 1384 | 954 |
+| Součet RSS po prvním startu v MiB | 644,6 | 695,1 | 648,2 |
+| Součet RSS po opakovaném startu v MiB | 636,4 | 664,3 | 618,4 |
+| První otevření editoru po opakovaném startu v ms | 11,5 | 68,5 | 63,0 |
+| Další otevření editoru po opakovaném startu v ms | 17,3 | 39,5 | 41,4 |
+| Zpět do knihovny po opakovaném startu v ms | 22,9 | 36,2 | 33,4 |
+
+- Každá varianta absolvovala třikrát dvojici spuštění. První start s novým profilem a požadavkem POSIX_FADV_DONTNEED pro soubory rozbalené aplikace, druhý se stejným profilem a teplou mezipamětí. Hostitelská a systémová cache zůstala zachována. První start je jen aproximace studeného startu. Rozptyl byl značný, u Electronu 2242 až 9083 ms. Pořadí dvojic bylo Electron, Tauri, Tauri, Electron, Electron, Tauri a poté třikrát upravené Tauri.
+- Oddělená síť bez Affinity, angličtina, výchozí motiv, jediný soubor PerfProbe.js. Xvfb 1600 × 1000 bez akcelerace, okno 1320 × 860. Od vytvoření procesu do vykreslení názvu v řádku knihovny. Po 1,5 s součet RSS procesu a všech jeho potomků, sdílené stránky se započítávají vícekrát.
+- Čtyři přechody do editoru a zpět při každém spuštění. XTest vyslal kliknutí, GDK po 5 ms sledovalo název skriptu v knihovně nebo zelené tlačítko New Script. Jde o čas do viditelného prvku, nikoli do dokončení všech operací. Electron načetl první skript automaticky, Tauri při tomto měření otevřelo prázdný editor. Shodu tohoto chování je ještě potřeba doplnit.
+- Upravený WASM má na Ubuntu 8 954 196 bajtů. Opakované spuštění a RSS se ve vzorku zlepšily, samotné přechody zůstaly pomalejší než v Electronu. Čísla nelze přenášet na macOS nebo Windows.
