@@ -329,6 +329,28 @@ def finish_import(app, count, skipped):
     raise RuntimeError(f"Incorrect import summary, expected {count} and {skipped} duplicates")
 
 
+def check_offline_filters(app):
+    title = "Status · Sort by"
+    click(app, title)
+    order = wait_for(app, "Sort by Favorites", pyatspi.ROLE_COMBO_BOX)
+    status = pyatspi.findDescendant(
+        pyatspi.Registry.getDesktop(0),
+        lambda n: n.getRole() == pyatspi.ROLE_COMBO_BOX and n.name == "Status All"
+    )
+    if not status or status.getState().contains(pyatspi.STATE_ENABLED):
+        raise RuntimeError("Offline status selector should be disabled and show all scripts")
+    trigger = wait_for(app, title, pyatspi.ROLE_PUSH_BUTTON)
+    button, first, last = [
+        n.queryComponent().getExtents(pyatspi.DESKTOP_COORDS) for n in (trigger, status, order)
+    ]
+    if not (button.y + button.height < first.y < last.y < button.y + 200
+            and first.x == last.x and first.width == last.width
+            and 8 <= button.x + button.width - first.x - first.width <= 24):
+        raise RuntimeError(f"Incorrect filter geometry {button}, {first}, {last}")
+    click(app, title)
+    print("Verified offline filters and compact popover placement")
+
+
 def check_file_drop(app, home, env):
     fixtures = Path("core/tests/fixtures")
     raw = Path(home) / "Local č.js"
@@ -482,6 +504,7 @@ with TemporaryDirectory() as home:
                 raise RuntimeError("Expected an active FUSE mount for the AppImage")
         if os.environ.get("ASM_TEST_DROP") == "1":
             check_file_drop(app, home, env)
+            check_offline_filters(app)
             click(app, "Affinity isn't connected — open Affinity Status to check the connection.")
             wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
             print("Opened Affinity Status from the offline library warning")

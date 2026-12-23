@@ -1101,12 +1101,15 @@ body[data-page="updates"] #library-tools {
   font-size: 12px;
 }
 .tool-menu {
+  height: max-content;
   position: fixed;
   inset: auto;
   top: calc(anchor(bottom) + 8px);
   right: anchor(right);
   margin: 0;
   width: 238px;
+  padding: 14px;
+  font: 12px var(--f-sans);
   background: var(--bg-chrome);
   color: var(--text-dim);
   border: 1px solid var(--border);
@@ -1117,15 +1120,15 @@ body[data-glass="yes"] .tool-menu {
   box-shadow:
     var(--glass-edge),
     0 14px 36px #0006;
-  padding: 14px;
-  font: 12px var(--f-sans);
 }
 .tool-menu:popover-open {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 .tool-menu label {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 .tool-menu select {
