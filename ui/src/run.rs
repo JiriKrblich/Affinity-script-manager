@@ -127,7 +127,7 @@ pub fn Dialog(
           <div class="modal run-modal" role="dialog" aria-modal="true" aria-labelledby="run-title">
             <div class="modal-head">
               <h3 id="run-title">{move ||w.t("community.runWithoutInstall")} " — " {title}</h3>
-              <button class="icon-btn" title=move ||w.t("action.cancel") disabled=move ||busy.get() on:click=move |_|close.run(())>{icon("close",12)}</button>
+              <button class="icon-btn" autofocus title=move ||w.t("action.cancel") disabled=move ||busy.get() on:click=move |_|close.run(())>{icon("close",12)}</button>
             </div>
             <div class="modal-body">
               <p class="run-note">{move ||w.t("run.trust")}</p>

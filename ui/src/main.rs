@@ -771,7 +771,7 @@ fn App() -> impl IntoView {
     };
     view! {
         <div class="app-frame" on:keydown=keys>
-          <div class="app-body" inert=move ||import.active() || browser.detail.with(Option::is_some)>
+          <div class="app-body" inert=move ||import.active() || another_dialog.get()>
             <nav::Sidebar w page navigate count favorite_count updates/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
