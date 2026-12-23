@@ -332,6 +332,43 @@ mod tests {
     }
 
     #[test]
+    fn mixed_electron_favorites_survive_first_launch_and_restart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("native");
+        let legacy = tmp.path().join("legacy");
+        let source = legacy.join(SOURCES[0]);
+        fs::create_dir_all(&source).unwrap();
+        let file = source.join("config.json");
+        profile::atomic_json(
+            &file,
+            &serde_json::json!({
+                "favoriteScripts": ["Grid"],
+                "favoriteLocalScripts": ["GRID.js", "Local Tools.js"],
+                "favoriteCommunityScripts": ["local-tools", "Community.js"]
+            }),
+        )
+        .unwrap();
+        let original = fs::read(&file).unwrap();
+        for _ in 0..2 {
+            let session = Session::launch(&base, &legacy);
+            assert_eq!(session.name().unwrap(), SOURCES[0]);
+            let dir = session.directory(&base).unwrap();
+            let config = profile::read_json(&dir.join("config.json")).unwrap();
+            assert_eq!(
+                config["favoriteScripts"],
+                serde_json::json!(["grid", "local-tools", "community"])
+            );
+            assert!(config.get("favoriteLocalScripts").is_none());
+            assert!(config.get("favoriteCommunityScripts").is_none());
+            assert_eq!(
+                fs::read(dir.join("config.electron.json")).unwrap(),
+                original
+            );
+            assert_eq!(fs::read(&file).unwrap(), original);
+        }
+    }
+
+    #[test]
     fn first_launch_links_custom_and_offline_watched_folders() {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().join("native");
