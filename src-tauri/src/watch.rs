@@ -115,6 +115,9 @@ impl Session {
                 self.directories = paths;
                 self.subscribe();
                 if changed || !self.retry {
+                    // Missed events during disconnect may leave the same names,
+                    // sizes and modification times with different contents.
+                    crate::local::invalidate(None)?;
                     // Reconcile edits made before the OS subscription is fully active.
                     self.names = self
                         .directories
@@ -197,7 +200,10 @@ impl Session {
         };
         self.retry = false;
         for dir in &self.directories {
-            if !dir.is_absolute() || watcher.watch(dir, RecursiveMode::NonRecursive).is_err() {
+            if !dir.is_absolute()
+                || !dir.is_dir()
+                || watcher.watch(dir, RecursiveMode::NonRecursive).is_err()
+            {
                 self.retry = true;
             }
         }
@@ -299,6 +305,29 @@ mod tests {
         session.names_checked = None;
         wait(&mut session, dir.path());
         assert!(!session.poll(dir.path()).unwrap());
+    }
+
+    #[test]
+    fn primary_drive_resubscribes_after_reconnection() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let external = root.join("volume");
+        profile::atomic_json(
+            &root.join("config.json"),
+            &serde_json::json!({"scriptsDirectory": external}),
+        )
+        .unwrap();
+        let mut session = Session::default();
+        assert!(session.poll(root).unwrap());
+        assert!(session.retry);
+        assert!(!external.exists());
+        fs::create_dir(&external).unwrap();
+        fs::write(external.join("returned.js"), "// available").unwrap();
+        session.checked = None;
+        assert!(session.poll(root).unwrap());
+        assert!(!session.retry);
+        assert_eq!(session.names[0].files.as_ref().unwrap(), &["returned.js"]);
+        assert!(!root.join("MyScripts").exists());
     }
 
     #[test]

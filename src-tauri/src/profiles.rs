@@ -46,22 +46,31 @@ pub fn active(app: &AppHandle) -> Result<PathBuf, String> {
     resolve(&base, &current(&base)?).map(|(path, _)| path)
 }
 pub fn library_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = active(app)?;
-    if dir
-        .join("config.json")
-        .try_exists()
-        .map_err(|e| e.to_string())?
-    {
-        let config = profile::read_json(&dir.join("config.json")).map_err(|e| e.to_string())?;
-        if let Some(path) = config["scriptsDirectory"].as_str() {
-            let folder = PathBuf::from(path);
-            if !folder.is_absolute() || !folder.is_dir() {
-                return Err("Configured script directory is offline".into());
-            }
-            return Ok(folder);
-        }
+    let base = root(app)?;
+    let name = current(&base)?;
+    let (dir, _) = resolve(&base, &name)?;
+    resolve_library(&dir, name == DEFAULT).map_err(|e| e.to_string())
+}
+
+// Only the app-owned directory may be created. Callers must reopen with
+// Library::existing because a drive may disappear during an async operation.
+fn resolve_library(dir: &Path, native: bool) -> io::Result<PathBuf> {
+    let config = match profile::read_json(&dir.join("config.json")) {
+        Ok(value) if value.is_object() => value,
+        Ok(_) => return Err(io::Error::other("Invalid profile configuration")),
+        Err(e) if native && e.kind() == io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(e) => return Err(e),
+    };
+    let folder = asm_core::relocation::native::primary(dir, &config);
+    if config["scriptsDirectory"].is_null() {
+        std::fs::create_dir_all(&folder)?;
+    } else if !config["scriptsDirectory"].is_string() || !folder.is_absolute() {
+        return Err(io::Error::other("Invalid primary scripts directory"));
     }
-    Ok(dir.join("MyScripts"))
+    if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
+        return Err(io::Error::other("Configured script directory is offline"));
+    }
+    Ok(folder)
 }
 #[derive(Serialize)]
 pub struct Settings {
@@ -142,6 +151,51 @@ pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, St
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn only_default_library_is_created_and_external_drive_can_return() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("native");
+        let default = resolve_library(&base, true).unwrap();
+        assert_eq!(default, base.join("MyScripts"));
+        assert!(default.is_dir());
+
+        let source = temp.path().join(SOURCES[0]);
+        let dest = temp.path().join("import-0");
+        let external = temp.path().join("volume").join("scripts");
+        fs::create_dir(&source).unwrap();
+        let conf = serde_json::json!({"scriptsDirectory":external});
+        profile::atomic_json(&source.join("config.json"), &conf).unwrap();
+        let report = profile::migrate(&source, &dest, "en").unwrap();
+        assert_eq!(report.missing_folders, 1);
+        assert!(resolve_library(&dest, false).is_err());
+        assert!(!external.parent().unwrap().exists());
+        fs::create_dir_all(&external).unwrap();
+        fs::write(external.join("test.js"), "test").unwrap();
+        assert_eq!(resolve_library(&dest, false).unwrap(), external);
+        assert_eq!(
+            profile::read_json(&source.join("config.json")).unwrap(),
+            conf
+        );
+        let config = dest.join("config.json");
+        fs::remove_file(&config).unwrap();
+        assert!(resolve_library(&dest, false).is_err());
+    }
+
+    #[test]
+    fn invalid_config_never_redirects_writes_to_default() {
+        let temp = tempfile::tempdir().unwrap();
+        for value in [
+            r#"{"scriptsDirectory":42}"#,
+            r#"{"scriptsDirectory":"relative"}"#,
+            "[]",
+            "{",
+        ] {
+            fs::write(temp.path().join("config.json"), value).unwrap();
+            assert!(resolve_library(temp.path(), true).is_err());
+            assert!(!temp.path().join("MyScripts").exists());
+        }
+    }
+
     #[test]
     fn wrong_source_cannot_receive_settings() {
         let d = tempfile::tempdir().unwrap();

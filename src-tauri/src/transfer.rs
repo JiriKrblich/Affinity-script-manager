@@ -19,7 +19,7 @@ fn save_new(root: &Path, name: &str, source: &str) -> io::Result<Option<String>>
         return Err(io::Error::other("Empty script or filename"));
     }
     let file = format!("{stem}.js");
-    match Library::open(root)?.save(&file, source, None) {
+    match Library::existing(root)?.save(&file, source, None) {
         Ok(()) => Ok(Some(file)),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(None),
         Err(e) => Err(e),
@@ -35,6 +35,9 @@ pub async fn download_script(
 ) -> Result<Option<String>, String> {
     let root = crate::profiles::library_path(&app)?;
     let source = bridge.read(&title).await?;
+    if root != crate::profiles::library_path(&app)? {
+        return Err("Script library changed".into());
+    }
     tauri::async_runtime::spawn_blocking(move || save_new(&root, &name, &source))
         .await
         .map_err(|e| e.to_string())?
@@ -115,6 +118,20 @@ pub async fn export_script(
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn download_cannot_recreate_a_disconnected_library() {
+        let volume = tempfile::tempdir().unwrap();
+        let root = volume.path().join("External");
+        fs::create_dir(&root).unwrap();
+        let detached = volume.path().join("Detached");
+        fs::rename(&root, &detached).unwrap();
+        assert!(save_new(&root, "Grid", "old()").is_err());
+        assert!(!root.exists());
+        fs::rename(&detached, &root).unwrap();
+        assert!(save_new(&root, "Grid", "new()").unwrap().is_some());
+        assert_eq!(fs::read(root.join("grid.js")).unwrap(), b"new()");
+    }
+
     #[test]
     fn local_export_uses_current_bytes_and_leaves_destination_on_read_failure() {
         let folder = tempfile::tempdir().unwrap();

@@ -247,7 +247,7 @@ fn persist(
     before: Option<(metadata::Script, String)>,
 ) -> std::io::Result<String> {
     let content = header(entry, code);
-    let lib = Library::open(path)?;
+    let lib = Library::existing(path)?;
     match before {
         Some((item, original)) => lib.update_with_backup(&item, &original, &content)?,
         None => lib.save(file, &content, None)?,

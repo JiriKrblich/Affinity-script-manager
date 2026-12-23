@@ -193,7 +193,7 @@ pub async fn save_revision(
     let root = crate::profiles::active(&app)?;
     let before = if action == RevisionAction::Downgrade {
         let item = previous.ok_or("Local script required")?;
-        let original = Library::open(&path)
+        let original = Library::existing(&path)
             .and_then(|lib| lib.read(&item.file))
             .map_err(|e| e.to_string())?;
         Some((item, original))
@@ -213,7 +213,7 @@ pub async fn save_revision(
     {
         return Err("Script library or source changed".into());
     }
-    let lib = Library::open(&path).map_err(|e| e.to_string())?;
+    let lib = Library::existing(&path).map_err(|e| e.to_string())?;
     let (mut saved, content) = write(&lib, &entry, &sha, action, &code, before)?;
     if action == RevisionAction::Install {
         saved.installation = Some(

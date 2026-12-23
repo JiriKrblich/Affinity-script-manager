@@ -442,3 +442,9 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Samostatná kontrola ve WKWebView s CSS aplikace ověřila 120 kombinací šířky, písma, tabulátorů, Unicode, zalamování a konce souboru. Podklad převzal oba posuny textového pole s odchylkou nejvýše 1 px. Bez zalamování měl podklad o 16 px delší vodorovný rozsah.
 - Na rozdíl od Ace používá editor nativní textové pole s vrstvou zvýraznění. Nad 512 KiB nebo 5 000 tokenů zobrazí prostý text. Chybí číslování řádků a skládání bloků.
 - Ověření kompozice v macOS WebKitu s českou klávesnicí. Samostatný háček byl vidět podtržený, před potvrzením neměnil stav souboru. Backspace jej zrušil, potvrzení ň zapnulo indikátor změny. Shift+šipka a následná kompozice nahradila ň za ž. Cmd+S zachovalo fokus a soubor obsahoval přesně `// čřšž` v UTF-8. V předchozím sestavení se při jednom sledu kláves objevil řídicí znak U+001C, při opakování včetně nového sestavení se jej nepodařilo reprodukovat. Test pokrývá nativní kompozici českých znaků, výběr kandidátů v asijských IME nebyl ověřen.
+
+### Odpojení vlastní knihovny
+
+- Test dočasně přejmenoval cílovou složku mezi výběrem cesty a uložením. Před opravou ji stahování znovu vytvořilo. Nyní se automaticky vytváří jen výchozí `MyScripts` v profilu. Ostatní operace otevírají existující knihovnu a po načtení z Affinity se znovu kontroluje cílová cesta.
+- Import profilu s nedostupným vlastním adresářem zachoval jeho cestu. Test návratu složky ověřil obnovení sledování a načtení seznamu souborů. Další testy ověřily odmítnutí poškozeného nastavení a chybějící konfigurace importovaného profilu. Šlo o simulaci dostupnosti adresáře, fyzický disk zůstal připojený.
+- Na macOS prošlo 44 testů profilů, přenosů, importu, sledování a komunity včetně čtení z běžícího Affinity do dočasného adresáře.

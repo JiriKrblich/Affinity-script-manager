@@ -22,7 +22,7 @@ async fn with_library<T: Send + 'static>(
 ) -> Result<T, String> {
     let path = crate::profiles::library_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        Library::open(&path)
+        Library::existing(&path)
             .and_then(|lib| task(&lib))
             .map_err(|e| e.to_string())
     })
