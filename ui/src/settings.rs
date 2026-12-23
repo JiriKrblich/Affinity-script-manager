@@ -170,6 +170,7 @@ pub fn Panel(
         }
         !keys
             .iter()
+            .filter(|&&key| key != "ui.tone" || p.with(|prefs| prefs.appearance == "dark"))
             .any(|key| w.t(key).to_lowercase().contains(&text))
     };
     let switch = move |_| {
@@ -247,7 +248,7 @@ pub fn Panel(
            </select>
          </label>
          <label class="option-row">{move ||w.t("ui.tone")}
-           <select class="view-select" on:change=move |ev|w.persist(|v|v.tone=event_target_value(&ev))>
+           <select id="setting-tone" class="view-select" on:change=move |ev|w.persist(|v|v.tone=event_target_value(&ev))>
            {TONES.into_iter().map(|tone|view!{<option prop:selected=move ||p.with(|v|v.tone==tone)>{tone}</option>}).collect_view()}
            </select>
          </label>

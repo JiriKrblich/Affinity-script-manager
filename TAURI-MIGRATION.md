@@ -567,3 +567,9 @@ Každá ze čtyř knihoven si samostatně pamatuje výběr i zavřený detail. P
 - Na Ubuntu ARM64 v aktivním WebKitGTK s veřejným katalogem zobrazil fokus na Next obě šipky a zvýraznil pravou. Enter změnil kartu. Oblast nadpisu měla po sedmi sekundách stále stejný otisk. Po přesunu fokusu do navigace se do sedmi sekund změnila a šipky zmizely.
 - Volitelný průchod `ASM_TEST_CATALOG=1` v `.github/tests/linux-webview.py` vyžaduje síť a alespoň dvě doporučené položky. Na Ubuntu prošlo přepnutí List, Compact a Grid vedle vyhledávání, otevření historie, návrat, kontrola nepřístupného pozadí, Escape a hledání bez výsledků. Samostatná vizuální kontrola potvrdila pět revizí Bento Box Generatoru, úsporné řádky po přepnutí mřížky a při vypnuté síti chybu hlavního repozitáře bez současné hlášky o prázdné kategorii.
 - WKWebView s HTML vzorkem řádku knihovny ve třech režimech a dvou motivech potvrdil hvězdičku před názvem i pravý okraj aktualizace v barvě #f5a623. Řazení ověřují testy `filters_and_ranking` a `refreshing_categories_and_opening_favorites_preserve_sort`.
+
+### Odstíny v nastavení
+
+Na Ubuntu ARM64 reprodukoval test `check_appearance` na původním sestavení dostupný výběr odstínu i po přechodu na světlý motiv. Po opravě prošel v izolovaném WebKitGTK s `ASM_TEST_DROP=1`. Ověřil výchozí tmavý motiv Midnight bez skla, výběr Ink klávesnicí, zapnutí skla, skrytí odstínu ve světlém režimu a zachování Ink při návratu včetně hodnot uložených na disku.
+
+V macOS WKWebView bylo na vzorku 64 řádků obecných nastavení v osmi jazycích při zvětšení 100, 125, 150 a 200 % ověřeno pět různých tmavých pozadí a jedno světlé, skrytí odstínu a šířka přepínačů. Žádný řádek nepřetékal. Test stylů přepínačů, barevných tlačítek a detailů se sklem a bez něj prošel ve dvou motivech. Kontrola WebView2 zůstává otevřená.

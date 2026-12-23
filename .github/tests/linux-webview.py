@@ -598,6 +598,45 @@ def check_editor_buffer(app, env):
     return first, original, draft
 
 
+def check_appearance(app, env):
+    click(app, "App Settings")
+    wait_for(app, "Appearance Dark", pyatspi.ROLE_COMBO_BOX)
+    prefs, = Path(env["XDG_DATA_HOME"]).glob("*/preferences.json")
+
+    def expect(appearance, tone, glass):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            saved = json.loads(prefs.read_text())
+            if (saved["appearance"], saved["tone"], saved["glass"]) == (appearance, tone, glass):
+                return
+            time.sleep(0.1)
+        raise TimeoutError(f"Incorrect persisted appearance: {appearance}, {tone}, {glass}")
+
+    def arrow(label, key):
+        node = wait_for(app, label, pyatspi.ROLE_COMBO_BOX)
+        if not node.queryComponent().grabFocus():
+            raise RuntimeError(f"Cannot focus {label}")
+        press_key(key)
+
+    expect("dark", "Midnight", False)
+    arrow("Workspace tone Midnight", 0xff54)
+    expect("dark", "Ink", False)
+    glass = wait_for(app, "Liquid Glass", pyatspi.ROLE_TOGGLE_BUTTON)
+    if not glass.queryAction().doAction(0):
+        raise RuntimeError("Cannot enable Liquid Glass")
+    expect("dark", "Ink", True)
+    arrow("Appearance Dark", 0xff54)
+    expect("light", "Ink", True)
+    wait_for(app, "Appearance Light", pyatspi.ROLE_COMBO_BOX)
+    if pyatspi.findDescendant(pyatspi.Registry.getDesktop(0),
+                              lambda n: (n.name or "").startswith("Workspace tone")):
+        raise RuntimeError("Dark tone is still selectable in the light theme")
+    arrow("Appearance Light", 0xff52)
+    wait_for(app, "Workspace tone Ink", pyatspi.ROLE_COMBO_BOX)
+    expect("dark", "Ink", True)
+    print("Verified Linux defaults, Liquid Glass and dark tone retention across theme changes")
+
+
 def check_profile_recovery(args, env, preferences):
     pointer = preferences.parent / "active-profile.json"
     original = preferences.read_bytes()
@@ -666,6 +705,8 @@ with TemporaryDirectory() as home:
             wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
             reconnect(app, draft)
             print("Reconnected to the private MCP fixture and verified permission scope")
+        if os.environ.get("ASM_TEST_DROP") == "1":
+            check_appearance(app, env)
         if os.environ.get("ASM_TEST_RESTART") == "1":
             toggle = wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)
             if not toggle.queryAction().doAction(0):
