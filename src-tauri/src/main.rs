@@ -41,9 +41,10 @@ async fn library(bridge: State<'_, Bridge>) -> Result<Vec<String>, CommandError>
 async fn verify_installation(
     bridge: State<'_, Bridge>,
     title: String,
+    file: String,
 ) -> Result<Option<String>, CommandError> {
     bridge
-        .lookup_title(&title)
+        .lookup_script(&title, &file)
         .await
         .map_err(CommandError::Affinity)
 }

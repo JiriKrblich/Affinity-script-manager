@@ -4,6 +4,12 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 ## Stav po přechodu na Tauri
 
+### Kontrola přejmenovaných skriptů po sestavení balíčků (#40)
+
+Ruční ověření a instalace sdílejí kontrolu titulku a názvu souboru s příponou i bez ní. Stejný dotaz se neposílá dvakrát. Další varianta se zkusí jen po odpovědi `Script not found`. Kladná shoda zabrání zápisu a jiná chyba instalaci přeruší. Automatický zápis zůstává vypnutý.
+
+Před opravou test `hidden_filename_blocks_install_after_metadata_rename` zachytil pokus o zápis na testovacím serveru. Po opravě prošlo 244 testů, Clippy pro nativní kód i WASM a sestavení Trunk. Živý test v Affinity 3.3.4.5118 po nenalezeném umělém titulku přečetl skript pod známým názvem bez zápisu. Tím není potvrzena viditelnost druhé kategorie. Balíčky revize `9e5fd8e` této změně předcházejí.
+
 ### Lokální sestavení z revize `9e5fd8e`
 
 - macOS ARM64, x64 a Universal. Kontrola obrazu, místního podpisu, spuštění a převzetí skriptů i samostatných předvoleb. Intel běžel přes Rosettu. Developer ID a notarizace zůstávají otevřené.

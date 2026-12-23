@@ -117,7 +117,7 @@ impl Inspectors {
 
 #[component]
 pub fn Library(
-    verify: Callback<String>,
+    verify: Callback<(String, String)>,
     inspectors: Inspectors,
     navigate: Callback<&'static str>,
     differences: crate::reconcile::Differences,
@@ -447,7 +447,7 @@ pub fn Library(
              <Show when=move ||local.get()&&choice.with(|s|s.as_ref().is_some_and(|s|inventory.with(|inv|!inv.includes(s))))>
                 <button class="gh-btn compact" disabled=move ||busy.get()||connecting.get()||!connected.get()
                     title=move||w.t("update.otherNote")
-                    on:click=move |_|if let Some(s)=choice.get_untracked(){verify.run(s.info.name)}>{move ||w.t("sync.verify")}</button>
+                    on:click=move |_|if let Some(s)=choice.get_untracked(){verify.run((s.info.name, s.file))}>{move ||w.t("sync.verify")}</button>
                 <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(s)=choice.get_untracked(){install.run(s)}>{move ||w.t("community.install")}</button>
              </Show>
              <button class="accent-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(file)=choice.get_untracked(){run_script.run(file)}>{icon("play",15)}{move ||w.t("action.run")}</button>

@@ -331,14 +331,27 @@ async fn manual_title_check_returns_only_verified_names_without_writes() {
     assert_eq!(
         server
             .bridge
-            .lookup_title("Hidden Tools")
+            .lookup_script("Hidden Tools", "Hidden Tools.js")
             .await
             .unwrap()
             .as_deref(),
         Some("Hidden Tools.js")
     );
-    assert_eq!(server.bridge.lookup_title("Absent").await.unwrap(), None);
-    assert!(server.bridge.lookup_title("Empty").await.is_err());
+    assert_eq!(
+        server
+            .bridge
+            .lookup_script("Absent", "Absent.js")
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        server
+            .bridge
+            .lookup_script("Empty", "Empty.js")
+            .await
+            .is_err()
+    );
     let trace = server.trace.lock().unwrap();
     assert_eq!(
         trace.reads,
@@ -429,10 +442,34 @@ async fn installation_rechecks_local_source_after_remote_lookup() {
 }
 
 #[tokio::test]
+async fn hidden_filename_blocks_install_after_metadata_rename() {
+    let code = "/**\n * name: New title\n */\n// local";
+    for (reply, expected) in [
+        (Response::Text("// original"), Ok(false)),
+        (Response::Tool, Err("Affinity tool failed: denied".into())),
+    ] {
+        let server = Server::new(vec![
+            Response::Ok,
+            Response::Missing,
+            Response::Missing,
+            Response::Missing,
+            reply,
+        ]);
+        let result = server.bridge.install("Old.js", code, || Ok(())).await;
+        let trace = server.trace.lock().unwrap();
+        assert!(trace.writes.is_empty(), "{trace:?}");
+        assert_eq!(trace.reads, ["New title", "New title.js", "Old.js", "Old"]);
+        assert_eq!(result, expected);
+    }
+}
+
+#[tokio::test]
 async fn install_sends_exact_script_once() {
     for (reply, success) in [(Response::Ok, true), (Response::Drop, false)] {
         let server = Server::new(vec![
             Response::Ok,
+            Response::Missing,
+            Response::Missing,
             Response::Missing,
             Response::Missing,
             reply,
@@ -715,6 +752,8 @@ async fn local_and_watched_installs_bind_to_the_confirmed_revision() {
             Response::Ok,
             Response::Missing,
             Response::Missing,
+            Response::Missing,
+            Response::Missing,
             Response::Ok,
         ]);
         let changed = code.replace("a = 1", "a = 2");
@@ -784,6 +823,8 @@ async fn import_install_refuses_a_same_title_replacement_after_save() {
     let code = lib.read(&row.file).unwrap();
     let server = Server::new(vec![
         Response::Ok,
+        Response::Missing,
+        Response::Missing,
         Response::Missing,
         Response::Missing,
         Response::Ok,

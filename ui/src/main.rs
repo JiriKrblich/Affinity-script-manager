@@ -367,14 +367,16 @@ fn App() -> impl IntoView {
     };
     // A direct read may find a title missing from the category listing.
     // Keep that evidence only until the next refresh or disconnection.
-    let verify = Callback::new(move |title: String| {
+    let verify = Callback::new(move |(title, file): (String, String)| {
         if busy.get_untracked() || connecting.get_untracked() || !connected.get_untracked() {
             return;
         }
         let request = generation.get_untracked();
         busy.set(true);
         spawn_local(async move {
-            let reply = call::<Option<String>>("verify_installation", json!({"title":title})).await;
+            let reply =
+                call::<Option<String>>("verify_installation", json!({"title":title,"file":file}))
+                    .await;
             busy.set(false);
             if generation.get_untracked() != request {
                 return;
