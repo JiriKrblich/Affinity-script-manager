@@ -4,6 +4,10 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 ## Stav po přechodu na Tauri
 
+Od revize `b93c0b3` se používá jediný pracovní prostor. Při prvním spuštění Rust automaticky převezme jednu knihovnu, včetně nastavení složek. Bez lokálních skriptů a složek má přednost zdroj s oblíbenými položkami či přidanými repozitáři před samotnými předvolbami. Starší výběr se zachová. Ruční přepínání v UI i IPC bylo odstraněno. Popisy přepínání níže platí pro historické verze.
+
+Univerzální sestavení pro macOS má 42,97 MiB a DMG 19,61 MiB. Na ARM64 a x86_64 přes Rosettu se ověřilo spuštění, automatický import skriptů i samostatné převzetí předvoleb bez místních skriptů. Na dočasné kopii prošla aktualizace z Electronu 1.4.2 a návrat zpět. Prošlo 243 testů, formátování a Clippy. Nové scénáře pro Linux a Windows zatím nebyly spuštěny. SHA-256 univerzálního DMG je `86beb74381dfb740ca83a9376627df5ce618c7887dac47dcf9c11278fcc639c3`.
+
 Aplikace a testy používají Rust, rozhraní Leptos a WASM. CI kontroluje celý checkout včetně zákazu zdrojových souborů JS a manifestů npm. Generovaný zavaděč WASM a tři dotazy spouštěné uvnitř Affinity zůstávají výjimkami. Kód pro převzetí dat ze starší instalace je součástí Rustu.
 
 Na macOS byl při skutečném restartu Affinity ověřen výpadek spojení a opětovné připojení stejného klienta přes IPv6. Před restartem i po něm odpovídalo všech 118 názvů a po restartu šel přečíst zdroj. IPv4 pokrývá testovací server. Automatický přepis podle názvu zůstává vypnutý kvůli nejednoznačnosti kategorií (#40).
