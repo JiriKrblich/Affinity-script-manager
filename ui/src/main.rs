@@ -730,7 +730,7 @@ fn App() -> impl IntoView {
     };
     view! {
         <div class="app-frame" on:keydown=keys>
-          <div class="app-body" inert=move ||import.active()>
+          <div class="app-body" inert=move ||import.active() || browser.detail.with(Option::is_some)>
             <nav::Sidebar w page navigate count favorite_count updates/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
@@ -847,6 +847,7 @@ fn App() -> impl IntoView {
               </button></footer>
             </div>
           </div>
+          {move||browser.detail.get().map(|entry|view!{<community::Detail w b=browser actions=community_actions entry starred toggle=update_favorites/>})}
           {move||share.get().map(|source|view!{<share::Dialog source w busy share/>})}
           <updates::Dialog w updates actions=community_actions inventory/>
           <import::Dialog w import busy edit refresh=refresh_tab dirty/>

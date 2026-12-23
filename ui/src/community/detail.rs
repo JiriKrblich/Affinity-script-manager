@@ -16,6 +16,14 @@ pub fn Detail(
 ) -> impl IntoView {
     let item = StoredValue::new(entry.clone());
     let history = RwSignal::new(false);
+    let dialog = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        // Both navigation buttons disappear when switching history views.
+        history.track();
+        if let Some(node) = dialog.get() {
+            let _ = node.focus();
+        }
+    });
     let failure = RwSignal::new(String::new());
     let failed_image = RwSignal::new(false);
     let name = stem(&entry.name);
@@ -47,8 +55,8 @@ pub fn Detail(
     };
     view! {
     <div class="modal-backdrop" on:click=move|_|close() on:keydown=move|ev|if ev.key()=="Escape"&&!crate::ime_key(&ev){close()}>
-    <div class="modal community-detail-modal" role="dialog" aria-modal="true" aria-label=entry.name.clone() on:click=move|ev|ev.stop_propagation()>
-    <button class="icon-btn community-detail-close" autofocus title=move||w.t("action.cancel") on:click=move|_|close() disabled=actions.busy>{icon("close",14)}</button>
+    <div class="modal community-detail-modal" node_ref=dialog tabindex="-1" role="dialog" aria-modal="true" aria-label=entry.name.clone() on:click=move|ev|ev.stop_propagation()>
+    <button class="icon-btn community-detail-close" title=move||w.t("action.cancel") on:click=move|_|close() disabled=actions.busy>{icon("close",14)}</button>
     <div class="community-detail-scroll" hidden=history>
     <div class="community-detail-preview">
     <Show when=move||show_image&&!failed_image.get() fallback=move||view!{<div class="community-detail-placeholder">{move||w.t(if show_image{"community.previewUnavailable"}else{"community.noPreview"})}</div>}>

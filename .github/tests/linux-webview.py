@@ -424,6 +424,51 @@ def finish_import(app, count, skipped):
     raise RuntimeError(f"Incorrect import summary, expected {count} and {skipped} duplicates")
 
 
+def check_live_catalog(app):
+    """Optional online test with the public catalog, outside the offline CI namespace."""
+    click(app, "Community")
+    wait_for(app, "Next", pyatspi.ROLE_PUSH_BUTTON)
+    search = "Search scripts by name, author, description…"
+    entry = wait_for(app, search, pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
+    bounds = entry.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+    for label in ("List", "Compact", "Grid"):
+        control = wait_for(app, label, pyatspi.ROLE_TOGGLE_BUTTON)
+        rect = control.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+        if rect.x < bounds.x + bounds.width or not rect.y <= bounds.y + bounds.height / 2 <= rect.y + rect.height:
+            raise RuntimeError(f"{label} is outside the search toolbar")
+        if not control.queryAction().doAction(0):
+            raise RuntimeError(f"Cannot switch to {label}")
+
+    click(app, "Details")
+    click(app, "Version history")
+    wait_for(app, "Version history", pyatspi.ROLE_HEADING)
+    click(app, "Back")
+    wait_for(app, "Version history", pyatspi.ROLE_PUSH_BUTTON)
+    desktop = pyatspi.Registry.getDesktop(0)
+    if pyatspi.findDescendant(desktop, lambda n: n.name == search):
+        raise RuntimeError("Search is still accessible behind the community dialog")
+    press_key(0xff1b)
+    entry = wait_for(app, search, pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
+    if not entry.queryComponent().grabFocus():
+        raise RuntimeError("Cannot focus search after dismissing the community dialog")
+    for letter in "zznomatchzz":
+        press_key(ord(letter))
+    def no_matches(node):
+        try:
+            return node.queryText().getText(0, -1) == "No scripts match your selection."
+        except (NotImplementedError, RuntimeError):
+            return False
+
+    deadline = time.monotonic() + 8
+    while not pyatspi.findDescendant(desktop, no_matches):
+        if time.monotonic() > deadline:
+            raise TimeoutError("Missing message for an empty Community search")
+        time.sleep(0.1)
+    if pyatspi.findDescendant(desktop, lambda n: n.name == "Next"):
+        raise RuntimeError("Featured carousel still visible during search")
+    print("Verified Community views, history navigation, Escape and empty search")
+
+
 def check_offline_filters(app):
     title = "Status · Sort by"
     click(app, title)
@@ -593,6 +638,8 @@ with TemporaryDirectory() as home:
     app = subprocess.Popen(args, env=env, start_new_session=True)
     try:
         wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+        if os.environ.get("ASM_TEST_CATALOG") == "1":
+            check_live_catalog(app)
         if mount:
             mounts = Path("/proc/self/mountinfo").read_text().splitlines()
             if not any(".mount_" in row and " - fuse" in row and binary.name.replace(" ", r"\040") in row

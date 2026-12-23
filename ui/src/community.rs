@@ -1,4 +1,5 @@
 mod detail;
+pub use detail::Detail;
 mod featured;
 use crate::{
     call, icon,
@@ -382,7 +383,6 @@ pub fn Panel(
         })
     });
     view! {
-    {move||b.detail.get().map(|entry|view!{<detail::Detail w b actions=b_actions entry starred toggle/>})}
     <main class="main" id="main"><div class="screen">
     <Show when=move||!b.notice.with(String::is_empty)><div role="status" class="community-error"><div class="community-error-text">{b.notice}</div><button class="icon-btn" disabled=b_actions.busy on:click=move|_|b.notice.set(String::new())>{icon("close",14)}</button></div></Show>
     <div class="community-errors" hidden=move||b.error.with(String::is_empty)&&b.catalog.with(|c|c.errors.is_empty())>{b.error}
