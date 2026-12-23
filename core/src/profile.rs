@@ -186,13 +186,61 @@ pub fn imported_profile(dest: &Path) -> io::Result<ImportedProfile> {
     serde_json::from_value(marker).map_err(io::Error::other)
 }
 
-pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
-    if dest.try_exists()? {
-        let marker = imported_profile(dest)?;
-        if marker.source != source {
-            return Err(invalid("Different profile already imported"));
+fn existing_import(source: &Path, dest: &Path) -> io::Result<Report> {
+    let marker = imported_profile(dest)?;
+    if marker.source != source {
+        return Err(invalid("Different profile already imported"));
+    }
+    Ok(marker.report)
+}
+
+// Publish only into a vacant name. A normal Unix rename can silently replace
+// an empty directory created by another process during a long import.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn publish(stage: &Path, dest: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    renameat_with(CWD, stage, CWD, dest, RenameFlags::NOREPLACE)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn publish(stage: &Path, dest: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+    fn wide(path: &Path) -> io::Result<Vec<u16>> {
+        let mut units: Vec<_> = path.as_os_str().encode_wide().collect();
+        if units.contains(&0) {
+            return Err(invalid("Invalid profile path"));
         }
-        return Ok(marker.report);
+        units.push(0);
+        Ok(units)
+    }
+    let from = wide(stage)?;
+    let to = wide(dest)?;
+    // SAFETY: Both NUL-terminated buffers outlive this synchronous call.
+    if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+fn publish(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
+    migrate_with(source, dest, locale, || Ok(()))
+}
+
+fn migrate_with(
+    source: &Path,
+    dest: &Path,
+    locale: &str,
+    before_publish: impl FnOnce() -> io::Result<()>,
+) -> io::Result<Report> {
+    if dest.try_exists()? {
+        return existing_import(source, dest);
     }
     if !fs::symlink_metadata(source)?.is_dir() {
         return Err(invalid("Invalid Electron profile"));
@@ -245,14 +293,19 @@ pub fn migrate(source: &Path, dest: &Path, locale: &str) -> io::Result<Report> {
         &root.join(MARKER),
         &json!({"source":source,"report":report}),
     )?;
+    before_publish()?;
     regular(&config)?;
     if fs::read(&config)? != original {
         return Err(invalid(
             "Electron settings changed during import. Retry after closing Electron.",
         ));
     }
-    fs::rename(root, dest)?;
-    Ok(report)
+    match publish(root, dest) {
+        Ok(()) => Ok(report),
+        // A second instance can complete the same import while we stage.
+        Err(_) if dest.try_exists()? => existing_import(source, dest),
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(test)]
@@ -477,6 +530,47 @@ mod tests {
         symlink(saved, dest.join(MARKER)).unwrap();
         assert!(imported_profile(&dest).is_err());
     }
+    #[test]
+    fn concurrent_import_keeps_the_first_published_profile() {
+        let d = tempdir().unwrap();
+        let (source, dest) = setup(d.path());
+        let report = migrate_with(&source, &dest, "en", || {
+            migrate(&source, &dest, "cs")?;
+            fs::write(dest.join("MyScripts/Example.js"), "edited after import")
+        })
+        .unwrap();
+        assert_eq!(report, imported_profile(&dest).unwrap().report);
+        assert_eq!(
+            fs::read_to_string(dest.join("MyScripts/Example.js")).unwrap(),
+            "edited after import"
+        );
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn publication_cannot_replace_a_directory_created_during_staging() {
+        let d = tempdir().unwrap();
+        let (source, dest) = setup(d.path());
+        assert!(migrate_with(&source, &dest, "en", || fs::create_dir(&dest)).is_err());
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn interrupted_publication_is_invisible_and_retryable() {
+        let d = tempdir().unwrap();
+        let (source, dest) = setup(d.path());
+        let error = migrate_with(&source, &dest, "en", || {
+            assert!(!dest.exists());
+            Err(io::ErrorKind::Interrupted.into())
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(!dest.exists());
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 1);
+        assert_eq!(migrate(&source, &dest, "en").unwrap().scripts, 1);
+    }
+
     #[test]
     fn do_not_replace_an_existing_unmarked_profile() {
         let d = tempdir().unwrap();

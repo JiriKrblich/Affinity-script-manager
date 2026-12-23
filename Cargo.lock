@@ -154,6 +154,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "url",
+ "windows-sys 0.61.2",
  "zstd",
 ]
 
