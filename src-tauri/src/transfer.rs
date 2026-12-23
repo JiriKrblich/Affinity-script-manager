@@ -1,6 +1,7 @@
 //! A webview can request a library name, never an arbitrary export path.
 use asm_affinity::Bridge;
 use asm_core::{
+    ipc::CommandError,
     library::Library,
     metadata::{self, Metadata},
 };
@@ -8,8 +9,11 @@ use std::{io, path::Path};
 use tauri::{AppHandle, State};
 
 #[tauri::command]
-pub async fn remote_metadata(bridge: State<'_, Bridge>, title: String) -> Result<Metadata, String> {
-    let source = bridge.read(&title).await?;
+pub async fn remote_metadata(
+    bridge: State<'_, Bridge>,
+    title: String,
+) -> Result<Metadata, CommandError> {
+    let source = bridge.read(&title).await.map_err(CommandError::Affinity)?;
     Ok(metadata::parse(&source, &title))
 }
 
@@ -32,16 +36,16 @@ pub async fn download_script(
     bridge: State<'_, Bridge>,
     title: String,
     name: String,
-) -> Result<Option<String>, String> {
-    let root = crate::profiles::library_path(&app)?;
-    let source = bridge.read(&title).await?;
-    if root != crate::profiles::library_path(&app)? {
-        return Err("Script library changed".into());
+) -> Result<Option<String>, CommandError> {
+    let root = crate::profiles::library_path(&app).map_err(CommandError::Profile)?;
+    let source = bridge.read(&title).await.map_err(CommandError::Affinity)?;
+    if root != crate::profiles::library_path(&app).map_err(CommandError::Profile)? {
+        return Err(CommandError::Profile("Script library changed".into()));
     }
     tauri::async_runtime::spawn_blocking(move || save_new(&root, &name, &source))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+        .map_err(|e| CommandError::Worker(e.to_string()))?
+        .map_err(CommandError::from)
 }
 
 fn export(path: &Path, source: &str) -> io::Result<()> {
@@ -84,7 +88,7 @@ pub async fn export_script(
     bridge: State<'_, Bridge>,
     file: String,
     remote: bool,
-) -> Result<bool, String> {
+) -> Result<bool, CommandError> {
     let name = if remote {
         format!("{}.js", metadata::stem(&file))
     } else {
@@ -92,7 +96,8 @@ pub async fn export_script(
     };
     let local_root = (!remote)
         .then(|| crate::profiles::library_path(&app))
-        .transpose()?;
+        .transpose()
+        .map_err(CommandError::Profile)?;
     let Some(destination) = rfd::AsyncFileDialog::new()
         .add_filter("JavaScript", &["js"])
         .set_file_name(name)
@@ -105,12 +110,11 @@ pub async fn export_script(
     let job = if let Some(root) = local_root {
         tauri::async_runtime::spawn_blocking(move || export_local(&root, &file, &path))
     } else {
-        let source = bridge.read(&file).await?;
+        let source = bridge.read(&file).await.map_err(CommandError::Affinity)?;
         tauri::async_runtime::spawn_blocking(move || export(&path, &source))
     };
     job.await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CommandError::Worker(e.to_string()))??;
     Ok(true)
 }
 

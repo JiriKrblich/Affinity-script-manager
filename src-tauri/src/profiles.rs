@@ -1,4 +1,5 @@
 use asm_core::{
+    ipc::CommandError,
     preferences::Preferences,
     profile::{self, Report},
 };
@@ -102,24 +103,28 @@ fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String
 }
 
 #[tauri::command]
-pub fn settings(app: AppHandle) -> Result<Settings, String> {
-    let base = root(&app)?;
+pub fn settings(app: AppHandle) -> Result<Settings, CommandError> {
+    let base = root(&app).map_err(CommandError::Profile)?;
     describe(
         &base,
-        &app.path().config_dir().map_err(|e| e.to_string())?,
-        current(&base)?,
+        &app.path()
+            .config_dir()
+            .map_err(|e| CommandError::Profile(e.to_string()))?,
+        current(&base).map_err(CommandError::Profile)?,
     )
+    .map_err(CommandError::Profile)
 }
 #[tauri::command]
 pub async fn save_settings(
     app: AppHandle,
     expected: String,
     preferences: Preferences,
-) -> Result<(), String> {
-    let base = root(&app)?;
+) -> Result<(), CommandError> {
+    let base = root(&app).map_err(CommandError::Profile)?;
     tauri::async_runtime::spawn_blocking(move || save(&base, &expected, &preferences))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| CommandError::Worker(e.to_string()))?
+        .map_err(CommandError::Profile)
 }
 
 fn save(base: &Path, expected: &str, preferences: &Preferences) -> Result<(), String> {
@@ -139,12 +144,16 @@ fn switch(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> 
     Ok(settings)
 }
 #[tauri::command]
-pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, String> {
-    let base = root(&app)?;
-    let legacy = app.path().config_dir().map_err(|e| e.to_string())?;
+pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, CommandError> {
+    let base = root(&app).map_err(CommandError::Profile)?;
+    let legacy = app
+        .path()
+        .config_dir()
+        .map_err(|e| CommandError::Profile(e.to_string()))?;
     tauri::async_runtime::spawn_blocking(move || switch(&base, &legacy, name))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| CommandError::Worker(e.to_string()))?
+        .map_err(CommandError::Profile)
 }
 
 #[cfg(test)]

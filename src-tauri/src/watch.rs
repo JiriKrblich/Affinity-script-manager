@@ -1,4 +1,4 @@
-use asm_core::{library::Library, profile};
+use asm_core::{ipc::CommandError, library::Library, profile};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::HashSet,
@@ -212,18 +212,19 @@ impl Session {
 }
 
 #[tauri::command]
-pub async fn scripts_changed(app: tauri::AppHandle) -> Result<bool, String> {
+pub async fn scripts_changed(app: tauri::AppHandle) -> Result<bool, CommandError> {
     use tauri::Manager;
     tauri::async_runtime::spawn_blocking(move || {
-        let root = crate::profiles::active(&app)?;
+        let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
         app.state::<Monitor>()
             .0
             .lock()
-            .map_err(|e| e.to_string())?
+            .map_err(|e| CommandError::Worker(e.to_string()))?
             .poll(&root)
+            .map_err(CommandError::Storage)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| CommandError::Worker(e.to_string()))?
 }
 
 #[cfg(test)]
