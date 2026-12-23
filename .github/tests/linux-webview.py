@@ -129,6 +129,127 @@ def check_start_pages(args, env, preferences):
             stop(app)
 
 
+def drag_files(paths):
+    """Send actual file URIs from a GTK drag source on the private Xvfb display."""
+    import ctypes as c
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gtk
+
+    uris = [p.resolve().as_uri() for p in paths]
+    source = Gtk.Window()
+    source.set_decorated(False)
+    source.set_default_size(120, 70)
+    source.move(20, 200)
+    pad = Gtk.EventBox()
+    source.add(pad)
+    pad.add(Gtk.Label(label="Drag scripts"))
+    pad.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
+    pad.drag_source_add_uri_targets()
+    pad.connect("drag-data-get", lambda widget, ctx, data, info, stamp: data.set_uris(uris))
+
+    def pump(seconds):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            time.sleep(0.01)
+
+    x11 = c.CDLL("libX11.so.6")
+    xt = c.CDLL("libXtst.so.6")
+    x11.XOpenDisplay.restype = c.c_void_p
+    display = c.c_void_p(x11.XOpenDisplay(None))
+    if not display:
+        raise RuntimeError("The drag test requires an isolated Xvfb display")
+
+    def mouse(x, event="abs"):
+        if event == "abs":
+            xt.XTestFakeMotionEvent(display, -1, x, 230, c.c_ulong(0))
+        else:
+            xt.XTestFakeButtonEvent(display, 1, int(event == "b1p"), c.c_ulong(0))
+        x11.XFlush(display)
+        pump(0.08)
+
+    try:
+        source.show_all()
+        pump(0.3)
+        mouse(80)
+        mouse(80, "b1p")
+        try:
+            for x in range(90, 660, 20):
+                mouse(x)
+        finally:
+            mouse(650, "b1r")
+        pump(0.6)
+    finally:
+        x11.XCloseDisplay(display)
+        source.destroy()
+
+
+def finish_import(app, count, skipped):
+    # The details panel behind the modal also has a button named Done.
+    dialog = wait_for(app, "Add Script", pyatspi.ROLE_DIALOG)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        done = pyatspi.findDescendant(
+            dialog, lambda n: n.getRole() == pyatspi.ROLE_PUSH_BUTTON and n.name == "Done"
+        )
+        if done:
+            rows = pyatspi.findAllDescendants(
+                dialog, lambda n: n.getRole() in (pyatspi.ROLE_STATUS_BAR, pyatspi.ROLE_PARAGRAPH)
+            )
+            texts = [n.queryText().getText(0, -1) for n in rows]
+            if (f"My Scripts · {count}" in texts
+                    and sum(t.endswith("Already exists. Skipped.") for t in texts) == skipped):
+                if not done.queryAction().doAction(0):
+                    raise RuntimeError("Cannot dismiss the import summary")
+                return
+        time.sleep(0.1)
+    raise RuntimeError(f"Incorrect import summary, expected {count} and {skipped} duplicates")
+
+
+def check_file_drop(app, home, env):
+    fixtures = Path("core/tests/fixtures")
+    raw = Path(home) / "Local č.js"
+    raw.write_bytes("// license\r\n// č\r\n".encode())
+    paths = [raw, fixtures / "single.afscript", fixtures / "collection.afscripts"]
+    originals = [p.read_bytes() for p in paths]
+    drag_files(paths)
+    wait_for(app, "Just save to My Scripts (4)", pyatspi.ROLE_PUSH_BUTTON)
+    hello = wait_for(app, "Ukázky · Hello", pyatspi.ROLE_CHECK_BOX)
+    if not hello.queryAction().doAction(0):
+        raise RuntimeError("Cannot deselect the second collection script")
+    save = wait_for(app, "Just save to My Scripts (3)", pyatspi.ROLE_PUSH_BUTTON)
+    if not save.queryAction().doAction(0):
+        raise RuntimeError("Cannot save the dropped scripts")
+    finish_import(app, "2/3", 1)
+    library, = Path(env["XDG_DATA_HOME"]).glob("*/MyScripts")
+    saved = list(library.glob("*.js"))
+    if len(saved) != 2 or (library / "hello.js").exists():
+        raise RuntimeError(f"Incorrect drop selection: {saved}")
+    if (library / raw.name).read_bytes() != originals[0]:
+        raise RuntimeError("Raw JavaScript bytes changed")
+    archive, = [p for p in saved if p.name != raw.name]
+    if 'throw Error("+ltit +gfnC");' not in archive.read_text():
+        raise RuntimeError("Missing Affinity script source")
+    time.sleep(0.3)
+    # A second drop must leave even locally edited copies alone.
+    (library / raw.name).write_text("// local edit")
+    drag_files(paths)
+    save = wait_for(app, "Just save to My Scripts (4)", pyatspi.ROLE_PUSH_BUTTON)
+    if not save.queryAction().doAction(0):
+        raise RuntimeError("Cannot repeat the import")
+    finish_import(app, "1/4", 3)
+    if (library / raw.name).read_text() != "// local edit":
+        raise RuntimeError("Reimport overwrote an edited script")
+    if "// 🍎" not in (library / "hello.js").read_text():
+        raise RuntimeError("Collection-only script was not saved")
+    if originals != [p.read_bytes() for p in paths]:
+        raise RuntimeError("Changed original files during drag and drop")
+    print("Imported JS and both Affinity archive types offline, skipping the duplicate")
+
+
 def check_profile_recovery(args, env, preferences):
     pointer = preferences.parent / "active-profile.json"
     original = preferences.read_bytes()
@@ -174,6 +295,8 @@ with TemporaryDirectory() as home:
             if not any(".mount_" in row and " - fuse" in row and binary.name.replace(" ", r"\040") in row
                        for row in mounts):
                 raise RuntimeError("Expected an active FUSE mount for the AppImage")
+        if os.environ.get("ASM_TEST_DROP") == "1":
+            check_file_drop(app, home, env)
         editor = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
         if not editor.queryAction().doAction(0):
             raise RuntimeError("Could not activate Code Editor")

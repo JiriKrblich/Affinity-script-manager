@@ -38,7 +38,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2t64 xvfb xauth gir1.2-gtk-3.0 dbus-x11 at-spi2-core python3-pyatspi
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libxtst6 libfuse2t64 xvfb xauth gir1.2-gtk-3.0 dbus-x11 at-spi2-core python3-pyatspi
       - name: Install Rust build tools
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
@@ -81,12 +81,12 @@ jobs:
           chmod +x "${images[0]}"
           run_editor_test() {
             sudo unshare -n -- sh -ec 'ip link set lo up; exec "$@"' sh \
-              runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_RESTART="$1" ASM_TEST_FUSE="$1" \
+              runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_DROP="$2" ASM_TEST_RESTART="$1" ASM_TEST_FUSE="$1" \
               timeout 120s dbus-run-session -- xvfb-run -a /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
           }
-          run_editor_test 0
+          run_editor_test 0 1
           if [[ -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]]; then
-            run_editor_test 1
+            run_editor_test 1 0
           else
             echo "::notice::FUSE unavailable on this runner. Only extraction mode was tested."
           fi
