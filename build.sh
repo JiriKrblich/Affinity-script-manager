@@ -45,6 +45,8 @@ build() {
   if ! $plan; then "${cmd[@]}"; fi
 }
 
+if ! $plan; then source scripts/build-inputs.sh; fi
+
 if [[ $arch == all ]]; then
   case "$platform" in
     apple-darwin) build x64; build arm64; build universal ;;

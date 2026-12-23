@@ -647,3 +647,9 @@ Před opravou test `hidden_title_with_another_extension_never_causes_an_install`
 Test `.github/tests/windows-webview.ps1` ověřuje stav přepínače Liquid Glass přes UI Automation, před odesláním šipek čeká na fokus příslušného seznamu a po každé změně kontroluje uložené hodnoty. Přechází z Midnight na Ink a do světlého motivu. Po opravě NSIS a restartu kontroluje zapnuté sklo, obnovu odstínu a návrat k výchozím hodnotám.
 
 Na macOS prošel rozbor PowerShellem 7.5.2 a tree-sitterem. Funkce Wait-Appearance načetla pět kombinací hodnot z dočasného JSON a odmítla řetězec místo logické hodnoty. Kontrola prostředí zastavila skript před instalací mimo dočasný runner GitHubu. Samotné UI Automation, NSIS a WebView2 na Windows zůstávají neověřené.
+
+### Sdílená mezipaměť sestavení
+
+`build.sh` a `scripts/windows-arm64-cross.sh` načítají `scripts/build-inputs.sh`. Vyžadují `sha256sum` nebo `shasum`. Cargo sleduje otisk zdrojů jádra a UI přes `ASM_CORE_INPUTS` a nativní části přes `ASM_NATIVE_INPUTS`. Při přímém volání Cargo nebo Trunk mimo tyto skripty použijte pro archivy se starým časem souborů vlastní čistý cílový adresář. Totéž platí při prvním přechodu z verzí, které otisky ještě nesledovaly.
+
+Na macOS při opakovaném sestavení asm-core bez změn Cargo knihovnu znovu nepřekládalo. Změna překladu při zachování původního času souboru vyvolala nový překlad. Dvě sestavení Trunk v režimu release se společným CARGO_TARGET_DIR potvrdila přítomnost testovacího textu ve WASM z dočasné kopie a po návratu k pracovní verzi jeho nepřítomnost i obnovu původního textu.

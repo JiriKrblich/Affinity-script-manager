@@ -1,4 +1,6 @@
 //! Single-flight client for Affinity's local MCP SSE transport.
+const _: Option<&str> = option_env!("ASM_NATIVE_INPUTS");
+
 mod docs;
 mod probes;
 use eventsource_stream::Eventsource;

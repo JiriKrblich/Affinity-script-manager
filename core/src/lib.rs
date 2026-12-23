@@ -1,3 +1,5 @@
+const _: Option<&str> = option_env!("ASM_CORE_INPUTS");
+
 #[cfg(not(target_arch = "wasm32"))]
 pub mod archive;
 pub mod language;

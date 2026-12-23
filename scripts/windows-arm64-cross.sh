@@ -11,6 +11,7 @@ release="$CARGO_TARGET_DIR/$target/release"
 for tool in aarch64-w64-mingw32-clang llvm-ar llvm-objdump makensis 7z; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
+source scripts/build-inputs.sh
 config=src-tauri/tauri.release.conf.json
 cargo tauri build --target "$target" --no-bundle --config "$config" -- --locked
 # Tauri 2.11.1's bundler automatically copies the DLL for -gnu only.
