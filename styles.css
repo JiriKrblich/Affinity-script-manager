@@ -1607,8 +1607,6 @@ body.platform-darwin .community-sticky {
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: #fff;
   cursor: pointer;
   z-index: 2;
@@ -2567,8 +2565,6 @@ body.platform-darwin .community-sticky {
   justify-content: center;
   padding: 40px;
   background: rgba(15, 16, 20, 0.72);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 .drag-overlay[hidden] {
   display: none;
