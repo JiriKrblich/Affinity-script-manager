@@ -637,6 +637,84 @@ def check_appearance(app, env):
     print("Verified Linux defaults, Liquid Glass and dark tone retention across theme changes")
 
 
+def check_profile_import(args, env):
+    """Import an Electron profile, restart on the copy, then switch back."""
+    name = "affinity-script-manager"
+    source = Path(env["XDG_CONFIG_HOME"]) / name
+    (source / "MyScripts").mkdir(parents=True)
+    config = {
+        "language": "en", "editorIndentStyle": "tabs", "editorTabSize": 4,
+        "sidebarCollapsed": True, "favoriteLocalScripts": ["Migrated.js"],
+        "favoriteCommunityScripts": ["Remote"], "watchedFolders": [str(source / "Offline")],
+        "repositories": [
+            "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/refs/heads/main/registry.json",
+            "https://example.invalid/registry.json",
+        ],
+    }
+    original = json.dumps(config).encode()
+    (source / "config.json").write_bytes(original)
+    script = source / "MyScripts/Migrated.js"
+    script.write_bytes(b"// original\r\n")
+    (source / "docs_versions").mkdir(exist_ok=True)
+    (source / "docs_versions/1.json").write_bytes(b"{}")
+    (source / "sdk_docs_snapshot.json").write_bytes(b'{"topics":[]}')
+
+    def switch_to(app, target, key):
+        click(app, "App Settings")
+        click(app, "Script folders")
+        picker = wait_for(app, "Profiles", pyatspi.ROLE_COMBO_BOX)
+        if not picker.queryComponent().grabFocus():
+            raise RuntimeError("Cannot focus the profile switcher")
+        press_key(key)
+        click(app, "Switch")
+        click(app, "OK")
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if pointer.exists() and json.loads(pointer.read_text()) == target:
+                wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+                return
+            time.sleep(0.1)
+        raise TimeoutError(f"Failed to activate {target}")
+
+    app = subprocess.Popen(args, env=env, start_new_session=True)
+    try:
+        wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+        prefs, = Path(env["XDG_DATA_HOME"]).glob("*/preferences.json")
+        native = prefs.read_bytes()
+        pointer = prefs.parent / "active-profile.json"
+        switch_to(app, name, 0xff54)
+        wait_for(app, "Migrated", pyatspi.ROLE_HEADING)
+        copy, = prefs.parent.glob("import-*/migration-v1.json")
+        imported = copy.parent
+        settings = json.loads((imported / "preferences.json").read_text())
+        data = json.loads((imported / "config.json").read_text())
+        if not (settings["tabs"] and settings["tabSize"] == 4 and settings["collapsed"]
+                and set(data["favoriteScripts"]) == {"migrated", "remote"}
+                and data["watchedFolders"] == config["watchedFolders"]
+                and data["repositories"] == config["repositories"]):
+            raise RuntimeError("Missing imported settings")
+        for path in ["MyScripts/Migrated.js", "docs_versions/1.json", "sdk_docs_snapshot.json"]:
+            if (source / path).read_bytes() != (imported / path).read_bytes():
+                raise RuntimeError(f"Changed bytes in {path}")
+        if (imported / "config.electron.json").read_bytes() != original:
+            raise RuntimeError("Incorrect configuration backup")
+    finally:
+        stop(app)
+    script.write_bytes(b"// changed after migration")
+    app = subprocess.Popen(args, env=env, start_new_session=True)
+    try:
+        wait_for(app, "Migrated", pyatspi.ROLE_HEADING)
+        switch_to(app, "Tauri", 0xff52)
+        wait_for(app, "000-start", pyatspi.ROLE_HEADING)
+        if (prefs.read_bytes() != native or (source / "config.json").read_bytes() != original
+                or (imported / "MyScripts/Migrated.js").read_bytes() != b"// original\r\n"
+                or (source / "Offline").exists()):
+            raise RuntimeError("Switching profiles changed an existing workspace")
+        print("Imported Electron preferences, library and documentation, restarted and returned to Tauri")
+    finally:
+        stop(app)
+
+
 def check_profile_recovery(args, env, preferences):
     pointer = preferences.parent / "active-profile.json"
     original = preferences.read_bytes()
@@ -722,3 +800,4 @@ with TemporaryDirectory() as home:
     if os.environ.get("ASM_TEST_RESTART") == "1":
         check_start_pages(args, env, preferences)
         check_profile_recovery(args, env, preferences)
+        check_profile_import(args, env)

@@ -589,3 +589,9 @@ Na macOS prošlo sedm testů `transfer::tests` včetně čtení z živého Affin
 ### Přímý import obou místních profilů na macOS
 
 Test `installed_profiles_round_trip_without_starting_electron` načetl obě skutečné složky v Library/Application Support a zapisoval pouze do dočasného adresáře. Profil Script Manager for Affinity měl konfiguraci bez skriptů a verzí dokumentace. U affinity-script-manager se po bajtech shodovalo všech 71 souborů MyScripts, tři soubory docs_versions, sdk_docs_snapshot.json a záloha config.json. Ani jeden profil neměl workspace-v1.json. Ověřen byl návrat na výchozí profil, nové otevření importované kopie se změněnou volbou skla a zachování původní konfigurace. Všech sedm testů profilů prošlo. Tento průchod neověřuje umístění dat na Windows.
+
+### Přechod z linuxového Electronu
+
+Na Ubuntu 24.04 ARM64 spustil test v izolovaném síťovém prostoru a Xvfb rozbalený AppImage Electronu 1.4.2 přes AppRun s parametrem z jeho desktopového souboru. Bez argumentu user-data-dir vytvořil v dočasném domovském adresáři `$XDG_CONFIG_HOME/affinity-script-manager/config.json` a MyScripts. Electron byl ukončen po vytvoření profilu. Běh hlásil chyby procesu GPU, neověřoval vykreslení staré aplikace.
+
+Po doplnění testovacích dat prošlo přes nastavení Tauri přepnutí z nativního profilu, kontrola zálohy, starších klíčů oblíbených, repozitářů, nedostupné sledované složky, odsazení, sidebaru, původních bajtů skriptu i obou druhů dokumentace. Po úpravě původního skriptu a restartu se otevřela nezměněná kopie. Následoval návrat k výchozímu profilu. Kontrola proběhla také se samostatnou testovací konfigurací v aktuální debug aplikaci a v dříve sestaveném Tauri AppImage 2.0.0-alpha.1 přes FUSE. Po ukončení nezůstal připojený obraz. WebKitGTK hlásil nedostupné DRI3 a AppImage také chybějící GStreamer appsink. Čtyři testy ochrany proti souběžnému zápisu v modulu legacy prošly na Ubuntu.
