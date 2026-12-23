@@ -692,3 +692,15 @@ Na macOS nedoručilo automatizované tažení žádnou událost změny polohy an
 Z čistého archivu zdrojů revize 4c47824 bez Node a npm vznikl univerzální DMG 2.0.0-alpha.1 s SHA-256 `81123fb0b46e2f49f9e38e47c117464c9aba2c6563ce21f8efc99bddbea9314e`. Při prvním použití staré sdílené mezipaměti před zavedením otisků bylo nutné přeložit znovu asm-core a asm-affinity pro obě architektury.
 
 Na macOS ARM64 test spustil dočasnou kopii Electronu 1.4.2, nahradil ji aplikací z DMG a ověřil automatický přenos skriptu, původní konfigurace i cesty k nedostupné sledované složce. Po obnovení původní aplikace se Electron znovu otevřel s nezměněným skriptem. Na ARM64 a x86_64 přes Rosettu prošly také testy čistého startu a importu z připraveného profilu. Ověřen je místní podpis a hardened runtime, nikoli Developer ID ani notarizace.
+
+### AppImage a NSIS po automatické migraci (4ad7b4d)
+
+Na Ubuntu ARM64 prošel test AppImage z workflow včetně obnovy pěti obrazovek, poškozeného výběru profilu, automatického převzetí skriptů a cest, zachování změn po restartu a ručního přepnutí zpět. WebKitGTK při běhu bez grafické akcelerace hlásil nedostupné DRI3 a prvek GStreamer appsink. Testy rozhraní prošly, přehrávání médií se netestovalo.
+
+Obě varianty NSIS byly sestaveny křížovým překladem bez Node a npm. Po rozbalení odpovídají architektury EXE a DLL, soubory odpovídají překladači kromě značky NSIS v EXE. Prošly čtyři testy webových prostředků. Windows runtime zůstává neověřený.
+
+| Balíček | SHA-256 |
+| --- | --- |
+| AppImage ARM64 | `9c691b8ecabac124e91eabe472b41dc1f920458d2290deab0227fd47974309c6` |
+| NSIS x64 | `82f91bbf4d2986870b394e8eab08f7f4de0e45ef0de6548b2981b088c65f75b7` |
+| NSIS ARM64 | `60bad277666d795eb8b1941ad4470e1991f33d718c9986075edf0ca81f0cc7ed` |
