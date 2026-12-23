@@ -567,16 +567,13 @@ body.platform-darwin .sidebar.collapsed .brand-lockup {
   margin-left: 0;
 }
 
-.sidebar.collapsed .nav-item {
-  position: relative;
-}
+/* Keep tooltips outside the scrollable navigation. The static vertical
+   position follows the center of the flex button, including while scrolling. */
 .sidebar.collapsed .nav-item::after {
   content: attr(data-label);
-  position: absolute;
-  left: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%);
-  background: var(--bg-card-hi);
+  position: fixed;
+  left: 56px;
+  background: var(--bg-chrome);
   border: 1px solid var(--border-hi);
   border-radius: var(--r-md);
   padding: 6px 10px;
@@ -588,32 +585,10 @@ body.platform-darwin .sidebar.collapsed .brand-lockup {
   transition: opacity 0.12s;
   z-index: 200;
 }
-.sidebar.collapsed .nav-item:hover::after {
-  opacity: 1;
+body.platform-darwin .sidebar.collapsed .nav-item::after {
+  left: 92px;
 }
-
-.sidebar.collapsed .nav-item {
-  position: relative;
-}
-.sidebar.collapsed .nav-item::after {
-  content: attr(data-label);
-  position: absolute;
-  left: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%);
-  background: var(--bg-card-hi);
-  border: 1px solid var(--border-hi);
-  border-radius: var(--r-md);
-  padding: 6px 10px;
-  font: 500 12px/1 var(--f-sans);
-  color: var(--text-strong);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.12s;
-  z-index: 200;
-}
-.sidebar.collapsed .nav-item:hover::after {
+.sidebar.collapsed .nav-item:is(:hover, :focus-visible)::after {
   opacity: 1;
 }
 

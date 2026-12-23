@@ -49,7 +49,7 @@ pub fn Sidebar(
     view! {
         <aside class="sidebar" class:collapsed=collapsed>
           <div class="brand-lockup" data-tauri-drag-region="">
-             <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label=move||w.t("ui.toggleSidebar")
+             <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label=move||w.t("ui.toggleSidebar") aria-controls="nav" aria-expanded=move||(!collapsed()).to_string()
                 on:click=move |_|w.persist(|p|p.collapsed = !p.collapsed)>{icon("chevronL",14)}</button>
           </div>
           <nav class="nav" id="nav">
@@ -60,7 +60,7 @@ pub fn Sidebar(
                     let active=move ||page.get()==id;
                     let supported=matches!(id,"docs"|"updates"|"community"|"favorites"|"local"|"develop"|"affinity-status"|"resources"|"issues"|"app-settings");
                     view!{
-                      <button class="nav-item" class:active=active data-nav=id data-label=move ||w.t(name)
+                      <button class="nav-item" class:active=active data-nav=id data-label=move ||w.t(name) aria-label=move ||collapsed().then(||w.t(name))
                         disabled=!supported aria-current=move ||active().then_some("page") on:click=move |_|navigate.run(id)>
                         {icon(glyph,14)}
                         <span class="label">{move ||w.t(name)}</span>
