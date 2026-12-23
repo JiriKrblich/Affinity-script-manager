@@ -641,3 +641,9 @@ Podpis je místní ad hoc. V klíčence nebyla dostupná platná identita Develo
 V detailu místního skriptu označeného jako Neověřeno lze příkazem `verify_installation` načíst skript podle titulku. Pokud Affinity odpoví přesně `Script not found`, následuje dotaz s opačnou variantou přípony .js. Jiná chyba nebo prázdný obsah kontrolu zastaví. Kladný výsledek platí do nejbližší obnovy knihovny nebo odpojení. Stejná kontrola před ruční instalací brání zápisu při shodě pod druhou variantou názvu. Při dvou záporných odpovědích stále nelze vyloučit skrytou kategorii. Všech osm překladů proto upozorňuje na kontrolu kategorií před instalací.
 
 Před opravou test `hidden_title_with_another_extension_never_causes_an_install` zaznamenal pokus o zápis. Po opravě prošlo 234 nativních testů včetně dvou dotazů na chybějící titul ve skutečném Affinity a čtyři testy UI. Prošly Clippy a sestavení Trunk. WebKitGTK na Ubuntu ARM64 nad testovacím serverem ověřil tlačítko v detailu, dotaz na obě varianty, změnu počtu skriptů a nulový počet požadavků na instalaci. Skutečnou druhou kategorii je potřeba porovnat s panelem Skripty v Affinity.
+
+### Příprava kontroly vzhledu na Windows
+
+Test `.github/tests/windows-webview.ps1` ověřuje stav přepínače Liquid Glass přes UI Automation, před odesláním šipek čeká na fokus příslušného seznamu a po každé změně kontroluje uložené hodnoty. Přechází z Midnight na Ink a do světlého motivu. Po opravě NSIS a restartu kontroluje zapnuté sklo, obnovu odstínu a návrat k výchozím hodnotám.
+
+Na macOS prošel rozbor PowerShellem 7.5.2 a tree-sitterem. Funkce Wait-Appearance načetla pět kombinací hodnot z dočasného JSON a odmítla řetězec místo logické hodnoty. Kontrola prostředí zastavila skript před instalací mimo dočasný runner GitHubu. Samotné UI Automation, NSIS a WebView2 na Windows zůstávají neověřené.

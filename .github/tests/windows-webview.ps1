@@ -5,6 +5,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:ASM_RUNNER_ENVIRONMENT -ne 'github-h
 }
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms
 
 $packages = @(Get-ChildItem "target/$Target/release/bundle/nsis/*.exe")
 if ($packages.Count -ne 1) { throw 'Expected one NSIS package' }
@@ -39,10 +40,15 @@ Assert-Architecture $binary $expected
 $loader = Join-Path $destination 'WebView2Loader.dll'
 if (Test-Path -LiteralPath $loader) { Assert-Architecture $loader $expected }
 
-function Wait-Control($Process, $Label, $Type) {
+function Wait-Control($Process, $Label, $Type, $RequiredPattern = $null) {
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
-    $nameFilter = [Windows.Automation.PropertyCondition]::new(
-        [Windows.Automation.AutomationElement]::NameProperty, $Label)
+    $filters = foreach ($name in $Label) {
+        [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::NameProperty, $name)
+    }
+    $nameFilter = if ($Label -is [array]) {
+        [Windows.Automation.OrCondition]::new([Windows.Automation.Condition[]]$filters)
+    } else { $filters }
     while ([DateTime]::UtcNow -lt $deadline) {
         $Process.Refresh()
         if ($Process.HasExited) { throw 'Application closed during startup' }
@@ -50,7 +56,10 @@ function Wait-Control($Process, $Label, $Type) {
             $window = [Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle)
             $controls = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $nameFilter)
             foreach ($control in $controls) {
-                if ($control.Current.ControlType -eq $Type -and $control.Current.IsEnabled) {
+                if (($null -eq $Type -or $control.Current.ControlType -eq $Type) -and $control.Current.IsEnabled) {
+                    if ($null -ne $RequiredPattern -and !$control.GetCurrentPropertyValue($RequiredPattern)) {
+                        continue
+                    }
                     return $control
                 }
             }
@@ -83,6 +92,49 @@ function Assert-EditorValue($Process, $Label, $ExpectedText) {
     throw "Missing editable field with expected value for $Label"
 }
 
+function Wait-Appearance([string]$Path, [string]$Theme, [string]$Tone, [bool]$Glass) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        # Do not block the application's atomic replacement while polling.
+        $sharing = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, $sharing)
+        try {
+            $reader = [IO.StreamReader]::new($stream)
+            try { $state = $reader.ReadToEnd() | ConvertFrom-Json }
+            finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+        if ($state.appearance -ceq $Theme -and $state.tone -ceq $Tone -and
+            $state.glass -is [bool] -and $state.glass -eq $Glass) {
+            return $state
+        }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Expected $Theme/$Tone/glass=$Glass, got $($state.appearance)/$($state.tone)/glass=$($state.glass)"
+}
+
+function Set-AdjacentOption($Process, $Label, $Current, $Key) {
+    $control = Wait-Control $Process @($Label, "$Label $Current") ([Windows.Automation.ControlType]::ComboBox)
+    $control.SetFocus()
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while (!$control.Current.HasKeyboardFocus) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw "Focus did not reach $Label" }
+        Start-Sleep -Milliseconds 100
+    }
+    [Windows.Forms.SendKeys]::SendWait($Key)
+}
+
+function Switch-Glass($Process, $Expected) {
+    $control = Wait-Control $Process 'Liquid Glass' $null ([Windows.Automation.AutomationElement]::IsTogglePatternAvailableProperty)
+    $pattern = $control.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    if ($pattern.Current.ToggleState -ne $Expected) { throw 'Incorrect Liquid Glass switch state' }
+    $pattern.Toggle()
+}
+
+function Open-Settings($Process) {
+    $button = Wait-Control $Process 'App Settings' ([Windows.Automation.ControlType]::Button)
+    $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 $profileRoot = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'com.example.affinityscriptmanager'
 if (Test-Path -LiteralPath $profileRoot) { throw 'Expected a clean release profile' }
@@ -94,10 +146,14 @@ try {
     $button = Wait-Control $app 'Code Editor' ([Windows.Automation.ControlType]::Button)
     $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Assert-EditorValue $app 'JavaScript' ''
-    $settings = [IO.File]::ReadAllText($preferences) | ConvertFrom-Json
-    if ($settings.appearance -cne 'dark' -or $settings.glass -isnot [bool] -or $settings.glass) {
-        throw 'Unexpected first-run Windows appearance'
-    }
+    $null = Wait-Appearance $preferences 'dark' 'Midnight' $false
+    Open-Settings $app
+    Set-AdjacentOption $app 'Workspace tone' 'Midnight' '{DOWN}'
+    $null = Wait-Appearance $preferences 'dark' 'Ink' $false
+    Switch-Glass $app ([Windows.Automation.ToggleState]::Off)
+    $null = Wait-Appearance $preferences 'dark' 'Ink' $true
+    Set-AdjacentOption $app 'Appearance' 'Dark' '{DOWN}'
+    $settings = Wait-Appearance $preferences 'light' 'Ink' $true
 } finally {
     Stop-TestApp $app
 }
@@ -136,11 +192,18 @@ try {
     # the local file through the native library and the packaged WASM editor.
     Assert-EditorValue $app 'File name' $fileName
     Assert-EditorValue $app 'JavaScript' $text
+    Open-Settings $app
+    Switch-Glass $app ([Windows.Automation.ToggleState]::On)
+    $null = Wait-Appearance $preferences 'light' 'Ink' $false
+    Set-AdjacentOption $app 'Appearance' 'Light' '{UP}'
+    $null = Wait-Appearance $preferences 'dark' 'Ink' $false
+    Set-AdjacentOption $app 'Workspace tone' 'Ink' '{UP}'
+    $null = Wait-Appearance $preferences 'dark' 'Midnight' $false
 } finally {
     Stop-TestApp $app
 }
 if ((Get-FileHash -LiteralPath $path).Hash -cne $hash) { throw 'Startup changed the script' }
-Write-Output "Verified installed $Target WebView2 editor, Windows defaults and restart"
+Write-Output "Verified installed $Target WebView2 editor, appearance controls, keyboard focus and restart"
 
 # Start the published Electron payload without installing its NSIS registration
 # over the Tauri one. Never pass --user-data-dir: the path is part of this test.
