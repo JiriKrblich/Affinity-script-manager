@@ -41,10 +41,7 @@ pub struct Browser {
 }
 impl Browser {
     pub fn show_favorites(self) {
-        self.filters.update(|f| {
-            f.category = "__favorites".into();
-            f.state = "all".into();
-        });
+        self.filters.update(Filters::show_favorites);
     }
 
     fn watch_statistics(self) {
@@ -114,12 +111,13 @@ impl Browser {
         let generation = self.generation.get_untracked();
         self.loading.set(true);
         spawn_local(async move {
-            let response = call("community_catalog", json!({"refresh":refresh})).await;
+            let response = call::<Catalog>("community_catalog", json!({"refresh":refresh})).await;
             if self.generation.try_get_untracked() != Some(generation) {
                 return;
             }
             match response {
                 Ok(c) => {
+                    self.filters.update(|f| f.reconcile_category(&c.entries));
                     self.catalog.set(c);
                     self.error.set(String::new());
                 }
@@ -137,21 +135,21 @@ pub fn Tools(w: Workspace, b: Browser) -> impl IntoView {
     let f = b.filters;
     view! {
     <div class="category-field"><select id="c-category" class="view-select" aria-label=move||w.t("community.category") on:change=move|ev|f.update(|x|x.category=event_target_value(&ev))>
-    <option value="" selected=move||f.with(|v|v.category.is_empty())>{move||w.t("community.all")}</option>
-    <option value="__favorites" selected=move||f.with(|v|v.category=="__favorites")>{move||w.t("community.favorites")}</option>
+    <option value="" prop:selected=move||f.with(|v|v.category.is_empty())>{move||w.t("community.all")}</option>
+    <option value="__favorites" prop:selected=move||f.with(|v|v.category=="__favorites")>{move||w.t("community.favorites")}</option>
     {move||b.catalog.with(|c|c.entries.iter().map(|e|e.category.to_lowercase()).collect::<BTreeSet<_>>()).into_iter().map(|cat|{
-    let active=cat.clone();view!{<option value=cat.clone() selected=move||f.with(|v|v.category==active)>{cat.clone()}</option>}
+    let active=cat.clone();view!{<option value=cat.clone() prop:selected=move||f.with(|v|v.category==active)>{cat.clone()}</option>}
     }).collect_view()}
     </select>{icon("chevronD",14)}</div>
     <button class="icon-btn" class:filtered=move||f.with(|v|!v.state.is_empty()||!v.order.is_empty()) title=move||format!("{} · {}",w.t("community.filterLabel"),w.t("ui.sort")) popovertarget="community-filters" style="anchor-name:--filters">{icon("filters",15)}</button>
     <div class="tool-menu" id="community-filters" popover="auto" style="position-anchor:--filters">
     <label>{move||w.t("community.filterLabel")}
     <select id="c-library-filter" aria-label=move||w.t("community.filterLabel") on:change=move|ev|f.update(|x|x.state=event_target_value(&ev))>
-    {[("","allStates"),("present","inLibrary"),("missing","notInLibrary"),("update","updatesAvailable")].into_iter().map(|(value,key)|view!{<option value=value selected=move||f.with(|v|v.state==value)>{move||w.t(&format!("community.{key}"))}</option>}).collect_view()}
+    {[("","allStates"),("present","inLibrary"),("missing","notInLibrary"),("update","updatesAvailable")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.state==value)>{move||w.t(&format!("community.{key}"))}</option>}).collect_view()}
     </select></label>
     <label>{move||w.t("ui.sort")}
     <select id="c-sort" aria-label=move||w.t("ui.sort") on:change=move|ev|f.update(|x|x.order=event_target_value(&ev))>
-    {[("",""),("downloads","mostDownloaded"),("week","trending"),("recent","recentlyAdded"),("category","category"),("author","author")].into_iter().map(|(value,key)|view!{<option value=value selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(&format!("community.{key}"))}}</option>}).collect_view()}
+    {[("",""),("downloads","mostDownloaded"),("week","trending"),("recent","recentlyAdded"),("category","category"),("author","author")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(&format!("community.{key}"))}}</option>}).collect_view()}
     </select></label></div>
     }
 }

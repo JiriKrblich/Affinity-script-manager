@@ -9,6 +9,21 @@ pub struct Filters {
     pub order: String,
 }
 impl Filters {
+    pub fn show_favorites(&mut self) {
+        self.category = "__favorites".into();
+        self.state.clear();
+    }
+
+    pub fn reconcile_category(&mut self, entries: &[Entry]) {
+        if !matches!(self.category.as_str(), "" | "__favorites")
+            && !entries
+                .iter()
+                .any(|e| e.category.to_lowercase() == self.category)
+        {
+            self.category.clear();
+        }
+    }
+
     /// Local favorite rows are keyed by file name, even for renamed scripts.
     pub fn remote_favorites(
         entries: &[Entry],
@@ -96,6 +111,28 @@ impl Filters {
 mod tests {
     use super::*;
     use crate::{community::Counts, metadata::Metadata};
+    #[test]
+    fn refreshing_categories_and_opening_favorites_preserve_sort() {
+        let mut filters = Filters {
+            category: "text".into(),
+            state: "missing".into(),
+            order: "downloads".into(),
+        };
+        filters.reconcile_category(&[Entry {
+            category: "Text".into(),
+            ..Default::default()
+        }]);
+        assert_eq!(filters.category, "text");
+        filters.reconcile_category(&[]);
+        assert!(filters.category.is_empty());
+        assert_eq!(filters.state, "missing");
+        filters.show_favorites();
+        filters.reconcile_category(&[]);
+        assert_eq!(filters.category, "__favorites");
+        assert!(filters.state.is_empty());
+        assert_eq!(filters.order, "downloads");
+    }
+
     #[test]
     fn filters_and_ranking() {
         let entries = ["Zoom In", "Alpha", "Bravo"].map(|name| Entry {
