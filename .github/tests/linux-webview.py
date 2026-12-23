@@ -90,8 +90,8 @@ class AffinityStub(BaseHTTPRequestHandler):
                 self.hold("metadata")
                 title = request["params"]["arguments"]["title"]
                 self.server.reads.put(title)
-                if self.server.miss_once:
-                    self.server.miss_once = False
+                if self.server.misses:
+                    self.server.misses -= 1
                     responses.put({"jsonrpc": "2.0", "id": request["id"], "result": {
                         "isError": True, "content": [{"type": "text", "text": "Script not found"}]}})
                     return
@@ -120,7 +120,7 @@ def bridge(host, library):
     server_class = IPv6Server if host == "::1" else ThreadingHTTPServer
     with server_class((host, 6767), AffinityStub) as server:
         server.library = library
-        server.miss_once = False
+        server.misses = 0
         server.reads = queue.Queue()
         server.tools = queue.Queue()
         server.sessions = {}
@@ -180,7 +180,7 @@ def check_hidden_title(app, server):
     if not library.queryAction().doAction(0):
         raise RuntimeError("Cannot open the local library")
     wait_for(app, "Check in Affinity", pyatspi.ROLE_PUSH_BUTTON)
-    server.miss_once = True
+    server.misses = 1
     click(app, "Check in Affinity")
     title = server.reads.get(timeout=5)
     alternate = server.reads.get(timeout=5)
@@ -720,6 +720,38 @@ def check_appearance(app, env):
     print("Verified Linux defaults, Liquid Glass and dark tone retention across theme changes")
 
 
+def check_hidden_filename(args, env, preferences):
+    # Reproduce a title change without touching the original test workspace.
+    data = Path(env["XDG_DATA_HOME"]) / "renamed"
+    library = data / preferences.parent.name / "MyScripts"
+    library.mkdir(parents=True)
+    file = library / "Original.js"
+    content = b"/**\n * name: New title\n */\n// local"
+    file.write_bytes(content)
+    with bridge("::1", "Grid") as server:
+        server.misses = 3
+        app = subprocess.Popen(args, env=dict(env, XDG_DATA_HOME=str(data)), start_new_session=True)
+        try:
+            wait_for(app, "Affinity · Scripts (1)", pyatspi.ROLE_PUSH_BUTTON)
+            click(app, "Check in Affinity")
+            expected = ["New title", "New title.js", "Original.js", "Original"]
+            reads = [server.reads.get(timeout=8) for _ in expected]
+            if reads != expected:
+                raise RuntimeError(f"Unexpected hidden script lookups: {reads}")
+            wait_for(app, "Affinity · Scripts (2)", pyatspi.ROLE_PUSH_BUTTON)
+            if pyatspi.findDescendant(pyatspi.Registry.getDesktop(0),
+                                     lambda n: n.name == "Check in Affinity"):
+                raise RuntimeError("Filename match did not update the script details")
+        finally:
+            stop(app)
+        if file.read_bytes() != content or not server.reads.empty():
+            raise RuntimeError("Verification changed the local copy or repeated the lookup")
+        while not server.tools.empty():
+            if server.tools.get_nowait() == "save_script_to_library":
+                raise RuntimeError("Filename verification installed a script")
+    print("Verified renamed script by filename with no writes")
+
+
 def check_profile_import(args, env):
     """Automatically import an Electron library and restart on the copy."""
     name = "affinity-script-manager"
@@ -867,3 +899,5 @@ with TemporaryDirectory() as home:
         check_start_pages(args, env, preferences)
         check_profile_recovery(args, env, preferences)
         check_profile_import(args, env)
+        if os.environ.get("ASM_TEST_RECONNECT") == "1":
+            check_hidden_filename(args, env, preferences)
