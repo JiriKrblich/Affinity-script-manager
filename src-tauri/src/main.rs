@@ -6,6 +6,7 @@ mod community;
 mod docs;
 mod files;
 mod folders;
+mod jobs;
 mod local;
 mod profiles;
 mod release;
@@ -31,8 +32,15 @@ async fn library(bridge: State<'_, Bridge>) -> Result<Vec<String>, CommandError>
 }
 
 #[tauri::command]
-async fn read_script(bridge: State<'_, Bridge>, title: String) -> Result<String, CommandError> {
-    bridge.read(&title).await.map_err(CommandError::Affinity)
+async fn read_script(
+    jobs: State<'_, jobs::Jobs>,
+    ticket: Option<u32>,
+    bridge: State<'_, Bridge>,
+    title: String,
+) -> Result<String, CommandError> {
+    jobs.editor(ticket, bridge.read(&title))
+        .await
+        .map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
@@ -41,8 +49,14 @@ async fn run(bridge: State<'_, Bridge>, code: String) -> Result<String, CommandE
 }
 
 #[tauri::command]
-async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, CommandError> {
-    bridge.preview().await.map_err(CommandError::Affinity)
+async fn preview(
+    jobs: State<'_, jobs::Jobs>,
+    ticket: Option<u32>,
+    bridge: State<'_, Bridge>,
+) -> Result<Option<String>, CommandError> {
+    jobs.editor(ticket, bridge.preview())
+        .await
+        .map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
@@ -144,6 +158,7 @@ fn main() {
         .manage(watch::Monitor::default())
         .manage(community::Service::default())
         .manage(api::Monitor::default())
+        .manage(jobs::Jobs::default())
         .manage(docs::Service::default())
         .manage(files::Imports::default())
         .on_window_event(files::drop_event)
@@ -184,6 +199,8 @@ fn main() {
             docs::docs_search,
             docs::docs_export,
             docs::docs_progress,
+            jobs::editor_begin,
+            jobs::editor_cancel,
             docs::docs_begin,
             docs::docs_cancel,
             share::prepare_issue,

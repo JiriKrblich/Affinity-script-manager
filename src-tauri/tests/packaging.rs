@@ -192,7 +192,13 @@ fn fallible_commands_use_shared_errors() {
             // These commands return a value or unit directly.
             if matches!(
                 name.to_string().as_str(),
-                "message" | "protect_editor" | "docs_begin" | "docs_cancel" | "docs_progress"
+                "message"
+                    | "protect_editor"
+                    | "editor_begin"
+                    | "editor_cancel"
+                    | "docs_begin"
+                    | "docs_cancel"
+                    | "docs_progress"
             ) {
                 continue;
             }

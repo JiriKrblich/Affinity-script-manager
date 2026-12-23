@@ -1,3 +1,4 @@
+use crate::jobs::Jobs;
 use asm_affinity::Bridge;
 use asm_core::docs::{self, Hit, Snapshot, cache};
 use asm_core::ipc::CommandError;
@@ -19,48 +20,6 @@ pub struct Service {
     current: tokio::sync::Mutex<Option<Stored>>,
     jobs: Jobs,
     progress: Mutex<(usize, usize)>,
-}
-
-// A ticket is issued before dispatch so cancellation also covers work
-// queued behind the previous snapshot, even if it has not started yet.
-#[derive(Default)]
-struct Jobs(tokio::sync::watch::Sender<u32>);
-
-impl Jobs {
-    fn begin(&self) -> u32 {
-        let mut ticket = 0;
-        self.0.send_modify(|current| {
-            *current = current.wrapping_add(1).max(1);
-            ticket = *current;
-        });
-        ticket
-    }
-
-    fn cancel(&self, ticket: u32) {
-        self.0.send_if_modified(|current| {
-            if *current != ticket {
-                return false;
-            }
-            *current = current.wrapping_add(1).max(1);
-            true
-        });
-    }
-
-    async fn run<T>(
-        &self,
-        ticket: u32,
-        job: impl Future<Output = Result<T, String>>,
-    ) -> Result<T, String> {
-        let mut changes = self.0.subscribe();
-        if ticket == 0 || *changes.borrow_and_update() != ticket {
-            return Err("Documentation request cancelled".into());
-        }
-        tokio::select! {
-            biased;
-            _ = changes.changed() => Err("Documentation request cancelled".into()),
-            result = job => result,
-        }
-    }
 }
 
 #[tauri::command]
