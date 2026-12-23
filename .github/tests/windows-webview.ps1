@@ -255,14 +255,96 @@ function Start-LegacyProfile {
 
 $legacy = Start-LegacyProfile
 $legacyFile = Join-Path (Join-Path $legacy 'MyScripts') $fileName
-[IO.File]::WriteAllText($legacyFile, $text, $utf8)
+$legacyText = "$text from Electron"
+[IO.File]::WriteAllText($legacyFile, $legacyText, $utf8)
+$legacyHash = (Get-FileHash -LiteralPath $legacyFile).Hash
 $env:ASM_LEGACY_SDK_ROOT = $legacy
 $case = 'profiles::tests::installed_profiles_round_trip_without_starting_electron'
 $result = & cargo test --locked -p affinity-script-manager $case '--' '--ignored' '--exact' '--nocapture'
 $code = $LASTEXITCODE
 $result | Write-Output
 if ($code -ne 0 -or !($result -match 'test result: ok. 1 passed;')) { throw 'Native import and profile rollback failed' }
-if ((Start-LegacyProfile) -cne $legacy -or (Get-FileHash -LiteralPath $legacyFile).Hash -cne $hash) {
+function Assert-ProfileCopy($Root, $Source, $Name, $ExpectedHash) {
+    $selected = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $Root 'active-profile.json') | ConvertFrom-Json
+    if ($selected -cne $Source) { throw "Expected profile $Source, got $selected" }
+    $index = switch -CaseSensitive ($Source) {
+        'Script Manager for Affinity' { 0 }
+        'affinity-script-manager' { 1 }
+        default { throw 'Unexpected Electron profile' }
+    }
+    $copy = Join-Path (Join-Path $Root "import-$index/MyScripts") $Name
+    if ((Get-FileHash -LiteralPath $copy).Hash -cne $ExpectedHash) { throw 'Wrong imported script' }
+}
+
+function Confirm-ProfileSwitch($Process) {
+    # RFD opens a native dialog. Match both the process and the specific
+    # confirmation before invoking OK. Never send Enter to the desktop.
+    $question = (Get-Content -Raw -Encoding UTF8 -LiteralPath 'locales/en.json' | ConvertFrom-Json).'profiles.confirm'
+    if (!$question) { throw 'Missing profile confirmation label' }
+    $scope = [Windows.Automation.TreeScope]::Descendants
+    $owner = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$Process.Id)
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [Windows.Automation.TreeScope]::Children, $owner)
+        foreach ($window in $windows) {
+            if ($window.Current.ClassName -ne '#32770') { continue }
+            $controls = $window.FindAll($scope, [Windows.Automation.Condition]::TrueCondition)
+            $prompt = $false
+            $ok = $null
+            foreach ($control in $controls) {
+                if ($control.Current.Name -ceq $question) {
+                    $prompt = $true
+                }
+                if ($control.Current.Name -ceq 'OK' -and
+                    $control.Current.ControlType -eq [Windows.Automation.ControlType]::Button) {
+                    $ok = $control
+                }
+            }
+            if ($prompt -and $null -ne $ok) {
+                $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw 'Missing profile switch confirmation'
+}
+
+$legacyName = Split-Path -Leaf $legacy
+$app = Start-Process -FilePath $binary -PassThru
+try {
+    Assert-EditorValue $app 'JavaScript' $text
+    Open-Settings $app
+    $folders = Wait-Control $app 'Script folders' ([Windows.Automation.ControlType]::Button)
+    $folders.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Set-AdjacentOption $app 'Profiles' 'Tauri' '{DOWN}'
+    $switchButton = Wait-Control $app 'Switch' ([Windows.Automation.ControlType]::Button)
+    $switchButton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Confirm-ProfileSwitch $app
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while (!(Test-Path -LiteralPath (Join-Path $profileRoot 'active-profile.json'))) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Profile selection was not persisted' }
+        Start-Sleep -Milliseconds 200
+    }
+    Assert-ProfileCopy $profileRoot $legacyName $fileName $legacyHash
+} finally {
+    Stop-TestApp $app
+}
+
+$app = Start-Process -FilePath $binary -PassThru
+try {
+    $editor = Wait-Control $app 'Code Editor' ([Windows.Automation.ControlType]::Button)
+    $editor.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Assert-EditorValue $app 'File name' $fileName
+    Assert-EditorValue $app 'JavaScript' $legacyText
+} finally {
+    Stop-TestApp $app
+}
+if ((Get-FileHash -LiteralPath $path).Hash -cne $hash) { throw 'Import modified the native script' }
+Write-Output 'Verified installed profile selection and imported editor content across restart'
+if ((Start-LegacyProfile) -cne $legacy -or (Get-FileHash -LiteralPath $legacyFile).Hash -cne $legacyHash) {
     throw 'Electron could not reopen the original library unchanged'
 }
 Write-Output "Verified Electron 1.4.2 userData, isolated Rust migration and reopening $legacy"

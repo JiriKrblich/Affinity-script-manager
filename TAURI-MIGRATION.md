@@ -653,3 +653,9 @@ Na macOS prošel rozbor PowerShellem 7.5.2 a tree-sitterem. Funkce Wait-Appearan
 `build.sh` a `scripts/windows-arm64-cross.sh` načítají `scripts/build-inputs.sh`. Vyžadují `sha256sum` nebo `shasum`. Cargo sleduje otisk zdrojů jádra a UI přes `ASM_CORE_INPUTS` a nativní části přes `ASM_NATIVE_INPUTS`. Při přímém volání Cargo nebo Trunk mimo tyto skripty použijte pro archivy se starým časem souborů vlastní čistý cílový adresář. Totéž platí při prvním přechodu z verzí, které otisky ještě nesledovaly.
 
 Na macOS při opakovaném sestavení asm-core bez změn Cargo knihovnu znovu nepřekládalo. Změna překladu při zachování původního času souboru vyvolala nový překlad. Dvě sestavení Trunk v režimu release se společným CARGO_TARGET_DIR potvrdila přítomnost testovacího textu ve WASM z dočasné kopie a po návratu k pracovní verzi jeho nepřítomnost i obnovu původního textu.
+
+### Přepnutí profilu přes WebView2
+
+Test Windows po spuštění Electronu 1.4.2 a kontrole izolovaného importu znovu otevírá nainstalovaný Tauri build. Oba profily mají stejný název skriptu s diakritikou a odlišný obsah. Test vybírá profil v nastavení, potvrzuje pouze odpovídající dialog daného procesu, kontroluje výběr na disku a otisk kopie. Po restartu čte obsah z editoru a ověřuje zachování původních souborů obou profilů.
+
+Na macOS prošel rozbor PowerShellu a lokální test funkce Assert-ProfileCopy pro obě jména profilu včetně odmítnutí nesprávného profilu a změněného obsahu. Ovládání WebView2, nativního dialogu a spuštění instalátoru zbývá ověřit na Windows.
