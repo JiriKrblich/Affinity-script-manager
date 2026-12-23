@@ -12,7 +12,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 ## 0. Zafixovat výchozí chování
 
 - [x] Inventura sledovaných souborů. 12 aplikačních JS souborů, 8 testovacích souborů, 58 příchozích IPC kanálů, 4 odchozí události a 8 jazyků. Výchozí `node --test` prošel 21/21.
-- [ ] Spustit referenci přes `npm run start`. Uložit snímky všech obrazovek v obou motivech při 960 × 640 a 1320 × 860. Změřit na stejném stroji čas do použitelné knihovny, přepnutí záložek, paměť včetně podprocesů a velikost balíčku. Oddělit studený a teplý start.
+- [x] Spustit referenci přes `npm run start`. Uložit snímky všech obrazovek v obou motivech při 960 × 640 a 1320 × 860. Změřit na stejném stroji čas do použitelné knihovny, přepnutí záložek, paměť včetně podprocesů a velikost balíčku. Oddělit studený a teplý start.
 - [x] Připravit anonymní testovací profil, archiv jednotlivého skriptu i kolekce, offline odpovědi katalogu a MCP, duplicitní názvy a změny souborů. Žádné zápisy do živé knihovny při automatických testech.
 - [x] Ke každé položce v příloze zaznamenat vstupy, úspěch, chyby a vedlejší účinky podle `preload.js` a `main.js`. Stávající testy převádět se službou, kterou pokrývají.
 
@@ -520,3 +520,8 @@ Měření na zdrojích `d0181d6`, stejná virtuální Ubuntu 24.04 ARM64 se 4 CP
 - Zpožděný náhled, kontrola stavu, metadata skriptů, seznam SDK, kontrola verze i otevření článku v izolovaném WebKitGTK. Další náhled dosáhl testovacího MCP před uvolněním každé zadržené odpovědi. Prošel také návrat do rozepsaného editoru a spuštění z pěti uložených stránek. Porovnání časů s Electronem je v části o Linuxu ARM64 výše.
 - Dočasné požadavky na historii a statistiky končí s panelem. Test Rustu na macOS i Ubuntu ověřil uvolnění zámku při zrušení historie a nezávislost ostatních panelů. Časovače statistik, carouselu a průběhu končí při zániku komponent. Editor slučuje posun při překreslení do jediné operace za snímek a po zavření ji přeskočí.
 - Sledování souborů, knihovna a sdílený katalog zůstávají platné napříč stránkami. Přechod mezi stránkami nepřerušuje ukládání, instalaci ani provádění skriptu.
+
+### Snímky pro porovnání s Electronem
+
+- Místní galerie `.codex/baseline/linux-arm64/index.html` obsahuje 96 snímků PNG. Soubory zůstávají mimo Git jako předchozí reference. Každá verze má devět hlavních stránek a tři další panely nastavení v tmavém i světlém režimu při 960 × 640 a 1320 × 860. Hlášení problémů je externí odkaz bez vlastní stránky.
+- Původní běh přes `npm run start` je popsaný výše. Pro srovnání v jednom prostředí byly použity Electron 1.4.2 ze zdrojů `d0181d6` a Tauri `289871b` s optimalizovaným WASM, oba v Xvfb na Ubuntu ARM64. Osm stejných místních skriptů, angličtina a odpojená síť. Komunita a dokumentace tedy ukazují chování bez serveru. Velikost je rozměr okna včetně linuxové nabídky Electronu. U všech 96 souborů byla ověřena jedinečnost, rozměry, motiv a aktivní stránka včetně panelu nastavení.
