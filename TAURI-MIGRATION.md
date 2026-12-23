@@ -448,3 +448,9 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Test dočasně přejmenoval cílovou složku mezi výběrem cesty a uložením. Před opravou ji stahování znovu vytvořilo. Nyní se automaticky vytváří jen výchozí `MyScripts` v profilu. Ostatní operace otevírají existující knihovnu a po načtení z Affinity se znovu kontroluje cílová cesta.
 - Import profilu s nedostupným vlastním adresářem zachoval jeho cestu. Test návratu složky ověřil obnovení sledování a načtení seznamu souborů. Další testy ověřily odmítnutí poškozeného nastavení a chybějící konfigurace importovaného profilu. Šlo o simulaci dostupnosti adresáře, fyzický disk zůstal připojený.
 - Na macOS prošlo 44 testů profilů, přenosů, importu, sledování a komunity včetně čtení z běžícího Affinity do dočasného adresáře.
+
+### Zapnutí sledování během zápisu
+
+- Tauri po přípravě dočasného souboru znovu kontroluje, zda stejnou složku nesleduje stará verze. Při přesunu celé knihovny kontroluje zdroj i cíl po přípravě kopií a před uložením nové konfigurace.
+- V testu se dvěma procesy držel rodič zámek odpovídající úložišti Chromium a cílová složka se objevila ve sledovaných adresářích až po nahrazení souborů. Před opravou přesun pokračoval, po opravě vrátil `WouldBlock`, obnovil původní obsah a nepřepnul profil. Prošlo 30 testů knihovny, přesunů, migrace a souběhu včetně dvou svazků na macOS.
+- Starší vydání nesdílejí s Tauri zámek. Kontroly omezují časové okno pro souběh, spuštění po poslední kontrole ani případný přenos do Affinity provedený starou verzí nelze spolehlivě vyloučit nebo vzít zpět.

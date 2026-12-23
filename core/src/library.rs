@@ -141,6 +141,9 @@ impl Library {
         let mut temp = NamedTempFile::new_in(&self.0)?;
         temp.write_all(code.as_bytes())?;
         temp.as_file().sync_all()?;
+        // Electron may have started during staging. Check before the final
+        // comparison so a slow process scan cannot invalidate that comparison.
+        crate::legacy::check(&self.0)?;
         if let Some(expected) = original {
             if self.read(file)? != expected {
                 return Err(io::Error::other(
@@ -293,8 +296,8 @@ impl Library {
         validate(&next)?;
         let _guard = publication_guard()?;
         let _folder = lock_directory(&self.0)?;
-        let old = self.checked_file(item)?;
         if item.file == next {
+            self.checked_file(item)?;
             return Ok(next);
         }
         let new = self.0.join(&next);
@@ -304,6 +307,8 @@ impl Library {
             .list()?
             .iter()
             .any(|name| name != &item.file && stem(name) == old_key);
+        crate::legacy::check(&self.0)?;
+        let old = self.checked_file(item)?;
         move_exclusive(&old, &new)?;
         let update = || -> io::Result<()> {
             if old_key == new_key || !crate::profile::favorites(profile)?.contains(&old_key) {

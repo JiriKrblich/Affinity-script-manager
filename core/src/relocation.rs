@@ -199,6 +199,15 @@ pub mod native {
                     staged.push((name.clone(), dst.join(dest), *hash, original, temp));
                 }
             }
+            // Older versions do not participate in our directory locks. Staging
+            // may take minutes, and Electron can start or add a watcher meanwhile.
+            let check_watchers = || -> io::Result<()> {
+                if moving {
+                    crate::legacy::check(src)?;
+                    crate::legacy::check(dst)?;
+                }
+                Ok(())
+            };
             let mut applied = Vec::new();
             let result = profile::update_configuration(root, |cfg| {
                 if primary(root, cfg) != src {
@@ -216,6 +225,7 @@ pub mod native {
                 } else {
                     json!(dst)
                 };
+                check_watchers()?;
                 for (name, path, hash, original, temp) in staged {
                     let mut op = Applied {
                         name,
@@ -241,7 +251,8 @@ pub mod native {
                     temp.persist_noclobber(&op.path)?;
                     op.written = true;
                 }
-                before_save()
+                before_save()?;
+                check_watchers()
             });
             if let Err(e) = result {
                 let mut errors = vec![e.to_string()];
@@ -249,6 +260,9 @@ pub mod native {
                     if let Err(err) = op.rollback() {
                         errors.push(err.to_string());
                     }
+                }
+                if errors.len() == 1 {
+                    return Err(e);
                 }
                 return Err(io::Error::other(errors.join(" / ")));
             }
@@ -402,6 +416,61 @@ pub mod native {
             }
             plan.apply(root, true, &choices).unwrap();
         }
+        #[test]
+        fn legacy_watcher_appears_before_profile_switch() {
+            const CHILD: &str = "ASM_TEST_RELOCATION_WATCHER";
+            if let Some(path) = std::env::var_os(CHILD) {
+                let legacy = PathBuf::from(path);
+                crate::legacy::register(vec![legacy.clone()]).unwrap();
+                let (dir, src, dst) = setup();
+                let root = dir.path();
+                let choices = BTreeMap::from([("one.js".into(), Choice::Replace)]);
+                let plan = Plan::prepare(root, &dst).unwrap();
+                let result =
+                    Plan::prepare(root, &dst)
+                        .unwrap()
+                        .commit(root, true, &choices, || {
+                            assert_eq!(fs::read(dst.join("one.js"))?, b"new");
+                            // Electron adds the destination to its watched folders mid-move.
+                            profile::atomic_json(
+                                &legacy.join("config.json"),
+                                &json!({"watchedFolders":[dst]}),
+                            )
+                        });
+                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WouldBlock);
+                assert_eq!(Plan::prepare(root, &dst).unwrap(), plan);
+                assert!(!root.join("config.json").exists());
+                assert_eq!(fs::read_dir(src).unwrap().count(), 2);
+                assert_eq!(fs::read_dir(dst).unwrap().count(), 1);
+                return;
+            }
+            let legacy = tempdir().unwrap();
+            let root = legacy.path();
+            profile::atomic_json(&root.join("config.json"), &json!({})).unwrap();
+            let session = root.join("Session Storage");
+            fs::create_dir(&session).unwrap();
+            let lock = fs::File::create(session.join("LOCK")).unwrap();
+            #[cfg(unix)]
+            rustix::fs::fcntl_lock(&lock, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+                .unwrap();
+            #[cfg(windows)]
+            lock.try_lock().unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "relocation::native::tests::legacy_watcher_appears_before_profile_switch",
+                ])
+                .env(CHILD, root)
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{}",
+                String::from_utf8_lossy(&child.stdout)
+            );
+            assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
+        }
+
         #[test]
         fn stale_plan_and_edit_during_copy() {
             let (dir, src, dst) = setup();
