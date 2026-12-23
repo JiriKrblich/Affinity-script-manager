@@ -138,6 +138,13 @@ body.platform-darwin .sidebar .brand-lockup {
   flex: none;
   -webkit-app-region: drag;
 }
+.sidebar .brand-lockup.library-header {
+  height: 40px;
+  -webkit-app-region: no-drag;
+}
+.library-header .nav-section-label {
+  padding: 0 0 0 10px;
+}
 body.platform-darwin .sidebar.collapsed .brand-lockup {
   height: 88px;
   padding: 48px 0 0;

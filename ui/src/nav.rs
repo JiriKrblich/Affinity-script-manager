@@ -2,9 +2,10 @@ use crate::{icons::icon, settings::Workspace};
 use leptos::prelude::*;
 
 type Item = (&'static str, &'static str, &'static str);
+const LIBRARY: &str = "nav.library";
 const SECTIONS: &[(&str, &[Item])] = &[
     (
-        "nav.library",
+        LIBRARY,
         &[
             ("local", "nav.myScripts", "folder"),
             ("favorites", "community.favorites", "star"),
@@ -39,6 +40,7 @@ pub fn title(page: &str) -> &'static str {
 #[component]
 pub fn Sidebar(
     w: Workspace,
+    is_mac: bool,
     page: RwSignal<&'static str>,
     navigate: Callback<&'static str>,
     count: Memo<usize>,
@@ -48,14 +50,15 @@ pub fn Sidebar(
     let collapsed = move || w.prefs.with(|v| v.collapsed);
     view! {
         <aside class="sidebar" class:collapsed=collapsed>
-          <div class="brand-lockup" data-tauri-drag-region="">
+          <div class="brand-lockup" class:library-header=!is_mac data-tauri-drag-region=is_mac.then_some("")>
+             {(!is_mac).then(||view!{<div class="eyebrow nav-section-label">{move ||w.t(LIBRARY)}</div>})}
              <button class="icon-btn btn-sidebar-toggle" id="btn-sidebar-toggle" aria-label=move||w.t("ui.toggleSidebar") aria-controls="nav" aria-expanded=move||(!collapsed()).to_string()
                 on:click=move |_|w.persist(|p|p.collapsed = !p.collapsed)>{icon("chevronL",14)}</button>
           </div>
           <nav class="nav" id="nav">
             {SECTIONS.iter().map(|&(label,items)|view!{
               <div class="nav-section">
-                <div class="eyebrow nav-section-label">{move ||w.t(label)}</div>
+                {(is_mac || label != LIBRARY).then(||view!{<div class="eyebrow nav-section-label">{move ||w.t(label)}</div>})}
                 {items.iter().map(|&(id,name,glyph)|{
                     let active=move ||page.get()==id;
                     let supported=matches!(id,"docs"|"updates"|"community"|"favorites"|"local"|"develop"|"affinity-status"|"resources"|"issues"|"app-settings");

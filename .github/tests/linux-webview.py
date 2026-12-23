@@ -850,6 +850,14 @@ with TemporaryDirectory() as home:
     app = subprocess.Popen(args, env=env, start_new_session=True)
     try:
         wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+        toggle = wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)
+        first = wait_for(app, "My Scripts", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+        header = toggle.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+        row = first.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+        gap = row.y - (header.y + header.height)
+        if not 0 <= gap <= header.height:
+            raise RuntimeError(f"Unexpected gap below the sidebar toggle: {gap}px")
+        print(f"First navigation item follows the library header by {gap}px")
         if os.environ.get("ASM_TEST_CATALOG") == "1":
             check_live_catalog(app)
         if mount:

@@ -772,7 +772,7 @@ fn App() -> impl IntoView {
     view! {
         <div class="app-frame" on:keydown=keys>
           <div class="app-body" inert=move ||import.active() || another_dialog.get()>
-            <nav::Sidebar w page navigate count favorite_count updates/>
+            <nav::Sidebar w is_mac page navigate count favorite_count updates/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
