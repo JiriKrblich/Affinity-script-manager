@@ -27,6 +27,7 @@ pub struct Bridge {
 
 #[derive(Debug, PartialEq)]
 pub enum Failure {
+    Local(String),
     Connect(String),
     Transport(String),
     Unconfirmed(String),
@@ -36,6 +37,7 @@ pub enum Failure {
 impl From<Failure> for String {
     fn from(error: Failure) -> String {
         match error {
+            Failure::Local(msg) => msg,
             Failure::Connect(msg) => format!("MCP connection failed before request: {msg}"),
             Failure::Transport(msg) => format!("MCP transport failed: {msg}"),
             Failure::Unconfirmed(msg) => format!(
@@ -303,18 +305,24 @@ impl Bridge {
         code: &str,
         title: &str,
         revision: &str,
+        verify: impl Fn() -> Result<()>,
     ) -> Result<bool> {
         if asm_core::library::revision(code) != revision
             || asm_core::metadata::parse(code, file).name != title
         {
             return Err("Script changed. Refresh the library.".into());
         }
-        self.install(file, code).await
+        self.install(file, code, verify).await
     }
 
     /// Only for an explicit installation. MCP can hide categories, so neither
     /// the list nor a failed read authorizes background installation.
-    pub async fn install(&self, file: &str, code: &str) -> Result<bool> {
+    pub async fn install(
+        &self,
+        file: &str,
+        code: &str,
+        verify: impl Fn() -> Result<()>,
+    ) -> Result<bool> {
         let meta = asm_core::metadata::parse(code, file);
         if meta.name.trim().is_empty() || code.trim().is_empty() {
             return Err("Empty script or title".into());
@@ -340,9 +348,10 @@ impl Bridge {
             Err(Failure::Tool(msg)) if msg.trim() == "Script not found" => (),
             Err(err) => return Err(err.into()),
         }
-        self.checked_call(
+        self.checked_with(
             "save_script_to_library",
             json!({"title":title,"description":script.info.description,"code":code}),
+            verify,
         )
         .await?;
         Ok(true)
@@ -371,7 +380,11 @@ impl Bridge {
     pub async fn health(&self) -> Result<asm_core::health::Health> {
         let started = std::time::Instant::now();
         let (reply, version) = self
-            .exchange("execute_script", json!({"script":probes::ACCESS}))
+            .exchange(
+                "execute_script",
+                json!({"script":probes::ACCESS}),
+                || Ok(()),
+            )
             .await?;
         let access = if reply["isError"] == true {
             Err(text(&reply))
@@ -392,7 +405,16 @@ impl Bridge {
         name: &str,
         args: Value,
     ) -> std::result::Result<Value, Failure> {
-        let (result, _) = self.exchange(name, args).await?;
+        self.checked_with(name, args, || Ok(())).await
+    }
+
+    async fn checked_with(
+        &self,
+        name: &str,
+        args: Value,
+        verify: impl Fn() -> Result<()>,
+    ) -> std::result::Result<Value, Failure> {
+        let (result, _) = self.exchange(name, args, verify).await?;
         if result["isError"] == true {
             return Err(Failure::Tool(text(&result)));
         }
@@ -411,6 +433,7 @@ impl Bridge {
         &self,
         name: &str,
         args: Value,
+        verify: impl Fn() -> Result<()>,
     ) -> std::result::Result<(Value, Option<String>), Failure> {
         let mut guard = self.session.lock().await;
         // A cancelled or failed request must never leave a half-read SSE stream for the next caller.
@@ -424,6 +447,13 @@ impl Bridge {
                     .await
                     .map_err(Failure::Connect)?,
             };
+            // Waiting for the session or a reconnect can outlive a file edit.
+            // No request has been sent yet, so a failed check can reuse the session.
+            if let Err(message) = verify() {
+                session.keep_alive(&self.session, IDLE_TIMEOUT);
+                *guard = Some(session);
+                return Err(Failure::Local(message));
+            }
             let request = session.request("tools/call", json!({"name":name,"arguments":args}));
             let result = timeout(deadline, request)
                 .await

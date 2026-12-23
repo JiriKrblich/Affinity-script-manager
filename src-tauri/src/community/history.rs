@@ -246,7 +246,9 @@ pub async fn save_revision(
     if action == RevisionAction::Install {
         saved.installation = Some(
             app.state::<asm_affinity::Bridge>()
-                .install(&saved.file, &content)
+                .install(&saved.file, &content, || {
+                    crate::local::verify_install(&app, None, &path, &saved.file, &content)
+                })
                 .await,
         )
     }

@@ -171,9 +171,11 @@ pub async fn community_script(
             }
             Ok(code)
         },
-        async |file, content| {
+        async |path, file, content| {
             app.state::<asm_affinity::Bridge>()
-                .install(file, content)
+                .install(file, content, || {
+                    crate::local::verify_install(&app, None, path, file, content)
+                })
                 .await
         },
     )
@@ -187,7 +189,7 @@ async fn transfer(
     previous: Option<metadata::Script>,
     library: impl Fn() -> Result<std::path::PathBuf, String>,
     download: impl Future<Output = Result<String, String>>,
-    install: impl AsyncFnOnce(&str, &str) -> Result<bool, String>,
+    install: impl AsyncFnOnce(&Path, &str, &str) -> Result<bool, String>,
 ) -> Result<Receipt, String> {
     // Reviewing a script does not depend on a mounted local library.
     if action == Action::Run {
@@ -239,7 +241,7 @@ async fn transfer(
         Err(e) => return Ok(Receipt::LocalFailure(format!("{file} — {e}"))),
     };
     let installation = if matches!(action, Action::Install | Action::UpdateInstall) {
-        Some(install(&file, &content).await)
+        Some(install(&path, &file, &content).await)
     } else {
         None
     };
@@ -351,7 +353,7 @@ mod tests {
             None,
             || panic!("library accessed"),
             download(),
-            async |_, _| panic!("unexpected install"),
+            async |_, _, _| panic!("unexpected install"),
         )
         .await
         .unwrap();
@@ -367,7 +369,7 @@ mod tests {
             None,
             library,
             download(),
-            async |_, _| panic!("unexpected install"),
+            async |_, _, _| panic!("unexpected install"),
         )
         .await
         .unwrap();
@@ -384,7 +386,7 @@ mod tests {
             None,
             library,
             async { panic!("duplicate downloaded") },
-            async |_, _| panic!("duplicate installed"),
+            async |_, _, _| panic!("duplicate installed"),
         )
         .await
         .unwrap();
@@ -398,7 +400,7 @@ mod tests {
             None,
             || Ok(other.path().to_owned()),
             download(),
-            async |file, code| {
+            async |_, file, code| {
                 assert_eq!(file, "example.js");
                 assert_eq!(code, content);
                 assert_eq!(
@@ -442,7 +444,7 @@ mod tests {
             None,
             || panic!("review opened library"),
             download(),
-            async |_, _| panic!("review installed code"),
+            async |_, _, _| panic!("review installed code"),
         )
         .await
         .unwrap();
@@ -461,7 +463,7 @@ mod tests {
             None,
             || Ok(tmp.path().into()),
             download(),
-            async |file, source| {
+            async |_, file, source| {
                 installs.set(installs.get() + 1);
                 assert_eq!(library.read(file).unwrap(), source);
                 assert_eq!(source, header(&entry, "ok"));
@@ -494,7 +496,7 @@ mod tests {
                 read(&entry, index.lookup(&entry), |_| {
                     ready(Ok(b"changed".to_vec()))
                 }),
-                async |_, _| panic!("unverified install"),
+                async |_, _, _| panic!("unverified install"),
             )
             .await;
             assert!(matches!(result,Err(message) if message.contains("checksum")));
@@ -559,7 +561,7 @@ mod tests {
                             Ok(b"wrong".to_vec())
                         })
                     }),
-                    async |_, _| panic!("unverified update reached Affinity"),
+                    async |_, _, _| panic!("unverified update reached Affinity"),
                 )
                 .await;
                 assert!(matches!(result,Err(error) if error.contains("checksum")));
@@ -590,7 +592,7 @@ mod tests {
                 Some(previous.clone()),
                 || Ok(tmp.path().into()),
                 async { panic!("missing file triggered download") },
-                async |_, _| panic!("missing file triggered installation"),
+                async |_, _, _| panic!("missing file triggered installation"),
             )
             .await
             .unwrap();
@@ -656,7 +658,7 @@ mod tests {
                             Ok("new();".into())
                         }
                     },
-                    async |_, _| match name {
+                    async |_, _, _| match name {
                         "bridge" => Err("disconnected".into()),
                         "existing" => Ok(false),
                         "success" => Ok(true),
@@ -706,7 +708,7 @@ mod tests {
                 std::fs::write(&file, "user edit").unwrap();
                 Ok("download".into())
             },
-            async |_, _| panic!("conflicting install"),
+            async |_, _, _| panic!("conflicting install"),
         )
         .await
         .unwrap();
@@ -723,7 +725,7 @@ mod tests {
             None,
             || Err("offline".into()),
             async { panic!("release request for unavailable library") },
-            async |_, _| panic!("unexpected install"),
+            async |_, _, _| panic!("unexpected install"),
         )
         .await
         .unwrap();
@@ -741,7 +743,7 @@ mod tests {
                 active.set(replacement.path());
                 Ok("ok".into())
             },
-            async |_, _| panic!("unexpected install"),
+            async |_, _, _| panic!("unexpected install"),
         )
         .await
         .unwrap();

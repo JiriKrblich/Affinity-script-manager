@@ -291,14 +291,14 @@ async fn install_checks_visible_and_hidden_titles() {
     assert!(
         !server
             .bridge
-            .install("grid.js", "// original")
+            .install("grid.js", "// original", || Ok(()))
             .await
             .unwrap()
     );
     assert!(
         !server
             .bridge
-            .install("hidden.js", "// hidden")
+            .install("hidden.js", "// hidden", || Ok(()))
             .await
             .unwrap()
     );
@@ -317,16 +317,52 @@ async fn install_checks_visible_and_hidden_titles() {
 async fn install_does_not_treat_read_errors_as_absence() {
     for reply in [Response::Tool, Response::Rpc, Response::Malformed] {
         let server = Server::new(vec![Response::Ok, reply]);
-        assert!(server.bridge.install("x.js", "// original").await.is_err());
+        assert!(
+            server
+                .bridge
+                .install("x.js", "// original", || Ok(()))
+                .await
+                .is_err()
+        );
         assert!(server.trace.lock().unwrap().writes.is_empty());
     }
 }
+#[tokio::test]
+async fn installation_rechecks_local_source_after_remote_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = asm_core::library::Library::open(dir.path()).unwrap();
+    let file = "file.js";
+    let code = "// before";
+    lib.save(file, code, None).unwrap();
+    let server = Server::new(vec![Response::Ok, Response::Missing, Response::Ok]);
+    let result = server
+        .bridge
+        .install(file, code, || {
+            assert_eq!(
+                server.trace.lock().unwrap().tools,
+                ["list_library_scripts", "read_library_script"]
+            );
+            assert!(
+                server.bridge.session.try_lock().is_err(),
+                "must verify after waiting for the MCP session"
+            );
+            lib.save(file, "// edited", Some(code)).unwrap();
+            lib.verify_install(file, code).map_err(|e| e.to_string())
+        })
+        .await;
+    assert!(result.unwrap_err().contains("Script changed"));
+    assert_eq!(server.bridge.titles().await.unwrap(), ["Grid"]);
+    let trace = server.trace.lock().unwrap();
+    assert!(trace.writes.is_empty());
+    assert_eq!(trace.sessions, 1);
+}
+
 #[tokio::test]
 async fn install_sends_exact_script_once() {
     for (reply, success) in [(Response::Ok, true), (Response::Drop, false)] {
         let server = Server::new(vec![Response::Ok, Response::Missing, reply]);
         let code = "/**\n * name: Custom Title\n * description: A B\n */\n// license";
-        let result = server.bridge.install("file.js", code).await;
+        let result = server.bridge.install("file.js", code, || Ok(())).await;
         if success {
             assert_eq!(result, Ok(true));
         } else {
@@ -607,14 +643,18 @@ async fn local_and_watched_installs_bind_to_the_confirmed_revision() {
         assert!(
             server
                 .bridge
-                .install_revision(file, &read().unwrap(), title, &revision)
+                .install_revision(file, &read().unwrap(), title, &revision, || lib
+                    .verify_install(file, code)
+                    .map_err(|e| e.to_string()))
                 .await
                 .is_err()
         );
         assert!(
             server
                 .bridge
-                .install_revision(file, code, "different", &revision)
+                .install_revision(file, code, "different", &revision, || panic!(
+                    "invalid title"
+                ))
                 .await
                 .is_err()
         );
@@ -623,7 +663,9 @@ async fn local_and_watched_installs_bind_to_the_confirmed_revision() {
         assert_eq!(
             server
                 .bridge
-                .install_revision(file, &read().unwrap(), title, &revision)
+                .install_revision(file, &read().unwrap(), title, &revision, || lib
+                    .verify_install(file, code)
+                    .map_err(|e| e.to_string()))
                 .await,
             Ok(true)
         );
@@ -673,16 +715,21 @@ async fn import_install_refuses_a_same_title_replacement_after_save() {
                 &row.file,
                 &lib.read(&row.file).unwrap(),
                 &row.name,
-                &row.revision
+                &row.revision,
+                || panic!("unexpected verification")
             )
             .await
             .is_err()
     );
     assert_eq!(server.trace.lock().unwrap().sessions, 0);
+    lib.save(&row.file, &code, Some(&lib.read(&row.file).unwrap()))
+        .unwrap();
     assert_eq!(
         server
             .bridge
-            .install_revision(&row.file, &code, &row.name, &row.revision)
+            .install_revision(&row.file, &code, &row.name, &row.revision, || lib
+                .verify_install(&row.file, &code)
+                .map_err(|e| e.to_string()))
             .await,
         Ok(true)
     );

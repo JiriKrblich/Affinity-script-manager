@@ -147,6 +147,16 @@ impl Library {
         io::read_to_string(self.open_script(file)?)
     }
 
+    /// Recheck after the remote lookup. Electron may have opened this folder
+    /// or the file may have changed since the user confirmed the installation.
+    pub fn verify_install(&self, file: &str, expected: &str) -> io::Result<()> {
+        crate::legacy::check(&self.0)?;
+        if self.read(file)? != expected {
+            return Err(io::Error::other("Script changed. Refresh the library."));
+        }
+        Ok(())
+    }
+
     /// Bind the confirmation prompt to the selected library row. Scan through
     /// a fresh index so that an old cached title cannot authorize a replacement.
     pub fn install_revision(&self, item: &crate::metadata::Script) -> io::Result<String> {

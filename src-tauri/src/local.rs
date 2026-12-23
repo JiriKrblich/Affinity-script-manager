@@ -126,16 +126,36 @@ pub async fn library_source(
     }
 }
 
-#[tauri::command]
-pub async fn install_revision(app: AppHandle, item: Script) -> Result<String, CommandError> {
-    let dir = match item.folder.as_deref() {
+fn install_dir(app: &AppHandle, folder: Option<&str>) -> Result<std::path::PathBuf, CommandError> {
+    match folder {
         Some(folder) => asm_core::watched::native::resolve_folder(
-            &crate::profiles::active(&app).map_err(CommandError::Profile)?,
+            &crate::profiles::active(app).map_err(CommandError::Profile)?,
             std::path::Path::new(folder),
         )
-        .map_err(CommandError::from)?,
-        None => crate::profiles::library_path(&app).map_err(CommandError::Profile)?,
-    };
+        .map_err(CommandError::from),
+        None => crate::profiles::library_path(app).map_err(CommandError::Profile),
+    }
+}
+
+pub fn verify_install(
+    app: &AppHandle,
+    folder: Option<&str>,
+    expected: &std::path::Path,
+    file: &str,
+    code: &str,
+) -> Result<(), String> {
+    let dir = install_dir(app, folder).map_err(CommandError::message)?;
+    if dir != expected {
+        return Err("Script library changed".into());
+    }
+    Library::existing(&dir)
+        .and_then(|lib| lib.verify_install(file, code))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn install_revision(app: AppHandle, item: Script) -> Result<String, CommandError> {
+    let dir = install_dir(&app, item.folder.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         Library::existing(&dir)
             .and_then(|lib| lib.install_revision(&item))
@@ -154,9 +174,12 @@ pub async fn install_script(
     title: String,
     revision: String,
 ) -> Result<bool, CommandError> {
-    let source = library_source(app, file.clone(), folder).await?;
+    let dir = install_dir(&app, folder.as_deref())?;
+    let source = library_source(app.clone(), file.clone(), folder.clone()).await?;
     bridge
-        .install_revision(&file, &source, &title, &revision)
+        .install_revision(&file, &source, &title, &revision, || {
+            verify_install(&app, folder.as_deref(), &dir, &file, &source)
+        })
         .await
         .map_err(CommandError::Affinity)
 }

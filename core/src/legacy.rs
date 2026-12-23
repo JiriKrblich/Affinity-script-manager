@@ -274,6 +274,12 @@ mod tests {
             let lib = crate::library::Library::existing(&root.join("MyScripts")).unwrap();
             assert_eq!(lib.read("sample.js").unwrap(), "before");
             assert_eq!(
+                lib.verify_install("sample.js", "before")
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::WouldBlock
+            );
+            assert_eq!(
                 lib.save("sample.js", "after", Some("before"))
                     .unwrap_err()
                     .kind(),
