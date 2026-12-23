@@ -65,7 +65,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 Komponenty vznikají průběžně s příslušnou službou. Zde projít výslednou aplikaci proti referenci z kroku 0.
 
 - [x] Moje skripty, sledované a pouze v Affinity, oblíbené, aktualizace, komunita, editor, stav Affinity, dokumentace, užitečné odkazy, hlášení problémů a nastavení. Zachovat startovní stránku, sidebar a detaily.
-- [ ] Hledání uprostřed, filtry v horní liště, řazení, seznam, kompaktní zobrazení a mřížka. Zkontrolovat hvězdičku, oranžovou aktualizaci na konci řádku, náhledy 16:9, carousel, historii, skeletony, chyby a prázdné stavy.
+- [x] Hledání uprostřed, filtry v horní liště, řazení, seznam, kompaktní zobrazení a mřížka. Zkontrolovat hvězdičku, oranžovou aktualizaci na konci řádku, náhledy 16:9, carousel, historii, skeletony, chyby a prázdné stavy.
 - [ ] Přenést Lucide SVG s licencí, oba motivy, barevné odstíny a volitelný skleněný efekt. Přepínače, barevná tlačítka a detaily zůstanou bez efektu. Prověřit WebKit, WebView2 a WebKitGTK včetně zvětšení, dlouhých překladů, klávesnice, fokusu a dialogů.
 - [x] Při rychlém přepínání obrazovek rušit zastaralé požadavky a časovače. Porovnat odezvu s měřením z kroku 0.
 
@@ -565,3 +565,5 @@ Každá ze čtyř knihoven si samostatně pamatuje výběr i zavřený detail. P
 
 - V macOS WKWebView se sestavenými styly prošlo měření 45 náhledů ve třech režimech a pěti šířkách. Všech 15 dvojic načítacího a skutečného náhledu mělo stejnou velikost. U deseti řádků bez obrázku začínal text přímo u levého okraje obsahu.
 - Na Ubuntu ARM64 v aktivním WebKitGTK s veřejným katalogem zobrazil fokus na Next obě šipky a zvýraznil pravou. Enter změnil kartu. Oblast nadpisu měla po sedmi sekundách stále stejný otisk. Po přesunu fokusu do navigace se do sedmi sekund změnila a šipky zmizely.
+- Volitelný průchod `ASM_TEST_CATALOG=1` v `.github/tests/linux-webview.py` vyžaduje síť a alespoň dvě doporučené položky. Na Ubuntu prošlo přepnutí List, Compact a Grid vedle vyhledávání, otevření historie, návrat, kontrola nepřístupného pozadí, Escape a hledání bez výsledků. Samostatná vizuální kontrola potvrdila pět revizí Bento Box Generatoru, úsporné řádky po přepnutí mřížky a při vypnuté síti chybu hlavního repozitáře bez současné hlášky o prázdné kategorii.
+- WKWebView s HTML vzorkem řádku knihovny ve třech režimech a dvou motivech potvrdil hvězdičku před názvem i pravý okraj aktualizace v barvě #f5a623. Řazení ověřují testy `filters_and_ranking` a `refreshing_categories_and_opening_favorites_preserve_sort`.

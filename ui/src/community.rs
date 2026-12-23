@@ -342,6 +342,7 @@ fn Card(
     <img src=image alt="" loading="lazy" referrerpolicy="no-referrer" hidden=broken on:error=move|_|broken.set(true)/>
     <Show when=move||broken.get()><div class="c-card-preview-ph">{move||w.t("community.previewUnavailable")}</div></Show>
     </div>})}
+    <div class="card-summary">
     <div class="top-row"><h3>{e.name}</h3><div class="card-actions" on:click=move|ev|ev.stop_propagation() on:keydown=move|ev|ev.stop_propagation()>
     <Show when=move||e.featured && w.prefs.with(|p|p.featured)><span class="c-featured-badge">{move||w.t("community.featured")}</span></Show>
     <span class="tag">"v"{e.version}</span>
@@ -350,6 +351,7 @@ fn Card(
     <div class="author">{e.stats.map(|s|{let accessible=s.clone();let total=s.downloads;view!{<span class="community-downloads" title=move||summary(w,&s) aria-label=move||summary(w,&accessible)>{icon("download",13)}{move||count_label(w,total)}</span>}})}{move||w.t("community.by").replace("{author}",&e.author)}</div>
     <div class="desc">{e.description}</div>
     {e.problem.map(|_|view!{<div class="community-unavailable-note">{move||w.t("community.scriptUnavailableHelp")}</div>})}
+    </div>
     <div class="foot"><span class="tag">{e.category.to_lowercase()}</span>
     <div style="display:flex;gap:6px;align-items:center" on:click=move|ev|ev.stop_propagation() on:keydown=move|ev|ev.stop_propagation()>
     <button class="icon-btn" title=move||w.t("community.runWithoutInstall") disabled=blocked on:click=move|_|start(Action::Run)>{icon("play",13)}</button>

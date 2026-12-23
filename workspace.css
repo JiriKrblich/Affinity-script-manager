@@ -710,15 +710,14 @@ body[data-view="compact"] .community-grid {
   --card-padding: 7px 10px;
 }
 body:not([data-view="grid"]) .c-card:not(.c-skeleton) {
-  display: grid;
-  grid-template-columns: var(--thumbnail) minmax(0, 1fr) auto;
-  gap: 4px 14px;
+  flex-direction: row;
+  gap: 14px;
   align-items: center;
   padding: var(--card-padding);
-  contain-intrinsic-size: auto 110px;
+  /* Do not reuse the previous grid tile height when switching to rows. */
+  contain-intrinsic-size: 110px;
 }
 body:not([data-view="grid"]) .c-card .c-card-preview {
-  grid-area: 1/1/5/2;
   margin: 0;
   width: var(--thumbnail);
   border-radius: 7px;
@@ -726,20 +725,29 @@ body:not([data-view="grid"]) .c-card .c-card-preview {
 body:not([data-view="grid"])
   .c-card
   :is(.author, .desc, .top-row, .community-unavailable-note) {
-  grid-column: 2;
   margin: 0;
+  flex: none;
+}
+.card-summary {
+  display: contents;
+}
+body:not([data-view="grid"]) .card-summary {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
 }
 body:not([data-view="grid"]) .c-card .foot {
-  grid-area: 1/3/5/4;
+  flex: none;
+  border-top: 0;
+  padding-top: 0;
   margin: 0;
   flex-direction: column;
   gap: 7px;
 }
 [data-view="compact"] .c-card :is(.author, .desc, .foot > .tag) {
   display: none;
-}
-body:not([data-view="grid"]) .c-card:not(:has(.c-card-preview)) > :not(.foot, .sk) {
-  grid-column: 1 / 3;
 }
 .resource-grid {
   gap: 18px;
