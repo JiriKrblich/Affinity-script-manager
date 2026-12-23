@@ -194,6 +194,8 @@ fn fallible_commands_use_shared_errors() {
                 name.to_string().as_str(),
                 "message"
                     | "protect_editor"
+                    | "api_begin"
+                    | "api_cancel"
                     | "editor_begin"
                     | "editor_cancel"
                     | "docs_begin"

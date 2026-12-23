@@ -4,8 +4,42 @@ use leptos::prelude::*;
 use serde_json::json;
 use wasm_bindgen_futures::spawn_local;
 
+fn cancel(ticket: u32) {
+    spawn_local(async move {
+        let _ = call::<()>("api_cancel", json!({"ticket":ticket})).await;
+    });
+}
+
+// One operation at a time per mounted monitor. The panel can disappear
+// while the native ticket is still in transit.
+async fn request<T: serde::de::DeserializeOwned>(
+    active: RwSignal<Option<u32>>,
+    command: &str,
+    mut args: serde_json::Value,
+) -> Result<T, String> {
+    if active.is_disposed() {
+        return Err("Request cancelled".into());
+    }
+    let ticket = call::<u32>("api_begin", json!({})).await?;
+    if active.is_disposed() {
+        cancel(ticket);
+        return Err("Request cancelled".into());
+    }
+    active.set(Some(ticket));
+    args["ticket"] = json!(ticket);
+    let result = call(command, args).await;
+    active.try_set(None);
+    result
+}
+
 #[component]
 pub fn Monitor(w: Workspace, reload: Callback<()>) -> impl IntoView {
+    let active = RwSignal::new(None::<u32>);
+    on_cleanup(move || {
+        if let Some(ticket) = active.try_get_untracked().flatten() {
+            cancel(ticket);
+        }
+    });
     let checking = RwSignal::new(false);
     let scanning = RwSignal::new(false);
     let status = RwSignal::new(Status::default());
@@ -22,7 +56,7 @@ pub fn Monitor(w: Workspace, reload: Callback<()>) -> impl IntoView {
         warning.set(String::new());
         scan_error.set(String::new());
         spawn_local(async move {
-            let result = call::<(Status, Option<String>)>("api_status", json!({})).await;
+            let result = request::<(Status, Option<String>)>(active, "api_status", json!({})).await;
             if status.is_disposed() {
                 return;
             }
@@ -53,7 +87,8 @@ pub fn Monitor(w: Workspace, reload: Callback<()>) -> impl IntoView {
         report.set(None);
         scan_error.set(String::new());
         spawn_local(async move {
-            let result = call::<Scan>("scan_compatibility", json!({"version":version})).await;
+            let result =
+                request::<Scan>(active, "scan_compatibility", json!({"version":version})).await;
             if report.is_disposed() {
                 return;
             }

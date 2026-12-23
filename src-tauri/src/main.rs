@@ -192,6 +192,8 @@ fn main() {
             transfer::download_script,
             transfer::export_script,
             affinity_health,
+            api::api_begin,
+            api::api_cancel,
             api::api_status,
             api::scan_compatibility,
             docs::docs_list,
