@@ -698,19 +698,29 @@ body[data-page="updates"] .screen {
 body:not([data-view="grid"]) .community-grid {
   grid-template-columns: 1fr;
   gap: 7px;
+  --thumbnail: 94px;
+  --card-padding: 12px;
+}
+/* WebKit otherwise computes the ratio before applying the negative margins. */
+body[data-view="grid"] .c-card :is(.c-card-preview, .sk-preview) {
+  width: calc(100% + 40px);
+}
+body[data-view="compact"] .community-grid {
+  --thumbnail: 54px;
+  --card-padding: 7px 10px;
 }
 body:not([data-view="grid"]) .c-card:not(.c-skeleton) {
   display: grid;
-  grid-template-columns: 94px minmax(0, 1fr) auto;
+  grid-template-columns: var(--thumbnail) minmax(0, 1fr) auto;
   gap: 4px 14px;
   align-items: center;
-  padding: 12px;
+  padding: var(--card-padding);
   contain-intrinsic-size: auto 110px;
 }
 body:not([data-view="grid"]) .c-card .c-card-preview {
   grid-area: 1/1/5/2;
   margin: 0;
-  width: 94px;
+  width: var(--thumbnail);
   border-radius: 7px;
 }
 body:not([data-view="grid"])
@@ -728,12 +738,8 @@ body:not([data-view="grid"]) .c-card .foot {
 [data-view="compact"] .c-card :is(.author, .desc, .foot > .tag) {
   display: none;
 }
-body[data-view="compact"] .c-card:not(.c-skeleton) {
-  padding: 7px 10px;
-  grid-template-columns: 54px minmax(0, 1fr) auto;
-}
-body[data-view="compact"] .c-card .c-card-preview {
-  width: 54px;
+body:not([data-view="grid"]) .c-card:not(:has(.c-card-preview)) > :not(.foot, .sk) {
+  grid-column: 1 / 3;
 }
 .resource-grid {
   gap: 18px;
@@ -1279,9 +1285,9 @@ body[data-page="community"]:has(.brand-update:not([hidden])) #page-search {
 }
 body:not([data-view="grid"]) .community-grid .c-skeleton {
   display: grid;
-  grid-template-columns: 92px 1fr;
+  grid-template-columns: var(--thumbnail) 1fr;
   gap: 8px 14px;
-  padding: 12px;
+  padding: var(--card-padding);
   align-items: center;
 }
 body:not([data-view="grid"]) .c-skeleton .sk {
@@ -1289,8 +1295,12 @@ body:not([data-view="grid"]) .c-skeleton .sk {
 }
 body:not([data-view="grid"]) .c-skeleton .sk-preview {
   grid-row: 1/4;
-  width: 92px;
+  width: var(--thumbnail);
 }
+body[data-view="compact"] .c-skeleton .sk-preview {
+  grid-row: 1;
+}
+body[data-view="compact"] .c-skeleton .sk-text,
 body:not([data-view="grid"]) .c-skeleton .sk-foot {
   display: none;
 }
