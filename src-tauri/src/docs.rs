@@ -109,7 +109,11 @@ impl Service {
                 });
                 Ok((snapshot, false))
             }
-            Err(e) => cached.map(|s| (s, true)).ok_or(e),
+            Err(e) => {
+                #[cfg(test)]
+                eprintln!("Live SDK unavailable: {e}");
+                cached.map(|s| (s, true)).ok_or(e)
+            }
         }
     }
 }
@@ -408,10 +412,13 @@ mod tests {
                 }
             }
         };
+        assert!(
+            !cached,
+            "SDK refresh after cancellation returned the offline copy"
+        );
         assert_eq!(last.1, s.topics.len());
         assert!(last.0 > 0);
         assert_eq!(service.progress(), (0, 0));
-        assert!(!cached);
         assert!(s.valid());
         let restored = cache::load(root.path()).unwrap();
         assert_eq!(s.as_ref(), &restored);
