@@ -71,6 +71,8 @@ fn auto_import(base: &Path, legacy: &Path) -> io::Result<()> {
         return Ok(());
     }
 
+    let mut settings = None;
+    let mut community = None;
     let mut folders = None;
     let mut selected = None;
     for name in SOURCES {
@@ -88,8 +90,31 @@ fn auto_import(base: &Path, legacy: &Path) -> io::Result<()> {
         {
             folders.get_or_insert(name);
         }
+        // An unused installation can already contain default editor and
+        // language settings. Prefer explicit community data over those.
+        if config["favoriteScripts"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty())
+            || config["repositories"]
+                .as_array()
+                .is_some_and(|v| v.len() > 1)
+        {
+            community.get_or_insert(name);
+        }
+        if [
+            "language",
+            "sidebarCollapsed",
+            "editorIndentStyle",
+            "editorTabSize",
+        ]
+        .iter()
+        .any(|key| !config[*key].is_null())
+            || (source.join("config.json").is_file() && source.join("workspace-v1.json").is_file())
+        {
+            settings.get_or_insert(name);
+        }
     }
-    if let Some(name) = selected.or(folders) {
+    if let Some(name) = selected.or(folders).or(community).or(settings) {
         let dest = imported(base, name).map_err(io::Error::other)?;
         profile::migrate(&legacy.join(name), &dest, &locale())?;
         describe(base, legacy, name.into()).map_err(io::Error::other)?;
@@ -266,6 +291,54 @@ pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, Co
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn first_launch_keeps_community_only_preferences_after_checking_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy = tmp.path().join("legacy");
+        let source = legacy.join(SOURCES[1]);
+        let packaged = legacy.join(SOURCES[0]);
+        fs::create_dir_all(&packaged).unwrap();
+        fs::create_dir_all(&source).unwrap();
+        fs::write(packaged.join("config.json"), "{}").unwrap();
+        let base = tmp.path().join("native");
+        assert_eq!(Session::launch(&base, &legacy).name().unwrap(), DEFAULT);
+        fs::write(packaged.join("config.json"), r#"{"language":"de"}"#).unwrap();
+        let other = tmp.path().join("settings");
+        assert_eq!(Session::launch(&other, &legacy).name().unwrap(), SOURCES[0]);
+        let original = include_str!("../../core/tests/fixtures/profile.json");
+        fs::write(source.join("config.json"), original).unwrap();
+        let session = Session::launch(&base, &legacy);
+        assert_eq!(session.name().unwrap(), SOURCES[1]);
+        let dir = session.directory(&base).unwrap();
+        let pref = profile::preferences(&dir, "en").unwrap();
+        assert!(pref.collapsed && pref.tabs);
+        assert_eq!(pref.language, "cs");
+        assert_eq!(pref.tab_size, 4);
+        let config = profile::configuration(&dir).unwrap();
+        assert_eq!(config["favoriteScripts"], serde_json::json!(["grid"]));
+        assert_eq!(
+            config["repositories"][1],
+            "https://example.invalid/registry.json"
+        );
+        assert_eq!(
+            fs::read_to_string(source.join("config.json")).unwrap(),
+            original
+        );
+        let offline = tmp.path().join("offline");
+        profile::atomic_json(
+            &packaged.join("config.json"),
+            &serde_json::json!({"watchedFolders":[offline]}),
+        )
+        .unwrap();
+        assert_eq!(
+            Session::launch(&tmp.path().join("fresh"), &legacy)
+                .name()
+                .unwrap(),
+            SOURCES[0]
+        );
+        assert_eq!(Session::launch(&base, &legacy).name().unwrap(), SOURCES[1]);
+    }
 
     #[test]
     fn first_launch_prefers_scripts_and_preserves_later_edits() {
