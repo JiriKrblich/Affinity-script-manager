@@ -163,6 +163,8 @@ mod tests {
     #[test]
     fn unicode_source_is_data() {
         let arc = decode(SINGLE, false).unwrap();
+        assert!(arc.category.is_empty());
+        assert_eq!(arc.scripts.len(), 1);
         let s = &arc.scripts[0];
         assert_eq!(s.name, "Příliš žlutý");
         assert_eq!(s.description, "文字");
@@ -177,7 +179,13 @@ mod tests {
         .unwrap();
         assert_eq!(arc.category, "Ukázky");
         assert_eq!(arc.scripts.len(), 2);
+        let first = decode(SINGLE, false).unwrap().scripts.remove(0);
+        assert_eq!(arc.scripts[0].name, first.name);
+        assert_eq!(arc.scripts[0].description, first.description);
+        assert_eq!(arc.scripts[0].code, first.code);
         assert_eq!(arc.scripts[1].name, "Hello");
+        assert!(arc.scripts[1].description.is_empty());
+        assert_eq!(arc.scripts[1].code, "// 🍎\ntrue;");
     }
     #[test]
     fn reject_invalid() {

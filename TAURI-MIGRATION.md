@@ -240,7 +240,7 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 | community-availability | marks missing files and malformed registry entries without hiding valid scripts | `only_valid_custom_entries_are_probed_and_only_success_is_cached` |
 | community-availability | a file becomes available on the next check and network errors do not disable it | `only_valid_custom_entries_are_probed_and_only_success_is_cached` |
 | community-availability | validates malformed entries before the network checks | `validate_before_fetch_and_ignore_spoofed_source` |
-| community-distribution | one index request, no release access until download | `concurrent_statistics_and_availability_share_one_index_until_download` |
+| community-distribution | one index request, no release access until download | `concurrent_statistics_and_availability_share_one_index_until_download`, `integrity_and_provenance` |
 | community-distribution | failed release transport permits only an identical raw copy | `fallback_only_on_transport_error` |
 | community-distribution | reject stale versions, mismatched paths, ambiguous entries and injected tags | `integrity_and_provenance`, `malformed_index` |
 | community-distribution | custom catalogs retain direct downloads | `custom_source_is_separate` |

@@ -403,6 +403,7 @@ mod mutation_tests {
         fs::create_dir(&backup).unwrap();
         assert!(lib.update_with_backup(&item, "one", "two").is_err());
         assert_eq!(lib.read("Grid.js").unwrap(), "one");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         fs::remove_dir(&backup).unwrap();
         assert!(lib.update_with_backup(&item, "stale", "two").is_err());
         assert!(!backup.exists());

@@ -830,9 +830,12 @@ mod tests {
         let (mut e, _) = example();
         e.source = "custom".into();
         assert_eq!(
-            read(&e, None, |_| ready(Ok(b"custom".to_vec())))
-                .await
-                .unwrap(),
+            read(&e, None, |url| {
+                assert_eq!(url, e.download_url);
+                ready(Ok(b"custom".to_vec()))
+            })
+            .await
+            .unwrap(),
             "custom"
         );
         for url in [

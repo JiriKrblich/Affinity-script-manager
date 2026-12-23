@@ -342,12 +342,16 @@ mod tests {
             "updated"
         );
         assert_eq!(index.reads, 26);
-        assert!(
+        assert_eq!(
             index.scan(&library, &files[7..8], true).unwrap()[0]
                 .folder
-                .is_some()
+                .as_deref(),
+            dir.path().canonicalize().unwrap().to_str()
         );
         fs::remove_file(dir.path().join(&files[7])).unwrap();
-        assert!(index.scan(&library, &files, false).is_err());
+        assert_eq!(
+            index.scan(&library, &files, false).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
     }
 }

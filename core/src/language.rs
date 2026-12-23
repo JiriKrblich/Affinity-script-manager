@@ -69,6 +69,7 @@ mod tests {
             ("ja-JP", "ja"),
             ("ko-KR", "ko"),
             ("zh-Hans-CN", "zh-CN"),
+            ("zh-CN", "zh-CN"),
             ("zh_CN", "zh-CN"),
             ("zh_CN.UTF-8", "zh-CN"),
             ("zh-cmn-Hans-CN", "zh-CN"),
