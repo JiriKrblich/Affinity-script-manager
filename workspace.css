@@ -22,9 +22,11 @@
   color-scheme: dark;
 }
 body[data-glass="yes"] {
-  --glass-edge:
-    inset 0 1px 0 #ffffff30, inset 0 -1px 0 #00000042,
-    0 2px 4px #00000021;
+  --glass-edge: inset 0 0 0 1px #ffffff12, 0 1px 2px #00000012;
+  --glass-surface: #ffffff09;
+  --glass-selected: #559fff1c;
+  --glass-outline: #79baff24;
+  --glass-text: #a4d5ff;
 }
 body[data-glass="yes"] .cc-arrow {
   box-shadow: var(--glass-edge);
@@ -80,9 +82,11 @@ html[data-appearance="light"] {
   --warn-fill: #f5a623;
 }
 html[data-appearance="light"] body[data-glass="yes"] {
-  --glass-edge:
-    inset 0 1px 0 #ffffffeb, inset 0 -1px 0 #17263b24,
-    0 2px 4px #17263b12;
+  --glass-edge: inset 0 0 0 1px #18233021, 0 1px 2px #17263b08;
+  --glass-surface: #1823300a;
+  --glass-selected: #2879e91a;
+  --glass-outline: #226dd338;
+  --glass-text: #075ac5;
 }
 html[data-appearance="light"]
   .workspace-settings
@@ -1499,6 +1503,38 @@ html[data-appearance="light"] {
   .tool-menu {
     box-shadow: 0 16px 48px #13284424;
   }
+}
+
+/* Keep the folder action outside the segmented control. */
+.library-tabs {
+  display: contents;
+}
+body[data-glass="yes"] .library-tabs {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--pill);
+}
+body[data-glass="yes"] :is(.library-tabs, #page-tools .view-buttons) {
+  background: var(--glass-surface);
+  box-shadow: var(--glass-edge);
+}
+body[data-glass="yes"] .library-tabs .cat-tab {
+  min-height: 30px;
+}
+body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active,
+  .settings-categories button.active, #page-tools .view-buttons [aria-pressed="true"]) {
+  background: var(--glass-selected);
+  box-shadow: inset 0 0 0 1px var(--glass-outline);
+  color: var(--glass-text);
+}
+body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active) .count {
+  color: inherit;
+}
+body[data-glass="yes"] #local-tabs > .gh-btn:not(:hover),
+body[data-glass="yes"] .topbar :is(#c-category, #btn-brand-gh, #page-search):not(:hover, :focus-within) {
+  background-color: var(--glass-surface);
+  border-color: transparent;
 }
 
 .c-card .install-btn:is(.update, .installed) {

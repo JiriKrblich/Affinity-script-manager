@@ -323,9 +323,11 @@ pub fn Library(
               <button id="local-status" class="settings-error" on:click=move|_|navigate.run("affinity-status")>{move||w.t("affinityStatus.offlineMyScripts")}</button>
             </Show>
             <Show when=move || !saved.get()&&!updates.page.get()><div class="cat-tabs" id="local-tabs">
-              <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
-              <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |_|{watched.active.set(true);watched.refresh();}>{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
-              <button class="cat-tab" class:active=move ||!local.get()&&!watched.active.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
+              <div class="library-tabs">
+                <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
+                <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |_|{watched.active.set(true);watched.refresh();}>{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
+                <button class="cat-tab" class:active=move ||!local.get()&&!watched.active.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
+              </div>
               <button class="gh-btn compact" style="margin-left:auto" on:click=move |_|open.run("folder")>{move ||w.t("settings.openFolder")}</button>
             </div>
             </Show>
