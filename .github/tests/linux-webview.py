@@ -65,6 +65,7 @@ class AffinityStub(BaseHTTPRequestHandler):
             result = {"serverInfo": {"version": "test-3.1"}}
         else:
             tool = request["params"]["name"]
+            self.server.tools.put(tool)
             if tool == "execute_script":
                 if "Document.current" in request["params"]["arguments"]["script"]:
                     # Hold the first preview until a second request has reached
@@ -115,6 +116,7 @@ def bridge(host, library):
     with server_class((host, 6767), AffinityStub) as server:
         server.library = library
         server.reads = queue.Queue()
+        server.tools = queue.Queue()
         server.sessions = {}
         server.delay = None
         server.resume = threading.Event()
@@ -133,6 +135,40 @@ def bridge(host, library):
                 responses.put(None)
 
 
+def check_disk_comparisons(server, folder):
+    script = folder / "Grid.js"
+    other = folder / "Unrelated.js"
+    if script.exists() or other.exists():
+        raise RuntimeError("Watcher test requires unused filenames")
+
+    def quiet():
+        try:
+            title = server.reads.get(timeout=2)
+        except queue.Empty:
+            return
+        raise RuntimeError(f"Unnecessary comparison for {title}")
+
+    try:
+        script.write_text("// first")
+        original = script.stat()
+        quiet()
+        for content in ("// other", "// third"):
+            script.write_text(content)
+            os.utime(script, ns=(original.st_atime_ns, original.st_mtime_ns))
+            if server.reads.get(timeout=8) != "Grid":
+                raise RuntimeError("Wrong script compared")
+            script.touch()
+            other.write_text(content)
+            quiet()
+        while not server.tools.empty():
+            if server.tools.get_nowait() == "save_script_to_library":
+                raise RuntimeError("Watcher installed a script without confirmation")
+        print("Verified same-stamp edits, no duplicate comparisons and no automatic install")
+    finally:
+        script.unlink(missing_ok=True)
+        other.unlink(missing_ok=True)
+
+
 def reconnect(app, draft):
     with bridge("127.0.0.1", "Grid") as server:
         button = wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
@@ -148,6 +184,8 @@ def reconnect(app, draft):
             if value not in text:
                 raise RuntimeError(f"Missing status value {value!r} in {text!r}")
         wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
+        if draft:
+            check_disk_comparisons(server, draft[0].parent)
         check_preview_cancel(app, server)
         check_panel_cancel(app, server)
 

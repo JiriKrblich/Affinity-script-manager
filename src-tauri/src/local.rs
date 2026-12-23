@@ -196,8 +196,14 @@ pub async fn installed_differs(
     file: String,
     folder: Option<String>,
     title: String,
+    revision: String,
 ) -> Result<bool, CommandError> {
     let source = library_source(app, file.clone(), folder).await?;
+    if asm_core::library::revision(&source) != revision {
+        return Err(CommandError::Storage(
+            "Script changed. Refresh the library.".into(),
+        ));
+    }
     bridge
         .differs(&file, &title, &source)
         .await

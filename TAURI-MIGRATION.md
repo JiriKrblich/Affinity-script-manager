@@ -46,6 +46,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 - [x] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
 - [ ] Až poté zapnout sledování souborů. Sloučit opakované události, potlačit vlastní zápisy a zastavit staré watchery při změně složky. Automaticky posílat jen jednoznačně identifikované již instalované skripty. Ověřit, že uložení nové položky nic neinstaluje.
   - Test `same_stamp_body_edit_invalidates_review_but_touch_is_not_an_edit` ověřuje změnu těla při stejné velikosti i čase a odmítnutí zastaralého výběru. Při prvním načtení a po invalidaci index čte celý soubor pro SHA-256. Samotná změna času se za úpravu nepovažuje.
+  - WebKitGTK v izolovaném Linuxu (`check_disk_comparisons`, ASM_TEST_DROP=1 a ASM_TEST_RECONNECT=1) ověřil dvě změny obsahu při stejné velikosti i čase, po každé jedno čtení z testovacího MCP. Přidání souboru, změna času ani zápis vedlejšího souboru další čtení nevyvolaly. Žádné automatické volání `save_script_to_library`. Obnovení knihovny Affinity výsledky porovnání zneplatní.
 - [x] Propojit editor s knihovnou. Nový skript se šablonou, seznam, řazení, hledání, nastavení editoru, reload, ochrana neuložených změn, uložení a běh aktuálního bufferu. Ověřit otevření → úpravu → uložení → běh → náhled → restart.
 
 ## 5. Komunita a aktualizace skriptů
