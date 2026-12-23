@@ -27,6 +27,8 @@ asm-affinity = { path = "../affinity" }
 tempfile = "3"
 
 [dev-dependencies]
+base64 = "0.22"
+sha2 = "0.10"
 memchr = "2"
 syn = { version = "2", features = ["full"] }
 

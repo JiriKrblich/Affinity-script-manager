@@ -45,6 +45,24 @@ fn rust_ui_has_no_manual_script_entry_points() {
     }
 }
 
+// Trunk emits one integrity attribute per compiled asset. Bind each digest
+// to its own link so a stale file cannot pass by matching a different tag.
+fn check_integrity(html: &str, name: &str, bytes: &[u8]) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha384};
+    let href = format!(r#"href="/{name}""#);
+    let digest = STANDARD.encode(Sha384::digest(bytes));
+    let integrity = format!(r#"integrity="sha384-{digest}""#);
+    let mut links = html
+        .split("<link ")
+        .skip(1)
+        .filter_map(|s| s.split_once('>'));
+    assert!(
+        links.any(|(tag, _)| tag.contains(&href) && tag.contains(&integrity)),
+        "Missing or mismatched Trunk integrity for {name}"
+    );
+}
+
 #[test]
 #[ignore = "run after trunk build"]
 fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
@@ -71,6 +89,7 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
     assert!(html.contains("TrunkApplicationStartupFailed"));
     let mut js = 0;
     let mut wasm = 0;
+    let mut styles = 0;
     for path in files(&dir) {
         let name = path.file_name().unwrap().to_str().unwrap();
         if path == dir.join(".trunk-lock") {
@@ -78,8 +97,15 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
             continue;
         }
         let extension = path.extension().and_then(|v| v.to_str());
+        if matches!(extension, Some("jpg" | "png" | "svg" | "txt")) {
+            assert!(path.starts_with(dir.join("assets")));
+            continue;
+        }
+        let bytes = fs::read(&path).unwrap();
+        if matches!(extension, Some("js" | "css" | "wasm")) {
+            check_integrity(&html, name, &bytes);
+        }
         if matches!(extension, Some("js" | "html" | "wasm")) {
-            let bytes = fs::read(&path).unwrap();
             for probe in [
                 "Application.shortVersion",
                 "Environment.fileSystemRoots",
@@ -97,27 +123,20 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
                 js += 1;
                 assert_eq!(path.parent(), Some(dir.as_path()));
                 assert!(name.starts_with("asm-ui") && html.contains(name));
-                let glue = fs::read_to_string(&path).unwrap();
+                let glue = std::str::from_utf8(&bytes).unwrap();
                 assert!(glue.contains("WebAssembly") && glue.contains("__wbindgen"));
             }
             Some("wasm") => {
                 wasm += 1;
                 assert!(name.starts_with("asm-ui") && html.contains(name));
-                use std::io::Read;
-                let mut magic = [0; 4];
-                fs::File::open(&path)
-                    .unwrap()
-                    .read_exact(&mut magic)
-                    .unwrap();
-                assert_eq!(&magic, b"\0asm");
+                assert!(bytes.starts_with(b"\0asm"));
             }
-            Some("css") => assert!(html.contains(name)),
+            Some("css") => styles += 1,
             Some("html") => assert_eq!(path, dir.join("index.html")),
-            Some("jpg" | "png" | "svg" | "txt") => assert!(path.starts_with(dir.join("assets"))),
             _ => panic!("Unexpected webview file {}", path.display()),
         }
     }
-    assert_eq!((js, wasm), (1, 1));
+    assert_eq!((js, wasm, styles), (1, 1, 3));
 }
 
 #[test]
