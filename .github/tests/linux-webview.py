@@ -89,6 +89,46 @@ def reconnect(app):
             server.shutdown()
 
 
+def stop(app):
+    try:
+        os.killpg(app.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    app.wait(timeout=10)
+
+
+def check_start_pages(args, env, preferences):
+    settings = json.loads(preferences.read_text())
+    if not settings["collapsed"]:
+        raise RuntimeError("Sidebar toggle was not persisted")
+    for route, label in [("favorites", "Favorites"), ("updates", "Updates"),
+                         ("community", "Community"), ("develop", "Code Editor"),
+                         ("local", "My Scripts")]:
+        settings["start"] = route
+        preferences.write_text(json.dumps(settings))
+        app = subprocess.Popen(args, env=env, start_new_session=True)
+        try:
+            wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+            # WebKit reuses the initial heading when preferences arrive. Read
+            # its live text instead of the cached initial accessible name.
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                heading = pyatspi.findDescendant(
+                    pyatspi.Registry.getDesktop(0),
+                    lambda n: n.getRole() == pyatspi.ROLE_HEADING
+                    and n.queryText().getText(0, -1) == label,
+                )
+                nav = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
+                if heading and 0 < nav.queryComponent().getSize()[0] < 100:
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError(f"Did not restore {route} with a collapsed sidebar")
+            print(f"Restored {label} and collapsed sidebar")
+        finally:
+            stop(app)
+
+
 with TemporaryDirectory() as home:
     env = dict(os.environ, HOME=home, LANG="C.UTF-8", LC_ALL="C.UTF-8",
                GTK_MODULES="atk-bridge", WEBKIT_DISABLE_DMABUF_RENDERER="1")
@@ -121,9 +161,17 @@ with TemporaryDirectory() as home:
             wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
             reconnect(app)
             print("Reconnected to the private MCP fixture and verified permission scope")
+        if os.environ.get("ASM_TEST_RESTART") == "1":
+            toggle = wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)
+            if not toggle.queryAction().doAction(0):
+                raise RuntimeError("Cannot collapse sidebar")
+            preferences, = Path(env["XDG_DATA_HOME"]).glob("*/preferences.json")
+            deadline = time.monotonic() + 5
+            while not json.loads(preferences.read_text())["collapsed"]:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("Sidebar preference missing")
+                time.sleep(0.1)
     finally:
-        try:
-            os.killpg(app.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        app.wait(timeout=10)
+        stop(app)
+    if os.environ.get("ASM_TEST_RESTART") == "1":
+        check_start_pages(args, env, preferences)

@@ -460,3 +460,8 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Živý test `live_read_only` na macOS načetl verzi a oprávnění z Affinity. Test SSE rozlišuje odmítnutí nástroje, chybná data oprávnění a ztracené spojení. Testy jádra kontrolují příslušnost Plochy pod povolený kořen i vypnutý přístup k souborům.
 - Na Ubuntu ARM64 v izolované síti přežil protokol návrat z editoru. Po zadání `warn` se zobrazila dvě varování ze dvou návštěv. Log v paměti okna uchovává nejvýše 20 událostí. Po spuštění místního SSE serveru a opakování kontroly WebKitGTK zobrazil verzi, odezvu, oprávnění, kořen, cestu Plochy i upozornění na jiná oprávnění uložených skriptů. V postranní liště se obnovil počet skriptů.
 - Automatický test odpojení a následného připojení prošel v aktuálním linuxovém debug sestavení a na dříve sestaveném AppImage v režimech FUSE i rozbalení. Test používá lokální simulaci, skutečné Affinity v Linuxu neběželo. Vizuální ověření nového logu v macOS odloženo kvůli zamčené obrazovce.
+
+### Obnova navigace po restartu
+
+- Ubuntu ARM64, WebKitGTK. V samostatném profilu tlačítko sbalilo lištu a uložilo stav. Test mezi spuštěními měnil pouze hodnotu `start` v uložených předvolbách. Po pěti restartech seděl nadpis i rozměr sbalené navigace pro My Scripts, Favorites, Updates, Community a Code Editor. Ověřeno v aktuálním debug sestavení a v dříve sestaveném AppImage přes FUSE. Převod předvoleb z Electronu samostatně pokrývají testy Rustu.
+- Na snímcích aktuálního sestavení se po najetí na Community a po Tab na My Scripts zobrazily popisky mimo sbalenou lištu bez vodorovného posuvníku. Kontrola vzhledu na macOS a Windows zbývá.
