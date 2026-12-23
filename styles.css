@@ -2494,6 +2494,10 @@ body.platform-darwin .community-sticky {
   max-width: 820px;
   color: var(--text-strong);
 }
+.doc-reader > button + h1 {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
 .doc-reader h1 {
   font: 700 28px/1.2 var(--f-sans);
   color: var(--text-strong);

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import pyatspi
 
 
-def wait_for(app, label, *roles):
+def wait_for(app, label, *roles, contains=False):
     deadline = time.monotonic() + 45
     desktop = pyatspi.Registry.getDesktop(0)
     while time.monotonic() < deadline:
@@ -22,7 +22,8 @@ def wait_for(app, label, *roles):
             raise RuntimeError(f"Script Manager exited early ({app.returncode})")
         try:
             node = pyatspi.findDescendant(
-                desktop, lambda n: n.getRole() in roles and n.name == label
+                desktop, lambda n: n.getRole() in roles
+                and (label in (n.name or "") if contains else n.name == label)
             )
             if node and node.getState().contains(pyatspi.STATE_ENABLED):
                 return node
@@ -34,6 +35,11 @@ def wait_for(app, label, *roles):
 
 
 class AffinityStub(BaseHTTPRequestHandler):
+    def hold(self, stage):
+        if self.server.delay == stage:
+            self.server.waiting.set()
+            self.server.resume.wait()
+
     def do_GET(self):
         assert self.path == "/sse"
         self.send_response(200)
@@ -67,14 +73,26 @@ class AffinityStub(BaseHTTPRequestHandler):
                     else:
                         self.server.retry.set()
                     text = ""
+                elif "Application.shortVersion" in request["params"]["arguments"]["script"]:
+                    self.hold("version")
+                    text = "3.1"
                 else:
                     text = json.dumps({
                         "permissions": {"fileSystem": True, "network": False, "genAI": True},
                         "desktopPath": "/fixture/Desktop",
                         "roots": ["/fixture"],
                     })
+            elif tool == "list_sdk_documentation":
+                self.hold("index")
+                text = "preamble, nodes.js"
+            elif tool == "read_sdk_documentation_topic":
+                if request["params"]["arguments"]["filename"] == "nodes.js":
+                    self.hold("article")
+                    text = "# Test SDK topic"
+                else:
+                    text = ""
             else:
-                text = {"read_sdk_documentation_topic": "", "list_library_scripts": "Grid"}[tool]
+                text = {"list_library_scripts": "Grid"}[tool]
             result = {"content": [{"type": "text", "text": text}]}
         responses.put({"jsonrpc": "2.0", "id": request["id"], "result": result})
 
@@ -82,6 +100,9 @@ class AffinityStub(BaseHTTPRequestHandler):
 def reconnect(app):
     with ThreadingHTTPServer(("127.0.0.1", 6767), AffinityStub) as server:
         server.sessions = {}
+        server.delay = None
+        server.resume = threading.Event()
+        server.waiting = threading.Event()
         server.preview_started = threading.Event()
         server.retry = threading.Event()
         server.release = threading.Event()
@@ -101,27 +122,64 @@ def reconnect(app):
                     raise RuntimeError(f"Missing status value {value!r} in {text!r}")
             wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
             check_preview_cancel(app, server)
+            check_docs_cancel(app, server)
         finally:
+            server.resume.set()
             server.release.set()
             server.shutdown()
             for responses in list(server.sessions.values()):
                 responses.put(None)
 
 
-def check_preview_cancel(app, server):
-    def click(label):
-        if not wait_for(app, label, pyatspi.ROLE_PUSH_BUTTON).queryAction().doAction(0):
-            raise RuntimeError(f"Cannot activate {label!r}")
+def click(app, label):
+    if not wait_for(app, label, pyatspi.ROLE_PUSH_BUTTON).queryAction().doAction(0):
+        raise RuntimeError(f"Cannot activate {label!r}")
 
-    click("Code Editor")
-    click("Preview")
+
+def check_docs_cancel(app, server):
+    def open_article():
+        card = wait_for(app, "nodes.js", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+        if not card.queryAction().doAction(0):
+            raise RuntimeError("Cannot open the SDK article")
+
+    for stage in ("index", "version", "article"):
+        server.delay = stage
+        server.resume = threading.Event()
+        server.waiting.clear()
+        server.retry.clear()
+        click(app, "Documentation")
+        if stage == "article":
+            open_article()
+        if not server.waiting.wait(5):
+            raise TimeoutError(f"Missing SDK {stage} request")
+        click(app, "Code Editor")
+        click(app, "Preview")
+        if not server.retry.wait(5):
+            raise TimeoutError(f"Preview blocked by stale SDK {stage} request")
+        server.delay = None
+        server.resume.set()
+        wait_for(app, "Preview", pyatspi.ROLE_PUSH_BUTTON)
+        print(f"Preview reached the bridge while SDK {stage} was delayed", flush=True)
+
+    click(app, "Documentation")
+    open_article()
+    wait_for(app, "nodes.js", pyatspi.ROLE_HEADING)
+    wait_for(app, "Test SDK topic", pyatspi.ROLE_HEADING)
+    click(app, "← Back to Documentation")
+    wait_for(app, "nodes.js", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+    print("Reopened the SDK article after cancellation and returned to the index")
+
+
+def check_preview_cancel(app, server):
+    click(app, "Code Editor")
+    click(app, "Preview")
     if not server.preview_started.wait(5):
         raise TimeoutError("Preview never reached Affinity")
     start = time.monotonic()
-    click("Affinity Status")
+    click(app, "Affinity Status")
     wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
-    click("Code Editor")
-    click("Preview")
+    click(app, "Code Editor")
+    click(app, "Preview")
     if not server.retry.wait(5):
         raise TimeoutError("New preview stalled behind the previous document request")
     server.release.set()

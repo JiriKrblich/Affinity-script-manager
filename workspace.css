@@ -321,7 +321,7 @@ body.platform-darwin .sidebar.collapsed {
   padding: 14px 28px 28px;
 }
 .screen > .eyebrow:first-child,
-.screen h1,
+.screen h1:not(.doc-reader h1),
 .app-settings-screen > .subhead {
   display: none;
 }

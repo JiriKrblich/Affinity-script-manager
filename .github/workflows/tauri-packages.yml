@@ -92,7 +92,7 @@ jobs:
           run_editor_test() {
             sudo unshare -n -- sh -ec 'ip link set lo up; exec "$@"' sh \
               runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_DROP="$2" ASM_TEST_RESTART="$1" ASM_TEST_FUSE="$1" \
-              timeout 120s dbus-run-session -- xvfb-run -a /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
+              timeout 120s dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
           }
           run_editor_test 0 1
           if [[ -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]]; then
