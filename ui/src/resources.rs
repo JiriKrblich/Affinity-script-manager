@@ -50,7 +50,7 @@ pub fn Resources(
         <div class="screen">
             <p class="subhead">{move ||w.t("resources.subtitle")}</p>
             <div class="resource-sections">
-             {["official","community"].into_iter().map(|section|{
+             {[("official","resources.officialSection"),("community","resources.communitySection")].into_iter().map(|(section,key)|{
                  let group=move || LINKS.iter().filter(|item|{
                      let q=query.get().trim().to_lowercase();
                      (section=="official")== (item.theme=="official") &&
@@ -58,7 +58,7 @@ pub fn Resources(
                  }).collect::<Vec<_>>();
                  view!{
                      <section class="resource-section" hidden=move ||group().is_empty()>
-                     <h2>{move ||w.t(&format!("resources.{section}Section"))}</h2>
+                     <h2>{move ||w.t(key)}</h2>
                      <div class="resource-grid">
                       {move ||group().into_iter().map(|link|view!{
                         <button class="resource-card" on:click=move |_|open.run(link.theme)>

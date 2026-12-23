@@ -8,6 +8,12 @@ use serde::Deserialize;
 use serde_json::json;
 use wasm_bindgen_futures::spawn_local;
 
+pub const VIEW_MODES: [(&str, &str); 3] = [
+    ("list", "ui.list"),
+    ("grid", "ui.grid"),
+    ("compact", "ui.compact"),
+];
+
 #[derive(Clone, Deserialize, Default)]
 pub struct Settings {
     pub preferences: Preferences,
@@ -222,9 +228,9 @@ pub fn Panel(
         <main class="main" id="main">
         <div class="screen app-settings-screen">
          <nav class="settings-categories" aria-label=move ||w.t("settings.categoriesLabel")>
-            {["general","folders","editor","repositories"].into_iter().map(|name|view!{
+            {[("general","settings.general"),("folders","settings.folders"),("editor","settings.editor"),("repositories","settings.repositories")].into_iter().map(|(name,key)|view!{
               <button data-settings-category=name class:active=move ||category.get()==name
-                on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(&format!("settings.{name}"))}</button>
+                on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(key)}</button>
             }).collect_view()}
          </nav>
          <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.start","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured","nav.myScripts","community.favorites","ui.updates","nav.community","ui.list","ui.grid","ui.compact"])>
@@ -251,8 +257,8 @@ pub fn Panel(
          {["local","favorites","updates","community"].into_iter().map(|route|view! {
              <label class="option-row">{move||w.t(crate::nav::title(route))}
                <select class="view-select" on:change=move|ev|w.persist(|prefs|prefs.set_view(route,&event_target_value(&ev)))>
-                {["list","grid","compact"].into_iter().map(|mode|view!{
-                    <option value=mode prop:selected=move||p.with(|prefs|prefs.view(route)==mode)>{move||w.t(&format!("ui.{mode}"))}</option>
+                {crate::settings::VIEW_MODES.into_iter().map(|(mode,key)|view!{
+                    <option value=mode prop:selected=move||p.with(|prefs|prefs.view(route)==mode)>{move||w.t(key)}</option>
                 }).collect_view()}
                </select>
              </label>

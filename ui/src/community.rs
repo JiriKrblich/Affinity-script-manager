@@ -145,11 +145,11 @@ pub fn Tools(w: Workspace, b: Browser) -> impl IntoView {
     <div class="tool-menu" id="community-filters" popover="auto" style="position-anchor:--filters">
     <label>{move||w.t("community.filterLabel")}
     <select id="c-library-filter" aria-label=move||w.t("community.filterLabel") on:change=move|ev|f.update(|x|x.state=event_target_value(&ev))>
-    {[("","allStates"),("present","inLibrary"),("missing","notInLibrary"),("update","updatesAvailable")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.state==value)>{move||w.t(&format!("community.{key}"))}</option>}).collect_view()}
+    {[("","community.allStates"),("present","community.inLibrary"),("missing","community.notInLibrary"),("update","community.updatesAvailable")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.state==value)>{move||w.t(key)}</option>}).collect_view()}
     </select></label>
     <label>{move||w.t("ui.sort")}
     <select id="c-sort" aria-label=move||w.t("ui.sort") on:change=move|ev|f.update(|x|x.order=event_target_value(&ev))>
-    {[("",""),("downloads","mostDownloaded"),("week","trending"),("recent","recentlyAdded"),("category","category"),("author","author")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(&format!("community.{key}"))}}</option>}).collect_view()}
+    {[("",""),("downloads","community.mostDownloaded"),("week","community.trending"),("recent","community.recentlyAdded"),("category","community.category"),("author","community.author")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(key)}}</option>}).collect_view()}
     </select></label></div>
     }
 }

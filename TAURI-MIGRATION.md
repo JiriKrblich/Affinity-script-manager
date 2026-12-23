@@ -257,6 +257,12 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 
 ## Záznam ověření
 
+### Kontrola tabulky původních testů po opravě filtrů
+
+Na macOS prošlo na revizi `d058599` všech 21 původních testů přes `node --test test/*.test.js` a 213 nativních testů přes `cargo test --workspace --exclude asm-ui -- --include-ignored --test-threads=1` s lokálními vzorky a živým Affinity. V úspěšných výsledcích jsou všechny testy z 26 odkazů v tabulce výše. Některé řádky sdílejí stejný test.
+
+Po rozšíření kontroly překladů na klíče v tabulkách a podmínkách prošly oba testy `cargo test -p asm-core --test ui_translations`, oba testy `cargo test -p asm-ui`, sestavení Trunk v režimu release, formátování a Clippy pro nativní část i Wasm. Ověření živého Affinity ve Windows zůstává otevřené.
+
 - Revize `aae94b3`, zdrojový archiv bez manifestů npm a Electronu, sdílená mezipaměť Carga. `bash build.sh all` vytvořil pro macOS tři DMG verze 2.0.0-alpha.1. Intel 10 995 400 B, Apple Silicon 10 578 457 B, univerzální 19 858 668 B. Všechny prošly kontrolou obrazu, kopie aplikace, identifikátoru, verze, architektur, ikony, lokálního podpisu, hardened runtime a nepřítomnosti souborů Electronu. Kontrola odmítla balíček Intel předložený jako ARM64. Čtyři testy obsahu UI a oprávnění prošly s optimalizovaným výstupem Trunku.
 - Test `.github/tests/macos-bundle.sh` s `ASM_PREVIOUS_MAC_APP` nahradil v dočasné složce kopii Electronu 1.4.2 a obnovil původní aplikaci. Porovnání souborů a symbolických odkazů prošlo pro všechny tři DMG. Původní Intel aplikace byla nepodepsaná, ARM64 měla místní podpis. Test nespouštěl aplikace ani neměnil uživatelský profil. Chybí ověření běhu po výměně, podpis Developer ID a notarizace.
 

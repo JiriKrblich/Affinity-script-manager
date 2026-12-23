@@ -727,8 +727,8 @@ fn App() -> impl IntoView {
                   <div id="page-tools">
                     <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates"|"community")>
                     <Show when=move ||page.get()=="community"||(local.get()&&!watched.active.get())><div class="filter-group"><Show when=move||page.get()=="community" fallback=move||view!{<Show when=move||updates.page.get()><updates::Tools w updates files=filtered busy scanning local_error/></Show><library::Tools w filters filter_index connected/><Show when=move||saved.get()><button class="gh-btn compact" on:click=move|_|community_favorites.run(String::new())>{icon("star",14)}{move||w.t("nav.community")}</button></Show>}><community::Tools w b=browser/></Show><div class="view-buttons">
-                     {["list","grid","compact"].into_iter().map(|mode|view!{
-                       <button class="icon-btn" data-mode=mode title=move ||w.t(&format!("ui.{mode}"))
+                     {crate::settings::VIEW_MODES.into_iter().map(|(mode,key)|view!{
+                       <button class="icon-btn" data-mode=mode title=move ||w.t(key)
                         aria-pressed=move ||w.prefs.with(|p|(p.view(page.get())==mode).to_string())
                         on:click=move |_|w.persist(|p|p.set_view(page.get_untracked(),mode))>{icon(mode,15)}</button>
                      }).collect_view()}

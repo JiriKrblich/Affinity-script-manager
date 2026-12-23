@@ -16,12 +16,7 @@ fn english_covers_ui_keys() {
             } else if path.extension().is_some_and(|ext| ext == "rs") {
                 let text = fs::read_to_string(&path).unwrap();
                 for cap in pattern.captures_iter(&text) {
-                    let key = &cap[1];
-                    if key.contains('.') {
-                        keys.insert(key.to_owned());
-                    } else if path.ends_with("health.rs") {
-                        keys.insert(format!("affinityStatus.{key}"));
-                    }
+                    keys.insert(cap[1].to_owned());
                 }
             }
         }
@@ -29,13 +24,24 @@ fn english_covers_ui_keys() {
 
     let english: BTreeMap<String, String> = serde_json::from_str(CATALOGS[0].1).unwrap();
     let mut keys = BTreeSet::new();
-    let pattern = Regex::new(r#"\bt\(\s*"([a-zA-Z0-9.]+)""#).unwrap();
+    // Include keys stored in tables, conditional branches and menu descriptors.
+    // Direct calls must also be checked when the namespace itself is misspelled.
+    let namespaces = english
+        .keys()
+        .filter_map(|key| key.split_once('.').map(|(prefix, _)| regex::escape(prefix)))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join("|");
+    let pattern = Regex::new(&format!(r#""((?:{namespaces})\.[a-zA-Z0-9.]+)""#)).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src");
     visit(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src"),
-        &pattern,
+        &root,
+        &Regex::new(r#"\bt\(\s*"([a-zA-Z0-9.]+)""#).unwrap(),
         &mut keys,
     );
-    assert!(keys.len() > 100, "UI scan found only {} keys", keys.len());
+    visit(&root, &pattern, &mut keys);
+    assert!(keys.len() > 250, "UI scan found only {} keys", keys.len());
     let missing: Vec<_> = keys
         .iter()
         .filter(|key| {

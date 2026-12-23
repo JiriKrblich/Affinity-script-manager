@@ -10,19 +10,19 @@ pub fn Dialog(w: Workspace, source: Source, share: Share, busy: RwSignal<bool>) 
     let template = matches!(source, Source::Template);
     let steps = if template {
         [
-            "genericStart",
-            "signIn",
-            "genericDetails",
-            "genericSubmit",
-            "genericFinish",
+            "share.genericStart",
+            "share.signIn",
+            "share.genericDetails",
+            "share.genericSubmit",
+            "share.genericFinish",
         ]
     } else {
         [
-            "scriptStart",
-            "signIn",
-            "scriptPaste",
-            "scriptPreview",
-            "scriptFinish",
+            "share.scriptStart",
+            "share.signIn",
+            "share.scriptPaste",
+            "share.scriptPreview",
+            "share.scriptFinish",
         ]
     };
     let label = match &source {
@@ -62,7 +62,7 @@ pub fn Dialog(w: Workspace, source: Source, share: Share, busy: RwSignal<bool>) 
     <Show when=move||!done.get() fallback=move||view!{<div class="share-done" role="status"><span class="share-done-ico">{icon("check",16)}</span><p>{move||w.t("share.copied")}</p></div>}>
     <strong>{label.clone()}</strong>
     <p>{move||w.t("share.description")}</p>
-    <ol class="share-steps">{steps.into_iter().map(|step|view!{<li>{move||w.t(&format!("share.{step}"))}</li>}).collect_view()}</ol>
+    <ol class="share-steps">{steps.into_iter().map(|step|view!{<li>{move||w.t(step)}</li>}).collect_view()}</ol>
     <p role="alert">{error}</p></Show>
     </div>
     <div class="modal-foot">

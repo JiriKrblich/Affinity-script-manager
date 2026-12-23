@@ -46,14 +46,16 @@ pub fn Status(
 ) -> impl IntoView {
     let result = RwSignal::new(None::<Result<Health, String>>);
     let pending = RwSignal::new(false);
-    let t = move |key: &str| w.t(&format!("affinityStatus.{key}"));
     let matches = move |values: Vec<String>| {
         let q = query.get().trim().to_lowercase();
         q.is_empty() || values.iter().any(|s| s.to_lowercase().contains(&q))
     };
     let filtered = Memo::new(move |_| {
         let q = query.get().trim().to_lowercase();
-        let all = q.is_empty() || t("eventStream").to_lowercase().contains(&q);
+        let all = q.is_empty()
+            || w.t("affinityStatus.eventStream")
+                .to_lowercase()
+                .contains(&q);
         entries.with(|items| {
             items
                 .iter()
@@ -73,7 +75,7 @@ pub fn Status(
         }
         pending.set(true);
         result.set(None);
-        log(entries, "info", t("checking"));
+        log(entries, "info", w.t("affinityStatus.checking"));
         spawn_local(async move {
             let reply = request.run::<Health>("affinity_health", json!({})).await;
             // Navigation is not a connection failure in the window's log.
@@ -85,7 +87,8 @@ pub fn Status(
                     log(
                         entries,
                         "ok",
-                        t("connectedIn").replace("{ms}", &health.latency_ms.to_string()),
+                        w.t("affinityStatus.connectedIn")
+                            .replace("{ms}", &health.latency_ms.to_string()),
                     );
                     if let Err(e) = &health.access {
                         log(entries, "warn", e.clone());
@@ -102,14 +105,18 @@ pub fn Status(
     let render = move || {
         let Some(reply) = result.get() else {
             return view!{
-                <div class="affinity-status-loading loading-indicator">{t("checking")}</div>
+                <div class="affinity-status-loading loading-indicator">{w.t("affinityStatus.checking")}</div>
                 <div class="ghost-list" role="status">{(0..3).map(|_|view!{
                     <div class="ghost-row"><i class="sk"></i><div><i class="sk"></i><i class="sk"></i></div><i class="sk"></i></div>
                 }).collect_view()}</div>
             }.into_any();
         };
         let online = reply.is_ok();
-        let state = t(if online { "connected" } else { "disconnected" });
+        let state = w.t(if online {
+            "affinityStatus.connected"
+        } else {
+            "affinityStatus.disconnected"
+        });
         let version = reply
             .as_ref()
             .ok()
@@ -120,25 +127,25 @@ pub fn Status(
             .map(|h| format!("{} ms", h.latency_ms))
             .unwrap_or_default();
         let show_connection = matches(vec![
-            t("connection"),
-            t("address"),
+            w.t("affinityStatus.connection"),
+            w.t("affinityStatus.address"),
             "localhost:6767".into(),
-            t("serverVersion"),
+            w.t("affinityStatus.serverVersion"),
             version.clone(),
-            t("latency"),
+            w.t("affinityStatus.latency"),
             latency.clone(),
             state.clone(),
-            t("status"),
+            w.t("affinityStatus.status"),
             reply.as_ref().err().cloned().unwrap_or_default(),
         ]);
         let connection = view! {
             <div class="affinity-status-card" hidden=!show_connection>
-             <h2>{t("connection")}</h2>
-             {row(t("address"),"localhost:6767".into(),None)}
-             {online.then(||row(t("serverVersion"),version,None))}
-             {online.then(||row(t("latency"),latency,None))}
-             {row(t("status"),state,Some(online))}
-             {reply.as_ref().err().map(|e|view!{<p>{t("offlineHelp")}</p><p class="affinity-status-error">{e.clone()}</p>})}
+             <h2>{w.t("affinityStatus.connection")}</h2>
+             {row(w.t("affinityStatus.address"),"localhost:6767".into(),None)}
+             {online.then(||row(w.t("affinityStatus.serverVersion"),version,None))}
+             {online.then(||row(w.t("affinityStatus.latency"),latency,None))}
+             {row(w.t("affinityStatus.status"),state,Some(online))}
+             {reply.as_ref().err().map(|e|view!{<p>{w.t("affinityStatus.offlineHelp")}</p><p class="affinity-status-error">{e.clone()}</p>})}
             </div>
         };
         let Ok(health) = reply else {
@@ -147,55 +154,66 @@ pub fn Status(
         let access = match health.access {
             Ok(data) => data,
             Err(e) => {
-                let show = matches(vec![t("permissions"), e.clone()]);
+                let show = matches(vec![w.t("affinityStatus.permissions"), e.clone()]);
                 return view! {
                     {connection}
                     <section class="affinity-status-card" hidden=!show>
-                        <h2>{t("permissions")}</h2>
+                        <h2>{w.t("affinityStatus.permissions")}</h2>
                         <p class="affinity-status-error">{e}</p>
                     </section>
-                    <p class="affinity-status-note">{t("scopeNote")}</p>
+                    <p class="affinity-status-note">{w.t("affinityStatus.scopeNote")}</p>
                 }
                 .into_any();
             }
         };
         let permissions = [
-            ("fileSystem", Some(access.permissions.file_system)),
-            ("desktop", Some(access.desktop_allowed)),
-            ("network", access.permissions.network),
-            ("ai", access.permissions.ai),
+            (
+                "affinityStatus.fileSystem",
+                Some(access.permissions.file_system),
+            ),
+            ("affinityStatus.desktop", Some(access.desktop_allowed)),
+            ("affinityStatus.network", access.permissions.network),
+            ("affinityStatus.ai", access.permissions.ai),
         ];
-        let mut keys = vec![t("permissions"), t("allowed"), t("denied")];
-        keys.extend(permissions.iter().map(|(key, _)| t(key)));
+        let mut keys = vec![
+            w.t("affinityStatus.permissions"),
+            w.t("affinityStatus.allowed"),
+            w.t("affinityStatus.denied"),
+        ];
+        keys.extend(permissions.iter().map(|(key, _)| w.t(key)));
         let mut folders = access.roots.clone();
-        folders.extend([t("folders"), access.desktop_path.clone(), t("desktop")]);
+        folders.extend([
+            w.t("affinityStatus.folders"),
+            access.desktop_path.clone(),
+            w.t("affinityStatus.desktop"),
+        ]);
         view!{
             {connection}
             <section class="affinity-status-card" hidden=!matches(keys)>
-              <h2>{t("permissions")}</h2>
-              {permissions.into_iter().map(|(key,allowed)|row(t(key),match allowed{Some(true)=>t("allowed"),Some(false)=>t("denied"),None=>"—".into()},allowed)).collect_view()}
-              {(!access.desktop_allowed).then(||view!{<p class="affinity-status-help">{t("desktopHelp")}</p>})}
+              <h2>{w.t("affinityStatus.permissions")}</h2>
+              {permissions.into_iter().map(|(key,allowed)|row(w.t(key),match allowed{Some(true)=>w.t("affinityStatus.allowed"),Some(false)=>w.t("affinityStatus.denied"),None=>"—".into()},allowed)).collect_view()}
+              {(!access.desktop_allowed).then(||view!{<p class="affinity-status-help">{w.t("affinityStatus.desktopHelp")}</p>})}
             </section>
             <section class="affinity-status-card" hidden=!matches(folders)>
-              <h2>{t("folders")}</h2>
-              <p>{t("desktopPath").replace("{path}",&access.desktop_path)}</p>
-              {access.roots.is_empty().then(||view!{<p>{t("noFolders")}</p>})}
+              <h2>{w.t("affinityStatus.folders")}</h2>
+              <p>{w.t("affinityStatus.desktopPath").replace("{path}",&access.desktop_path)}</p>
+              {access.roots.is_empty().then(||view!{<p>{w.t("affinityStatus.noFolders")}</p>})}
               <ul class="affinity-status-roots">{access.roots.into_iter().map(|path|view!{<li>{path}</li>}).collect_view()}</ul>
             </section>
-            <p class="affinity-status-note">{t("scopeNote")}</p>
+            <p class="affinity-status-note">{w.t("affinityStatus.scopeNote")}</p>
         }.into_any()
     };
     view! {
         <main class="main" id="main">
          <div class="screen affinity-status-screen">
           <div class="affinity-status-header">
-            <div><p class="subhead">{move ||t("subtitle")}</p></div>
-            <button class="gh-btn" id="affinity-status-refresh" disabled=move ||pending.get() on:click=move |_|check()>{move ||t("refresh")}</button>
+            <div><p class="subhead">{move ||w.t("affinityStatus.subtitle")}</p></div>
+            <button class="gh-btn" id="affinity-status-refresh" disabled=move ||pending.get() on:click=move |_|check()>{move ||w.t("affinityStatus.refresh")}</button>
           </div>
           <div id="affinity-status-content" aria-live="polite">{render}</div>
           <details class="event-stream affinity-status-events" hidden=move ||filtered.with(Vec::is_empty)
             open=move ||query.with(|q|!q.trim().is_empty())>
-            <summary>{move ||t("eventStream")}</summary>
+            <summary>{move ||w.t("affinityStatus.eventStream")}</summary>
             <div class="event-log" id="affinity-status-log">
              {move ||filtered.get().into_iter().map(|e|view!{<div class="event-line"><span class="t">{e.time}</span><span class=format!("tag-{}",e.tag)>{e.tag.to_uppercase()}</span><span class="msg">{e.message}</span></div>}).collect_view()}
             </div>
