@@ -714,3 +714,9 @@ Obě varianty NSIS byly sestaveny křížovým překladem bez Node a npm. Po roz
 | AppImage ARM64 | `9c691b8ecabac124e91eabe472b41dc1f920458d2290deab0227fd47974309c6` |
 | NSIS x64 | `82f91bbf4d2986870b394e8eab08f7f4de0e45ef0de6548b2981b088c65f75b7` |
 | NSIS ARM64 | `60bad277666d795eb8b1941ad4470e1991f33d718c9986075edf0ca81f0cc7ed` |
+
+### Finální ověření macOS po odstranění Electronu (f5d7f96)
+
+Všechny tři DMG (Intel, Apple Silicon a univerzální) prošly kontrolou integrity, lokálního podpisu, architektury a obsahu balíčku. Na dočasné kopii Electronu 1.4.2 prošla výměna aplikace, automatická migrace profilu a návrat k původní verzi. Univerzální balíček prošel také čistým startem na ARM64. Intel běžel přes Rosettu. Sestavení používalo čistý export zdrojů bez Node a npm se sdílenou mezipamětí Cargo. Oproti commitu se změnil jen tento záznam. Balíčky mají lokální podpis bez notarizace.
+
+SHA-256 univerzálního DMG je `403ad1fe51646a5e042005e2024be508ba68ec90654a38912f7d50adae3d7f5b`.
