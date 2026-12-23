@@ -793,6 +793,14 @@ body:not([data-view="grid"]) .c-card:not(:has(.c-card-preview)) > :not(.foot, .s
 #local-tabs {
   margin-bottom: 0;
 }
+.cc-viewport:focus-within .cc-arrow:not([hidden]) {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cc-track {
+    scroll-behavior: smooth;
+  }
+}
 .cc-media img {
   position: absolute;
   inset: 0;

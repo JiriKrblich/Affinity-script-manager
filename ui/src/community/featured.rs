@@ -36,17 +36,27 @@ fn Rail(w: Workspace, b: Browser, actions: Actions, entries: Vec<Entry>) -> impl
     let n = entries.len();
     let position = RwSignal::new(0usize);
     let track = NodeRef::<leptos::html::Div>::new();
-    let paused = RwSignal::new(false);
+    let rail = NodeRef::<leptos::html::Section>::new();
     let go = move |i: usize| {
         if let Some(node) = track.get_untracked() {
             node.set_scroll_left((i % n) as i32 * node.client_width());
             position.set(i % n);
         }
     };
+    let reduced_motion = window()
+        .match_media("(prefers-reduced-motion: reduce)")
+        .ok()
+        .flatten();
     if n > 1
         && let Ok(timer) = set_interval_with_handle(
             move || {
-                if !paused.get_untracked()
+                // Leaving with the pointer must not override a keyboard pause, or vice versa.
+                if !document().hidden()
+                    && document().has_focus().unwrap_or(false)
+                    && !reduced_motion.as_ref().is_some_and(|media| media.matches())
+                    && rail
+                        .get_untracked()
+                        .is_some_and(|node| !node.matches(":hover, :focus-within").unwrap_or(true))
                     && !actions.busy.get_untracked()
                     && b.detail.with_untracked(Option::is_none)
                     && actions.updates.selection.with_untracked(Vec::is_empty)
@@ -60,9 +70,9 @@ fn Rail(w: Workspace, b: Browser, actions: Actions, entries: Vec<Entry>) -> impl
         on_cleanup(move || timer.clear())
     }
     view! {
-    <section class="community-carousel" id="c-featured" on:mouseenter=move|_|paused.set(true) on:mouseleave=move|_|paused.set(false) on:focusin=move|_|paused.set(true) on:focusout=move|_|paused.set(false)>
+    <section class="community-carousel" id="c-featured" node_ref=rail>
     <div class="cc-viewport">
-    <div class="cc-track" id="c-featured-track" node_ref=track style="scroll-behavior:smooth" on:scroll=move|_|{
+    <div class="cc-track" id="c-featured-track" node_ref=track on:scroll=move|_|{
     if let Some(node)=track.get_untracked(){
     let width=node.client_width();
     if width>0{position.set(((node.scroll_left()+width/2)/width).clamp(0,n as i32-1) as usize);}
@@ -96,7 +106,7 @@ fn Rail(w: Workspace, b: Browser, actions: Actions, entries: Vec<Entry>) -> impl
     <button class="cc-arrow cc-prev" hidden={n<2} title=move||w.t("community.previous") on:click=move|_|go(position.get_untracked()+n-1)>{icon("chevronL",18)}</button>
     <button class="cc-arrow cc-next" hidden={n<2} title=move||w.t("community.next") on:click=move|_|go(position.get_untracked()+1)>{icon("chevronR",18)}</button>
     </div>
-    <div class="cc-dots" hidden={n<2}>{(0..n).map(|i|view!{<button class="cc-dot" class:active=move||position.get()==i title=move||format!("{} {}",w.t("community.featured"),i+1) on:click=move|_|go(i)></button>}).collect_view()}</div>
+    <div class="cc-dots" hidden={n<2}>{(0..n).map(|i|view!{<button class="cc-dot" class:active=move||position.get()==i aria-current=move||(position.get()==i).to_string() title=move||format!("{} {}",w.t("community.featured"),i+1) on:click=move|_|go(i)></button>}).collect_view()}</div>
     </section>
     }
 }
