@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 usage() {
-  echo "Usage: ./build.sh [--plan] [native|x64|arm64|universal|all] [--debug]" >&2
+  echo "Usage: ./build.sh [--plan] [dev|native|x64|arm64|universal|all] [--debug]" >&2
   exit 2
 }
 
@@ -12,6 +12,17 @@ plan=false
 if [[ ${1:-} == --plan ]]; then plan=true; shift; fi
 arch=${1:-native}
 if [[ $# -gt 0 ]]; then shift; fi
+if [[ $arch == dev ]]; then
+  cmd=(cargo tauri dev --no-watch --no-dev-server)
+  if [[ $# == 2 && $1 == --config ]]; then cmd+=("$@"); elif [[ $# != 0 ]]; then usage; fi
+  echo "${cmd[*]}"
+  if ! $plan; then
+    source scripts/build-inputs.sh
+    exec "${cmd[@]}"
+  fi
+  exit 0
+fi
+
 extra=()
 if [[ ${1:-} == --debug ]]; then extra+=(--debug); shift; fi
 [[ $# == 0 ]] || usage
@@ -42,7 +53,12 @@ build() {
   cmd+=(-- --locked)
   printf '%s ' "${cmd[@]}"
   printf '\n'
-  if ! $plan; then "${cmd[@]}"; fi
+  if ! $plan; then
+    if [[ $platform == apple-darwin ]]; then
+      export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
+    fi
+    "${cmd[@]}"
+  fi
 }
 
 if ! $plan; then source scripts/build-inputs.sh; fi

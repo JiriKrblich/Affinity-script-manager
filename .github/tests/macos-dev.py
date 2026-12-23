@@ -24,7 +24,7 @@ def check_startup():
             "app": {"windows": [{"visible": False, "title": "ASM launch check"}]},
         }))
         process = subprocess.Popen(
-            ["cargo", "tauri", "dev", "--no-watch", "--no-dev-server", "--config", str(config)],
+            ["bash", "build.sh", "dev", "--config", str(config)],
             start_new_session=True,
         )
         try:

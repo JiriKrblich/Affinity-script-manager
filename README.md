@@ -1,8 +1,59 @@
 # Script Manager for Affinity
 
-Script Manager 2 is built with Tauri 2 and Rust. Its Leptos interface runs as WebAssembly. After [installing the Rust build tools](BUILDING.md), run `cargo tauri dev --no-watch --no-dev-server` from the repository root. See [Moving from Electron](#moving-from-electron) to import an existing library. The screenshots below show the Electron release.
+Manage, edit and run scripts for Affinity. Version 2 uses Tauri 2 and Rust, with a Leptos interface compiled to WebAssembly.
 
-The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
+## Install and launch
+
+Look for a **2.x** build on the [Releases page](https://github.com/JiriKrblich/Affinity-script-manager/releases), including pre-releases. If only 1.x is available, [run version 2 from source](#run-from-source). Choose **arm64** for Apple Silicon or Windows/Linux on ARM, **x64** for Intel or AMD, or **universal** for either Mac architecture.
+
+| Platform | Install | Launch |
+| --- | --- | --- |
+| macOS | Open the `.dmg` and drag **Script Manager for Affinity** into Applications. | Open it from Applications. Local builds use an ad hoc signature and are not notarized. If macOS blocks a build you trust, check **System Settings → Privacy & Security → Open Anyway** after the first launch attempt. |
+| Windows | Run the `.exe` installer and choose the installation directory. The app installs for the current user and uses Microsoft Edge WebView2. | Open **Script Manager for Affinity** from Start. |
+| Linux | Download the `.AppImage` and make it executable. | Run it from a terminal as shown below. |
+
+On Linux, use the actual filename of your download. For example, from the download directory:
+
+```sh
+chmod +x Script-Manager-2.0.0-alpha.1-Linux-x64.AppImage
+./Script-Manager-2.0.0-alpha.1-Linux-x64.AppImage
+```
+
+If FUSE is unavailable, try adding `--appimage-extract-and-run` to the launch command.
+
+### First launch
+
+1. Upgrading from 1.x? Quit the previous app first and see [Moving from Electron](#moving-from-electron). Your installation directory and scripts folder are separate.
+2. Open **My Scripts** to check your library. Use **Add Script** to import a file or **Code Editor** to create one. Local editing works without Affinity.
+3. To install or run scripts, start Affinity with MCP enabled and open **Affinity Status** in Script Manager. Check the [installation troubleshooting steps](#script-does-not-install-into-affinity) if needed. MCP only exposes the first Scripts category in the tested Affinity version.
+
+## Run from source
+
+Install [Rust and the OS prerequisites](BUILDING.md) first. Use Bash (Git Bash on Windows). From a checkout of the version 2 branch, run the setup commands once:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install tauri-cli --version '=2.13.1' --locked
+cargo install trunk --version '=0.22.3' --locked
+```
+
+Start the app from the repository root with `bash build.sh dev`. This compiles the UI and opens the desktop window. Restart the command after editing sources. Development has a separate workspace but custom folders can still point to your original files.
+
+## Build installers
+
+```sh
+bash build.sh native       # Installer for this computer
+bash build.sh --plan all   # Show supported targets on this OS
+bash build.sh all          # Build those targets
+bash build-all.sh --plan   # Check the seven-package matrix
+bash build-all.sh          # Requires configured builders for the other systems
+```
+
+Find native installers under `target/<target>/release/bundle/`. The [multi-platform build](BUILDING.md#build-all-seven-installers) collects three DMGs, two Windows installers, two AppImages and SHA-256 checksums in `target/artifacts/<commit>/`.
+
+## Interface
+
+The screenshots below show version 1.x. The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
 ![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
 
 ## Features
@@ -39,7 +90,7 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 2. Launch the new app. On a fresh installation it automatically imports the first Electron profile with scripts in its active main folder, checking **Script Manager for Affinity** before **affinity-script-manager**. If neither has local scripts, it looks for configured main or watched folders, including offline drives. If both libraries are empty and no folders are configured, it looks for favorites or added repositories, then saved preferences. It imports one profile without merging profiles. A previous Tauri selection, saved settings or local scripts take priority.
 3. Check **My Scripts → Local** and **Watched**. Reconnect any offline drives before editing. The first import copies the default library, configuration and available documentation snapshots. The default `MyScripts` folder uses the imported copy even if it was a watched folder. External folders stay linked, so edits there affect the original files.
 
-Language, favorites, repositories and indentation come from the old configuration. Without a compatible `workspace-v1.json` export, the preview uses defaults for appearance, startup page, views, editor font size, wrapping and file sorting. To keep these preferences, [export them before the first Tauri launch](BUILDING.md#electron-workspace-export).
+Language, favorites, repositories and indentation come from the old configuration. Without a compatible `workspace-v1.json` export, the preview uses defaults for appearance, startup page, views, editor font size, wrapping and file sorting. An existing export must be in the old profile before the first launch.
 
 ## How to Use
 
@@ -50,8 +101,6 @@ Language, favorites, repositories and indentation come from the old configuratio
 **Finding or changing the scripts folder:** Click **Open folder** in My Scripts, or go to **App Settings** to change the main folder and add watched folders. The main folder receives new and downloaded scripts. A watched folder is listed separately and is not used as the destination for new scripts.
 
 **Managing community repositories:** Open **App Settings → Community repositories**, or click **Manage repositories** in Community to jump there. Add a GitHub repository URL or remove a custom repository from the list.
-
-**Windows installation:** The Tauri installer installs for the current user and lets you choose the installation directory. The application installation directory is separate from the scripts folder configured in App Settings.
 
 **Installing a script into Affinity:** In **My Scripts → Local**, select the script, choose **Install** and review the confirmation. The status changes to **Installed** when the script appears in the connected Affinity library.
 
@@ -204,22 +253,6 @@ If a script does not appear in Affinity after clicking **Install**, check the fo
 
 5. **Try installing again.**  
    Return to Affinity Script Manager and choose **Install** next to your script again. The script should now appear in Affinity's Scripts panel.
-
----
-
-## Installation on macOS
-
-1. Go to the [Releases](https://github.com/JiriKrblich/Affinity-Script-Manager/releases/latest) page and download the latest `.dmg` file.
-2. Open the downloaded `.dmg`, then drag **Affinity Script Manager** into your **Applications** folder.
-3. Try to open the app. macOS will block it with a message like *"Script Manager for Affinity cannot be opened because it is from an unidentified developer."*
-4. Open **System Settings → Privacy & Security**.
-5. Scroll down to the Security section. You will see a message about the blocked app — click **Open Anyway**.
-6. In the confirmation dialog that appears, click **Open** (you may be asked for your password).
-
-The app is now approved and will open normally from this point on.
-
-> **Note:** This prompt only appears because the app is not notarized with an Apple Developer certificate. The source code is fully open — you can inspect it in this repository before running it.
-
 
 ---
 

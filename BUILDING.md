@@ -1,6 +1,6 @@
 # Building the Tauri 2 preview
 
-Run commands from the repository root. The Rust workspace uses Trunk to compile the Leptos UI to WebAssembly. Node and npm are unnecessary for this build. Trunk and wasm-bindgen generate the loader and WebView bindings. User scripts remain JavaScript files interpreted by Affinity.
+Run commands from the repository root. The Rust workspace uses Trunk to compile the Leptos UI to WebAssembly. Trunk and wasm-bindgen generate the loader and WebView bindings. User scripts remain JavaScript files interpreted by Affinity.
 
 Use stable Rust with Cargo, the native development tools for your OS and a Bash shell (Git Bash on Windows). On macOS install Xcode command line tools. On Windows use the MSVC Rust toolchain, Visual Studio C++ tools for the target architectures and WebView2. For Ubuntu 24.04 see the package list in [the packaging workflow](.github/workflows/tauri-packages.yml).
 
@@ -8,16 +8,14 @@ Use stable Rust with Cargo, the native development tools for your OS and a Bash 
 rustup target add wasm32-unknown-unknown
 cargo install tauri-cli --version '=2.13.1' --locked
 cargo install trunk --version '=0.22.3' --locked
-cargo tauri dev --no-watch --no-dev-server
+bash build.sh dev
 ```
 
-Keep `--no-dev-server` so Tauri loads the embedded page. The navigation policy rejects the CLI’s default HTTP development server. Restart the command after changing UI sources. If your IDE still uses `npm start`, that temporary shortcut now launches the same Tauri command. Set the IDE run action to `cargo tauri dev --no-watch --no-dev-server` before the npm files are retired. During the transition, `npm run start:electron` opens the old reference app. Quit it before editing shared files in Tauri.
+The dev command runs `cargo tauri dev --no-watch --no-dev-server`. Tauri loads the embedded page because the navigation policy rejects the default HTTP development server. Restart the command after changing UI sources.
 
-Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. The first launch automatically imports an Electron library or configured folders into an unused Tauri workspace. Existing workspaces can import manually through Settings. Custom script directories remain linked.
+Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. The first launch automatically imports an Electron library or configured folders into an unused Tauri workspace. Custom script directories remain linked.
 
-## Electron workspace export
-
-This optional step applies only to the transitional Electron source at commit `d8c2b32`. Quit the old application first. In a separate checkout of that revision with its Electron dependencies installed, run `npm run start -- --export-workspace` under the same OS account. The exporter writes `workspace-v1.json` to that Electron profile and exits without starting Affinity synchronization. Verify that the export is in the profile you intend to import before the first Tauri launch or manual switch. Development and packaged Electron builds may use different directories. Exporting from another profile does not recover the packaged app's preferences.
+The application uses a single workspace. If a previous version exported `workspace-v1.json`, leave it beside the old configuration before first launch. See [migration details](README.md#moving-from-electron).
 
 ## Testing a local profile import
 
@@ -57,6 +55,32 @@ Run `bash build.sh --plan all` for the host-specific command list. Install missi
 | Linux | `bash build.sh native` | AppImage for the host architecture. Use a separate machine or runner per architecture. |
 
 Find bundles under `target/<target>/release/bundle/`. The optional `--debug` flag after the architecture selects a debug native binary. The packaging workflow is manual and stores test artifacts for seven days. It does not publish releases.
+
+### Build all seven installers
+
+`bash build-all.sh --plan` lists the builders. Run `bash build-all.sh` from a clean Git checkout after committing changes. It streams the same `git archive` of HEAD to every builder, uses a fresh temporary directory for each target, and writes the completed set to `target/artifacts/<12-character commit>/`. Existing sets are preserved. No GitHub workflow, push or publication is involved.
+
+The current system builds its own targets. For each missing system, set the variable shown by the plan to the path of a trusted executable that runs Bash in a prepared local VM. Install the prerequisites above in each guest, including Rust targets and native tools for both architectures on macOS and Windows. Linux needs one builder per architecture.
+
+| Variable | Builder |
+| --- | --- |
+| `ASM_MACOS` | macOS with both Apple Rust targets |
+| `ASM_WINDOWS` | Windows with Git Bash, MSVC and both Windows Rust targets |
+| `ASM_LINUX_X64` | x86_64 Linux |
+| `ASM_LINUX_ARM64` | aarch64 Linux |
+
+A wrapper must forward all arguments to Bash unchanged, pass binary stdin and stdout through without a terminal, and send logs to stderr. For example, for an existing local Linux VM with a working non-interactive Bash environment and SSH forwarded to port 2222, save this as an executable outside the repo:
+
+```bash
+#!/usr/bin/env bash
+set -eu
+printf -v args ' %q' "$@"
+exec ssh -T -o BatchMode=yes -p 2222 builder@127.0.0.1 "bash$args"
+```
+
+This example requires Bash as the guest login shell. Set `export ASM_LINUX_X64=/absolute/path/to/wrapper` for an x64 guest. For Windows, use a wrapper that invokes Git Bash directly. If you have no VM wrappers, run `bash build.sh all` on each host instead. Use `shasum -a 256 -c SHA256SUMS.txt` or `sha256sum -c SHA256SUMS.txt` inside the collected directory to verify files.
+
+### Local macOS builds
 
 For local macOS checks use an ad hoc identity (`APPLE_SIGNING_IDENTITY=-`) without notarization credentials. Public distribution still requires Developer ID signing, notarization and verification on a separate Mac. The Tauri build enables the hardened runtime and uses no Electron-specific runtime entitlements.
 
