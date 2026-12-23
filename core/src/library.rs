@@ -19,9 +19,19 @@ pub(crate) fn publication_guard() -> io::Result<std::sync::MutexGuard<'static, (
         .map_err(|_| io::Error::other("Library write lock unavailable"))
 }
 
+pub(crate) struct DirectoryLock(fs::File);
+
+impl Drop for DirectoryLock {
+    fn drop(&mut self) {
+        // A concurrent process launch can briefly inherit a duplicate handle.
+        // Release the lock at the end of the mutation even if that copy lives on.
+        let _ = self.0.unlock();
+    }
+}
+
 // Keep the handle alive until the last mutation, including backup and rollback.
 // Never wait for another process while holding a second directory lock.
-pub(crate) fn lock_directory(dir: &Path) -> io::Result<fs::File> {
+pub(crate) fn lock_directory(dir: &Path) -> io::Result<DirectoryLock> {
     crate::legacy::check(dir)?;
     #[cfg(unix)]
     let file = fs::File::open(dir)?;
@@ -44,7 +54,7 @@ pub(crate) fn lock_directory(dir: &Path) -> io::Result<fs::File> {
         ),
         fs::TryLockError::Error(e) => e,
     })?;
-    Ok(file)
+    Ok(DirectoryLock(file))
 }
 
 pub(crate) fn validate(file: &str) -> io::Result<()> {
@@ -218,6 +228,18 @@ mod tests {
         }
         assert!(validate("Příklad 東京.js").is_ok());
     }
+    #[cfg(unix)]
+    #[test]
+    fn duplicate_descriptor_cannot_keep_finished_mutation_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let guard = lock_directory(dir.path()).unwrap();
+        let duplicate = guard.0.try_clone().unwrap();
+        assert!(lock_directory(dir.path()).is_err());
+        drop(guard);
+        let _next = lock_directory(dir.path()).unwrap();
+        drop(duplicate);
+    }
+
     #[cfg(unix)]
     #[test]
     fn ignore_symbolic_links() {
