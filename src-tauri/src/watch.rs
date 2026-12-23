@@ -12,8 +12,38 @@ const RECHECK: Duration = Duration::from_secs(3);
 const FALLBACK: Duration = Duration::from_secs(15);
 const CHECK_NAMES: Duration = Duration::from_secs(1);
 
+// An OS subscription follows a directory object, not necessarily its name.
+// A drive can reconnect or a folder can be replaced between two polls.
+#[derive(PartialEq)]
+struct Target {
+    path: PathBuf,
+    identity: Option<(u64, u64)>,
+}
+
+impl Target {
+    fn new(path: PathBuf) -> Self {
+        let identity = std::fs::metadata(&path)
+            .ok()
+            .filter(|m| m.is_dir())
+            .map(|m| {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    (m.dev(), m.ino())
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    (0, m.creation_time())
+                }
+            });
+        Self { path, identity }
+    }
+}
+
 #[derive(Default)]
 struct Directory {
+    subscribed: bool,
     modified: Option<SystemTime>,
     recheck_until: Option<Instant>,
     files: Option<Vec<String>>,
@@ -77,7 +107,7 @@ impl Pending {
 #[derive(Default)]
 struct Session {
     root: PathBuf,
-    directories: Vec<PathBuf>,
+    directories: Vec<Target>,
     watcher: Option<RecommendedWatcher>,
     pending: Arc<Mutex<Pending>>,
     checked: Option<Instant>,
@@ -101,34 +131,33 @@ impl Session {
             let config = profile::configuration(root).map_err(|e| e.to_string())?;
             let mut paths: Vec<PathBuf> = serde_json::from_value(config["watchedFolders"].clone())
                 .map_err(|e| e.to_string())?;
-            paths.push(
-                config["scriptsDirectory"]
-                    .as_str()
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| root.join("MyScripts")),
-            );
-            paths.sort();
-            paths.dedup();
+            // Keep the primary first. Swapping it with a watched folder
+            // changes the library even when the path set is identical.
+            let primary = asm_core::relocation::native::primary(root, &config);
+            paths.retain(|path| path != &primary);
+            paths.insert(0, primary);
+            let targets = paths.into_iter().map(Target::new).collect::<Vec<_>>();
             self.checked = Some(Instant::now());
-            if paths != self.directories || self.retry || paths.iter().any(|dir| !dir.is_dir()) {
-                let changed = paths != self.directories;
-                self.directories = paths;
-                self.subscribe();
-                if changed || !self.retry {
-                    // Missed events during disconnect may leave the same names,
-                    // sizes and modification times with different contents.
-                    crate::local::invalidate(None)?;
-                    // Reconcile edits made before the OS subscription is fully active.
-                    self.names = self
-                        .directories
-                        .iter()
-                        .map(|_| Directory::default())
-                        .collect();
-                    self.check_names();
-                    self.settling = true;
-                    self.refreshed = Some(Instant::now());
-                    return Ok(true);
-                }
+            let changed = targets != self.directories;
+            if changed {
+                self.directories = targets;
+                self.watcher = None;
+                self.pending = Arc::default();
+                self.names = self
+                    .directories
+                    .iter()
+                    .map(|_| Directory::default())
+                    .collect();
+            }
+            let subscribed = (changed || self.retry) && self.subscribe();
+            if changed || subscribed {
+                // A reconnected drive may have different bytes with identical
+                // names, sizes and timestamps.
+                crate::local::invalidate(None)?;
+                self.check_names();
+                self.settling = true;
+                self.refreshed = Some(Instant::now());
+                return Ok(true);
             }
         }
         // Some drives coalesce create/delete into a directory notification.
@@ -167,47 +196,60 @@ impl Session {
     fn check_names(&mut self) -> bool {
         let mut changed = false;
         for (dir, state) in self.directories.iter().zip(&mut self.names) {
-            changed |= state.check(dir);
+            changed |= state.check(&dir.path);
         }
         self.names_checked = Some(Instant::now());
         changed
     }
 
-    fn subscribe(&mut self) {
-        self.watcher = None;
-        self.pending = Arc::default();
-        let pending = self.pending.clone();
-        let Ok(mut watcher) =
-            notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                if let Ok(event) = &event
-                    && !event.need_rescan()
-                    && (event.kind.is_access()
-                        || (!event.paths.is_empty()
-                            && !event.paths.iter().any(|path| {
-                                path.extension()
-                                    .is_some_and(|ext| ext.eq_ignore_ascii_case("js"))
-                            })))
-                {
-                    return;
-                }
-                if let Ok(mut t) = pending.lock() {
-                    t.record(event);
-                }
-            })
-        else {
-            self.retry = true;
-            return;
-        };
+    // Retry only failed subscriptions. Dropping a working watcher here
+    // would lose queued changes whenever another volume stays offline.
+    fn subscribe(&mut self) -> bool {
+        if self.watcher.is_none() {
+            let pending = self.pending.clone();
+            let Ok(watcher) =
+                notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                    if let Ok(event) = &event
+                        && !event.need_rescan()
+                        && (event.kind.is_access()
+                            || (!event.paths.is_empty()
+                                && !event.paths.iter().any(|path| {
+                                    path.extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("js"))
+                                })))
+                    {
+                        return;
+                    }
+                    if let Ok(mut t) = pending.lock() {
+                        t.record(event);
+                    }
+                })
+            else {
+                self.retry = true;
+                return false;
+            };
+            self.watcher = Some(watcher);
+        }
+        let watcher = self.watcher.as_mut().unwrap();
         self.retry = false;
-        for dir in &self.directories {
-            if !dir.is_absolute()
-                || !dir.is_dir()
-                || watcher.watch(dir, RecursiveMode::NonRecursive).is_err()
+        let mut added = false;
+        for (dir, state) in self.directories.iter().zip(&mut self.names) {
+            if state.subscribed {
+                continue;
+            }
+            if dir.identity.is_some()
+                && dir.path.is_absolute()
+                && watcher
+                    .watch(&dir.path, RecursiveMode::NonRecursive)
+                    .is_ok()
             {
+                state.subscribed = true;
+                added = true;
+            } else {
                 self.retry = true;
             }
         }
-        self.watcher = Some(watcher);
+        added
     }
 }
 
@@ -306,6 +348,70 @@ mod tests {
         session.names_checked = None;
         wait(&mut session, dir.path());
         assert!(!session.poll(dir.path()).unwrap());
+    }
+
+    #[test]
+    fn recheck_preserves_pending_changes_while_another_drive_is_offline() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let main = root.join("MyScripts");
+        fs::create_dir(&main).unwrap();
+        profile::atomic_json(
+            &root.join("config.json"),
+            &serde_json::json!({"watchedFolders": [root.join("offline")]}),
+        )
+        .unwrap();
+        let mut session = Session::default();
+        assert!(session.poll(root).unwrap());
+        let pending = session.pending.clone();
+        pending.lock().unwrap().record(Ok(
+            notify::Event::new(notify::EventKind::Any).add_path(main.join("edited.js"))
+        ));
+        session.checked = None;
+        session.poll(root).unwrap();
+        assert!(Arc::ptr_eq(&session.pending, &pending));
+        assert!(pending.lock().unwrap().names.contains("edited.js"));
+        pending.lock().unwrap().last = Some(Instant::now() - QUIET);
+        assert!(session.poll(root).unwrap());
+        assert!(!session.poll(root).unwrap());
+    }
+
+    #[test]
+    fn recheck_detects_swapping_primary_and_watched_directories() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let a = root.join("A");
+        let b = root.join("B");
+        fs::create_dir(&a).unwrap();
+        fs::create_dir(&b).unwrap();
+        let mut session = Session::default();
+        for (primary, watched) in [(&a, &b), (&b, &a)] {
+            profile::atomic_json(
+                &root.join("config.json"),
+                &serde_json::json!({"scriptsDirectory":primary,"watchedFolders":[watched]}),
+            )
+            .unwrap();
+            session.checked = None;
+            assert!(session.poll(root).unwrap());
+            assert!(!session.poll(root).unwrap());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recheck_detects_directory_replaced_at_same_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let main = root.join("MyScripts");
+        fs::create_dir(&main).unwrap();
+        let mut session = Session::default();
+        assert!(session.poll(root).unwrap());
+        let pending = session.pending.clone();
+        fs::rename(&main, root.join("old")).unwrap();
+        fs::create_dir(&main).unwrap();
+        session.checked = None;
+        assert!(session.poll(root).unwrap());
+        assert!(!Arc::ptr_eq(&session.pending, &pending));
     }
 
     #[test]
