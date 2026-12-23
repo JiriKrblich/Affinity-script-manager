@@ -34,9 +34,9 @@ pub fn renamed_file(input: &str) -> Option<String> {
     Some(format!("{base}.js"))
 }
 
-pub(crate) const LINE_BREAKS: [char; 4] = ['\r', '\n', '\u{2028}', '\u{2029}'];
+pub const LINE_BREAKS: [char; 4] = ['\r', '\n', '\u{2028}', '\u{2029}'];
 
-pub(crate) fn field_content(line: &str) -> &str {
+pub fn field_content(line: &str) -> &str {
     let line = line.trim_start();
     line.strip_prefix('*').unwrap_or(line).trim_start()
 }

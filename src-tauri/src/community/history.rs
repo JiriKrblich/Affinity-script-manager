@@ -76,23 +76,27 @@ pub async fn script_history(
     let (entry, http) = resolve(&app, &service, &key).await?;
     let loc = Location::parse(&entry.download_url)?;
     let rows = recent(&http, &loc).await?;
-    let jobs = rows
-        .into_iter()
-        .map(|mut row| {
-            let raw = loc.raw(&row.sha);
-            let http = http.clone();
-            async move {
-                if let Ok(url) = raw
-                    && let Ok(data) = download::get(http, url).await
-                    && let Ok(code) = std::str::from_utf8(&data)
-                {
-                    row.version = metadata::parse(code, "").version;
-                }
-                row
+    Ok(load_versions(rows, &loc, |url| download::get(http.clone(), url)).await)
+}
+
+async fn load_versions<F: Future<Output = Result<Vec<u8>, String>>>(
+    rows: Vec<Revision>,
+    loc: &Location,
+    fetch: impl Fn(String) -> F,
+) -> Vec<Revision> {
+    let jobs = rows.into_iter().map(|mut row| {
+        let request = loc.raw(&row.sha).map(&fetch);
+        async move {
+            if let Ok(request) = request
+                && let Ok(data) = request.await
+                && let Ok(code) = std::str::from_utf8(&data)
+            {
+                row.version = metadata::parse(code, "").version;
             }
-        })
-        .collect::<Vec<_>>();
-    Ok(stream::iter(jobs).buffered(4).collect().await)
+            row
+        }
+    });
+    stream::iter(jobs).buffered(4).collect().await
 }
 
 fn unique(lib: &Library, base: &str, code: &str) -> Result<String, String> {
@@ -291,6 +295,67 @@ mod tests {
         assert_eq!(lib.read(&receipt.file).unwrap(), code);
         assert!(receipt.installation.is_none());
     }
+    #[tokio::test]
+    async fn history_keeps_ten_in_order_when_a_source_is_missing() {
+        let loc =
+            Location::parse("https://raw.githubusercontent.com/user/repo/main/scripts/test.js")
+                .unwrap();
+        let data = (1..=12)
+            .map(|i| serde_json::json!({"sha":format!("{i:040x}")}))
+            .collect::<Vec<_>>();
+        let rows = commits(&serde_json::to_vec(&data).unwrap()).unwrap();
+        let versions = load_versions(rows, &loc, |url| async move {
+            let hash = url.split('/').nth(5).unwrap();
+            let id = usize::from_str_radix(hash, 16).unwrap();
+            assert!(id <= 10);
+            if id == 1 {
+                tokio::task::yield_now().await;
+            }
+            if id == 3 {
+                return Err("unavailable".into());
+            }
+            Ok(format!("/**name: Test\rversion: {id}*/").into_bytes())
+        })
+        .await;
+        assert_eq!(versions.len(), 10);
+        for (i, rev) in versions.iter().enumerate() {
+            assert_eq!(rev.sha, data[i]["sha"]);
+            assert_eq!(
+                rev.version,
+                if i == 2 {
+                    String::new()
+                } else {
+                    (i + 1).to_string()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn historical_copy_keeps_legacy_header_fields() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = Library::open(tmp.path()).unwrap();
+        let entry = Entry {
+            name: "Grid".into(),
+            ..Default::default()
+        };
+        let code = "/**name: Grid\rversion: 1\u{2028}author: Jiří\u{2029} @license MIT*/\r\nold();";
+        let (saved, content) = write(
+            &lib,
+            &entry,
+            &"a".repeat(40),
+            RevisionAction::Copy,
+            code,
+            None,
+        )
+        .unwrap();
+        let meta = metadata::parse(&content, &saved.file);
+        assert_eq!(meta.version, "1");
+        assert_eq!(meta.author, "Jiří");
+        assert!(content.contains("@license MIT"));
+        assert!(content.ends_with("\r\nold();"));
+    }
+
     #[test]
     fn copies_restore_and_conflicts() {
         let tmp = tempfile::tempdir().unwrap();

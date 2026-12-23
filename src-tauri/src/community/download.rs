@@ -108,8 +108,8 @@ pub(super) fn header(entry: &Entry, code: &str) -> String {
             out.push_str(&format!(" * {key}: {value}\n"))
         }
     }
-    for line in old.lines() {
-        let text = line.trim_start().trim_start_matches('*').trim_start();
+    for line in old.split(metadata::LINE_BREAKS) {
+        let text = metadata::field_content(line);
         if line.trim().is_empty()
             || text.split_once(':').is_some_and(|(key, _)| {
                 fields
