@@ -13,7 +13,7 @@ pub fn Featured(
             || !query.with(|q| q.trim().is_empty())
             || !b
                 .filters
-                .with(|f| f.category.is_empty() && f.state.is_empty())
+                .with(|f| f.category.is_empty() && f.state.is_empty() && !f.ranks_downloads())
         {
             return vec![];
         }

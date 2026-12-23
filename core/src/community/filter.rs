@@ -9,6 +9,10 @@ pub struct Filters {
     pub order: String,
 }
 impl Filters {
+    pub fn ranks_downloads(&self) -> bool {
+        matches!(self.order.as_str(), "downloads" | "downloads-asc" | "week")
+    }
+
     pub fn show_favorites(&mut self) {
         self.category = "__favorites".into();
         self.state.clear();
@@ -82,18 +86,21 @@ impl Filters {
             .collect();
         match self.order.as_str() {
             "recent" => ids.reverse(),
-            "downloads" | "week" => ids.sort_by_cached_key(|&i| {
-                let e = &entries[i];
-                (
-                    std::cmp::Reverse(e.stats.as_ref().map(|s| {
-                        if self.order == "week" {
-                            s.week
-                        } else {
-                            s.downloads
-                        }
-                    })),
-                    e.name.to_lowercase(),
-                )
+            _ if self.ranks_downloads() => ids.sort_by_cached_key(|&i| {
+                let entry = &entries[i];
+                let count = entry.stats.as_ref().map(|stats| match self.order.as_str() {
+                    "week" => stats.week,
+                    _ => stats.downloads,
+                });
+                // Unknown totals always follow known counts, including zero.
+                let rank = count.map(|n| {
+                    if self.order == "downloads-asc" {
+                        n
+                    } else {
+                        u64::MAX - n
+                    }
+                });
+                (rank.is_none(), rank, entry.name.to_lowercase())
             }),
             key => ids.sort_by_cached_key(|&i| {
                 match key {
@@ -134,6 +141,35 @@ mod tests {
     }
 
     #[test]
+    fn download_orders_keep_unknown_counts_last_and_break_ties_by_name() {
+        let entries = [
+            ("Unknown", None),
+            ("Zero", Some(0)),
+            ("Z", Some(12)),
+            ("A", Some(12)),
+            ("Two", Some(2)),
+        ]
+        .map(|(name, total)| Entry {
+            name: name.into(),
+            stats: total.map(|downloads| Counts {
+                downloads,
+                week: 0,
+                month: 0,
+            }),
+            ..Default::default()
+        });
+        let sorted = |order: &str| {
+            Filters {
+                order: order.into(),
+                ..Default::default()
+            }
+            .select(&entries, "", &HashSet::new(), &[])
+        };
+        assert_eq!(sorted("downloads"), [3, 2, 4, 1, 0]);
+        assert_eq!(sorted("downloads-asc"), [1, 4, 3, 2, 0]);
+    }
+
+    #[test]
     fn filters_and_ranking() {
         let entries = ["Zoom In", "Alpha", "Bravo"].map(|name| Entry {
             name: name.into(),
@@ -167,6 +203,7 @@ mod tests {
             .select(&entries, " Edi ", &HashSet::from(["alpha".into()]), &files)
         };
         assert_eq!(check("downloads", "text", ""), [0, 2, 1]);
+        assert_eq!(check("downloads-asc", "text", ""), [2, 0, 1]);
         assert_eq!(check("week", "", ""), [2, 0, 1]);
         assert_eq!(check("name", "__favorites", "missing"), [1]);
         let stars = HashSet::from([stem("Zoom In"), stem("Bravo")]);

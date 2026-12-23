@@ -157,13 +157,13 @@ pub fn Tools(w: Workspace, b: Browser) -> impl IntoView {
     </select>{icon("chevronD",14)}</div>
     <button class="icon-btn" class:filtered=move||f.with(|v|!v.state.is_empty()||!v.order.is_empty()) title=move||format!("{} · {}",w.t("community.filterLabel"),w.t("ui.sort")) popovertarget="community-filters" style="anchor-name:--filters">{icon("filters",15)}</button>
     <div class="tool-menu" id="community-filters" popover="auto" style="position-anchor:--filters">
+    <label>{move||w.t("ui.sort")}
+    <select id="c-sort" aria-label=move||w.t("ui.sort") on:change=move|ev|f.update(|x|x.order=event_target_value(&ev))>
+    {[("",""),("downloads","community.mostDownloaded"),("downloads-asc","community.leastDownloaded"),("week","community.trending"),("recent","community.recentlyAdded"),("category","community.category"),("author","community.author")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(key)}}</option>}).collect_view()}
+    </select></label>
     <label>{move||w.t("community.filterLabel")}
     <select id="c-library-filter" aria-label=move||w.t("community.filterLabel") on:change=move|ev|f.update(|x|x.state=event_target_value(&ev))>
     {[("","community.allStates"),("present","community.inLibrary"),("missing","community.notInLibrary"),("update","community.updatesAvailable")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.state==value)>{move||w.t(key)}</option>}).collect_view()}
-    </select></label>
-    <label>{move||w.t("ui.sort")}
-    <select id="c-sort" aria-label=move||w.t("ui.sort") on:change=move|ev|f.update(|x|x.order=event_target_value(&ev))>
-    {[("",""),("downloads","community.mostDownloaded"),("week","community.trending"),("recent","community.recentlyAdded"),("category","community.category"),("author","community.author")].into_iter().map(|(value,key)|view!{<option value=value prop:selected=move||f.with(|v|v.order==value)>{move||if key.is_empty(){"A — Z".into()}else{w.t(key)}}</option>}).collect_view()}
     </select></label></div>
     }
 }
