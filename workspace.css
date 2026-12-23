@@ -24,9 +24,8 @@
 body[data-glass="yes"] {
   --glass-edge: inset 0 0 0 1px #ffffff12, 0 1px 2px #00000012;
   --glass-surface: #ffffff09;
-  --glass-selected: #559fff1c;
-  --glass-outline: #79baff24;
-  --glass-text: #a4d5ff;
+  --glass-selected: #a9ef801a;
+  --glass-outline: #a9ef8026;
 }
 body[data-glass="yes"] .cc-arrow {
   box-shadow: var(--glass-edge);
@@ -84,9 +83,8 @@ html[data-appearance="light"] {
 html[data-appearance="light"] body[data-glass="yes"] {
   --glass-edge: inset 0 0 0 1px #18233021, 0 1px 2px #17263b08;
   --glass-surface: #1823300a;
-  --glass-selected: #2879e91a;
-  --glass-outline: #226dd338;
-  --glass-text: #075ac5;
+  --glass-selected: #45ad641c;
+  --glass-outline: #21734238;
 }
 html[data-appearance="light"]
   .workspace-settings
@@ -1412,8 +1410,30 @@ body[data-glass="yes"] .modal-backdrop .modal:not(.community-detail-modal) {
   box-shadow: var(--glass-edge);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .option-switch {
+    transition: background-color 100ms ease-out;
+  }
   .option-switch:before {
-    transition: transform 90ms ease-out;
+    transition: transform 130ms cubic-bezier(.2, .8, .25, 1);
+  }
+  .option-switch:active:before {
+    transform: scaleX(1.12);
+    transform-origin: left;
+  }
+  .option-switch:checked:active:before {
+    transform: translateX(16px) scaleX(1.12);
+    transform-origin: right;
+  }
+  .app-frame :is(.nav-item, .cat-tab, .settings-categories button, .view-buttons button) {
+    transition:
+      background-color 100ms ease-out,
+      box-shadow 100ms ease-out,
+      color 90ms ease-out,
+      scale 85ms ease-out;
+  }
+  .app-frame :is(.nav-item, .cat-tab, .settings-categories button, .view-buttons button):active:not(:disabled) {
+    scale: .97;
+    transition-duration: 55ms;
   }
 }
 
@@ -1526,7 +1546,7 @@ body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active,
   .settings-categories button.active, #page-tools .view-buttons [aria-pressed="true"]) {
   background: var(--glass-selected);
   box-shadow: inset 0 0 0 1px var(--glass-outline);
-  color: var(--glass-text);
+  color: var(--accent);
 }
 body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active) .count {
   color: inherit;
