@@ -62,16 +62,23 @@ async fn recent(http: &Client, loc: &Location) -> Result<Vec<Revision>, String> 
 }
 #[tauri::command]
 pub async fn script_history(
+    panels: State<'_, crate::jobs::Panels>,
+    ticket: u32,
     app: AppHandle,
     service: State<'_, Service>,
     key: Key,
 ) -> Result<Vec<Revision>, CommandError> {
-    let (entry, http) = resolve(&app, &service, &key)
+    panels
+        .history
+        .command(ticket, async {
+            let (entry, http) = resolve(&app, &service, &key)
+                .await
+                .map_err(CommandError::Catalog)?;
+            let loc = Location::parse(&entry.download_url).map_err(CommandError::InvalidInput)?;
+            let rows = recent(&http, &loc).await.map_err(CommandError::Network)?;
+            Ok(load_versions(rows, &loc, |url| download::get(http.clone(), url)).await)
+        })
         .await
-        .map_err(CommandError::Catalog)?;
-    let loc = Location::parse(&entry.download_url).map_err(CommandError::InvalidInput)?;
-    let rows = recent(&http, &loc).await.map_err(CommandError::Network)?;
-    Ok(load_versions(rows, &loc, |url| download::get(http.clone(), url)).await)
 }
 
 async fn load_versions<F: Future<Output = Result<Vec<u8>, String>>>(

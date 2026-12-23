@@ -77,11 +77,15 @@ class AffinityStub(BaseHTTPRequestHandler):
                     self.hold("version")
                     text = "3.1"
                 else:
+                    self.hold("health")
                     text = json.dumps({
                         "permissions": {"fileSystem": True, "network": False, "genAI": True},
                         "desktopPath": "/fixture/Desktop",
                         "roots": ["/fixture"],
                     })
+            elif tool == "read_library_script":
+                self.hold("metadata")
+                text = "// Grid"
             elif tool == "list_sdk_documentation":
                 self.hold("index")
                 text = "preamble, nodes.js"
@@ -122,7 +126,7 @@ def reconnect(app):
                     raise RuntimeError(f"Missing status value {value!r} in {text!r}")
             wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
             check_preview_cancel(app, server)
-            check_docs_cancel(app, server)
+            check_panel_cancel(app, server)
         finally:
             server.resume.set()
             server.release.set()
@@ -136,30 +140,42 @@ def click(app, label):
         raise RuntimeError(f"Cannot activate {label!r}")
 
 
-def check_docs_cancel(app, server):
+def check_panel_cancel(app, server):
     def open_article():
         card = wait_for(app, "nodes.js", pyatspi.ROLE_PUSH_BUTTON, contains=True)
         if not card.queryAction().doAction(0):
             raise RuntimeError("Cannot open the SDK article")
 
-    for stage in ("index", "version", "article"):
+    for stage in ("health", "metadata", "index", "version", "article"):
         server.delay = stage
         server.resume = threading.Event()
         server.waiting.clear()
         server.retry.clear()
-        click(app, "Documentation")
+        if stage == "metadata":
+            # Leave the editor first, as its source selector has the same
+            # name as the sidebar item without the library count.
+            click(app, "Useful links")
+            wait_for(app, "Useful links", pyatspi.ROLE_HEADING)
+            library = wait_for(app, "My Scripts", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+            if not library.queryAction().doAction(0):
+                raise RuntimeError("Cannot open the local library")
+            remote = wait_for(app, "Just in Affinity", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+            if not remote.queryAction().doAction(0):
+                raise RuntimeError("Cannot open the remote library")
+        else:
+            click(app, "Affinity Status" if stage == "health" else "Documentation")
         if stage == "article":
             open_article()
         if not server.waiting.wait(5):
-            raise TimeoutError(f"Missing SDK {stage} request")
+            raise TimeoutError(f"Missing {stage} request")
         click(app, "Code Editor")
         click(app, "Preview")
         if not server.retry.wait(5):
-            raise TimeoutError(f"Preview blocked by stale SDK {stage} request")
+            raise TimeoutError(f"Preview blocked by stale {stage} request")
         server.delay = None
         server.resume.set()
         wait_for(app, "Preview", pyatspi.ROLE_PUSH_BUTTON)
-        print(f"Preview reached the bridge while SDK {stage} was delayed", flush=True)
+        print(f"Preview reached the bridge while {stage} was delayed", flush=True)
 
     click(app, "Documentation")
     open_article()

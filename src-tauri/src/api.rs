@@ -14,17 +14,7 @@ use tokio::sync::Mutex;
 #[derive(Default)]
 pub struct Monitor {
     publish: Mutex<()>,
-    jobs: Jobs,
-}
-
-#[tauri::command]
-pub fn api_begin(monitor: State<'_, Monitor>) -> u32 {
-    monitor.jobs.begin()
-}
-
-#[tauri::command]
-pub fn api_cancel(monitor: State<'_, Monitor>, ticket: u32) {
-    monitor.jobs.cancel(ticket);
+    pub(crate) jobs: Jobs,
 }
 
 async fn fetch(bridge: &Bridge, version: &str) -> Result<Modules, String> {
@@ -75,11 +65,11 @@ async fn sync(
 pub async fn api_status(
     app: AppHandle,
     bridge: State<'_, Bridge>,
-    monitor: State<'_, Monitor>,
+    panels: State<'_, crate::jobs::Panels>,
     ticket: u32,
 ) -> Result<(Status, Option<String>), CommandError> {
     let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
-    match sync(&root, &bridge, &monitor, ticket).await {
+    match sync(&root, &bridge, &panels.api, ticket).await {
         Ok(status) => Ok((status, None)),
         Err(error) => Ok((
             store::status(&store::load(&root).map_err(CommandError::Storage)?, None)
@@ -92,7 +82,7 @@ pub async fn api_status(
 pub async fn scan_compatibility(
     app: AppHandle,
     bridge: State<'_, Bridge>,
-    monitor: State<'_, Monitor>,
+    panels: State<'_, crate::jobs::Panels>,
     ticket: u32,
     version: String,
 ) -> Result<Scan, CommandError> {
@@ -107,7 +97,8 @@ pub async fn scan_compatibility(
             "Refresh API changes before scanning".into(),
         ));
     }
-    monitor
+    panels
+        .api
         .jobs
         .run(ticket, bridge.scan_compatibility(&status))
         .await

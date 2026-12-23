@@ -75,17 +75,32 @@ type Lookup = ArcRwSignal<Option<Answer>>;
 #[derive(Clone, Copy, Default)]
 pub struct Headers {
     entries: StoredValue<std::collections::HashMap<String, Lookup>>,
-    revision: RwSignal<u64>,
+    batch: RwSignal<Option<Result<u32, String>>>,
 }
 
 impl Headers {
-    pub fn clear(self) {
+    // All visible rows and the detail share a ticket. Leaving the remote
+    // library drops both queued and active MCP reads for this batch.
+    pub fn refresh(self, active: bool) {
         self.entries.update_value(|entries| entries.clear());
-        self.revision.update(|rev| *rev += 1);
+        self.batch.set(None);
+        if active {
+            let request = crate::panel::Request::new(crate::panel::Panel::Metadata);
+            let alive = RwSignal::new(());
+            spawn_local(async move {
+                let ticket = request.begin().await;
+                if !alive.is_disposed() {
+                    self.batch.set(Some(ticket));
+                }
+            });
+        }
     }
 
     fn read(self, title: &str) -> Option<Answer> {
-        self.revision.track();
+        let ticket = match self.batch.get()? {
+            Ok(ticket) => ticket,
+            Err(error) => return Some(Err(error)),
+        };
         let lookup = self.entries.try_update_value(|entries| {
             entries
                 .entry(title.to_owned())
@@ -94,7 +109,8 @@ impl Headers {
                     let result = signal.clone();
                     let title = title.to_owned();
                     spawn_local(async move {
-                        let answer = call("remote_metadata", json!({"title":title})).await;
+                        let answer =
+                            call("remote_metadata", json!({"title":title,"ticket":ticket})).await;
                         result.set(Some(answer));
                     });
                     signal

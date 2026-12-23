@@ -98,8 +98,13 @@ fn History(
     let rows = RwSignal::new(Vec::<Revision>::new());
     let notice = RwSignal::new(untrack(|| w.t("community.loadingHistory")));
     let args = json!({"key":item.with_value(key)});
+    let request = Request::new(RequestPanel::History);
     spawn_local(async move {
-        match call::<Vec<Revision>>("script_history", args).await {
+        let reply = request.run::<Vec<Revision>>("script_history", args).await;
+        if rows.is_disposed() {
+            return;
+        }
+        match reply {
             Ok(list) => {
                 let empty = list.is_empty();
                 rows.try_set(list);

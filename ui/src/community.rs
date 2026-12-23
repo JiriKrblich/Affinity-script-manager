@@ -1,6 +1,10 @@
 mod detail;
 mod featured;
-use crate::{call, icon, settings::Workspace};
+use crate::{
+    call, icon,
+    panel::{Panel as RequestPanel, Request},
+    settings::Workspace,
+};
 use asm_core::{
     community::{Catalog, Entry, STATS_TTL, Snapshot, filter::Filters},
     metadata::{Script, stem},
@@ -50,18 +54,28 @@ impl Browser {
             }
             // Restart the timer after a manual refresh. Disposing this panel
             // also invalidates any response still in flight.
-            let active = RwSignal::new(true);
+            let pending = RwSignal::new(false);
+            let request = Request::new(RequestPanel::Statistics);
             if let Ok(timer) = leptos::leptos_dom::helpers::set_interval_with_handle(
                 move || {
+                    if pending.try_get_untracked() != Some(false) {
+                        return;
+                    }
+                    pending.set(true);
                     spawn_local(async move {
-                        let Ok(snapshot) =
-                            call::<Snapshot>("community_statistics", json!({})).await
-                        else {
-                            return;
-                        };
-                        if active.is_disposed() || self.loading.get_untracked() {
+                        let reply = request
+                            .run::<Snapshot>("community_statistics", json!({}))
+                            .await;
+                        if pending.is_disposed() {
                             return;
                         }
+                        pending.set(false);
+                        if self.loading.get_untracked() {
+                            return;
+                        }
+                        let Ok(snapshot) = reply else {
+                            return;
+                        };
                         let changed = self.catalog.with_untracked(|c| {
                             c.entries
                                 .iter()

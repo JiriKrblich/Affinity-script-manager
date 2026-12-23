@@ -219,9 +219,7 @@ pub fn Library(
     });
     let headers = crate::transfer::Headers::default();
     Effect::new(move |_| {
-        if connecting.get() {
-            headers.clear();
-        }
+        headers.refresh(!local.get() && !watched.active.get() && !connecting.get());
     });
     let artwork = Memo::new(move |_| updates.browser.catalog.with(Artwork::new));
     let selected_card = Memo::new(move |_| {

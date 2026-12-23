@@ -1,4 +1,7 @@
-use crate::{call, settings::Workspace};
+use crate::{
+    panel::{Panel, Request},
+    settings::Workspace,
+};
 use asm_core::health::Health;
 use leptos::prelude::*;
 use serde_json::json;
@@ -63,6 +66,7 @@ pub fn Status(
                 .collect::<Vec<_>>()
         })
     });
+    let request = Request::new(Panel::Health);
     let check = move || {
         if pending.get_untracked() {
             return;
@@ -71,10 +75,9 @@ pub fn Status(
         result.set(None);
         log(entries, "info", t("checking"));
         spawn_local(async move {
-            let reply = call::<Health>("affinity_health", json!({})).await;
-            // The log belongs to the window. A late reply may finish its entry
-            // after navigation, but must never overwrite a newer screen's state.
-            if entries.is_disposed() {
+            let reply = request.run::<Health>("affinity_health", json!({})).await;
+            // Navigation is not a connection failure in the window's log.
+            if result.is_disposed() {
                 return;
             }
             match &reply {
@@ -89,9 +92,6 @@ pub fn Status(
                     }
                 }
                 Err(e) => log(entries, "warn", e.clone()),
-            }
-            if result.is_disposed() {
-                return;
             }
             health_result.run(reply.as_ref().map(|_| ()).map_err(Clone::clone));
             result.set(Some(reply));

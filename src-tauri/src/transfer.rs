@@ -10,10 +10,16 @@ use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub async fn remote_metadata(
+    panels: State<'_, crate::jobs::Panels>,
+    ticket: u32,
     bridge: State<'_, Bridge>,
     title: String,
 ) -> Result<Metadata, CommandError> {
-    let source = bridge.read(&title).await.map_err(CommandError::Affinity)?;
+    let source = panels
+        .metadata
+        .run(ticket, bridge.read(&title))
+        .await
+        .map_err(CommandError::Affinity)?;
     Ok(metadata::parse(&source, &title))
 }
 

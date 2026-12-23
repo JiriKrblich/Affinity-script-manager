@@ -1,6 +1,17 @@
 //! Shared error format for native commands and the WASM client.
 use serde::{Deserialize, Serialize};
 
+/// Independent read-only requests tied to a mounted panel.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Panel {
+    Api,
+    Health,
+    History,
+    Statistics,
+    Metadata,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "message", rename_all = "camelCase")]
 pub enum CommandError {

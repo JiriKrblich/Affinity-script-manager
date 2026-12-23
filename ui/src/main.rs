@@ -13,6 +13,7 @@ mod icons;
 mod library;
 mod mutation;
 mod nav;
+mod panel;
 mod reads;
 mod reconcile;
 mod resources;

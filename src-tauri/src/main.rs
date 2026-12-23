@@ -21,9 +21,15 @@ use tauri::State;
 
 #[tauri::command]
 async fn affinity_health(
+    panels: State<'_, jobs::Panels>,
+    ticket: u32,
     bridge: State<'_, Bridge>,
 ) -> Result<asm_core::health::Health, CommandError> {
-    bridge.health().await.map_err(CommandError::Affinity)
+    panels
+        .health
+        .run(ticket, bridge.health())
+        .await
+        .map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
@@ -157,7 +163,7 @@ fn main() {
         .manage(close::Guard::default())
         .manage(watch::Monitor::default())
         .manage(community::Service::default())
-        .manage(api::Monitor::default())
+        .manage(jobs::Panels::default())
         .manage(jobs::Jobs::default())
         .manage(docs::Service::default())
         .manage(files::Imports::default())
@@ -192,8 +198,8 @@ fn main() {
             transfer::download_script,
             transfer::export_script,
             affinity_health,
-            api::api_begin,
-            api::api_cancel,
+            jobs::panel_begin,
+            jobs::panel_cancel,
             api::api_status,
             api::scan_compatibility,
             docs::docs_list,

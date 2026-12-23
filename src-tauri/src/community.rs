@@ -138,13 +138,22 @@ async fn fetch_statistics(http: &Client) -> Option<Index> {
 }
 
 #[tauri::command]
-pub async fn community_statistics(service: State<'_, Service>) -> Result<Snapshot, CommandError> {
-    let mut cache = service.cache.lock().await;
-    let http = cache.http().map_err(CommandError::Network)?;
-    cache
-        .statistics(Instant::now(), fetch_statistics(&http))
+pub async fn community_statistics(
+    panels: State<'_, crate::jobs::Panels>,
+    ticket: u32,
+    service: State<'_, Service>,
+) -> Result<Snapshot, CommandError> {
+    panels
+        .statistics
+        .command(ticket, async {
+            let mut cache = service.cache.lock().await;
+            let http = cache.http().map_err(CommandError::Network)?;
+            cache
+                .statistics(Instant::now(), fetch_statistics(&http))
+                .await
+                .map_err(CommandError::Catalog)
+        })
         .await
-        .map_err(CommandError::Catalog)
 }
 
 pub(crate) fn client() -> Result<Client, String> {
