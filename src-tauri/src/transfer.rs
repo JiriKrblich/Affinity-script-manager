@@ -54,38 +54,58 @@ pub async fn download_script(
         .map_err(CommandError::from)
 }
 
-fn export(path: &Path, source: &str) -> io::Result<()> {
-    let expanded = path.with_extension("js");
-    let append = path.extension().is_none();
-    let path = if append { expanded.as_path() } else { path };
-    let dir = path
-        .parent()
-        .ok_or_else(|| io::Error::other("Missing directory"))?;
-    let file = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or_else(|| io::Error::other("Invalid filename"))?;
-    if !dir.is_dir() {
-        return Err(io::Error::other("Directory unavailable"));
+struct ExportTarget {
+    library: Library,
+    file: String,
+    original: Option<String>,
+}
+
+impl ExportTarget {
+    // Capture the destination before reading the source. Never hold a library
+    // lock across an MCP request. Library::save compares again under its lock.
+    fn prepare(path: &Path) -> io::Result<Self> {
+        let append = path.extension().is_none();
+        let expanded = path.with_extension("js");
+        let path = if append { expanded.as_path() } else { path };
+        let dir = path
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing directory"))?;
+        let file = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| io::Error::other("Invalid filename"))?;
+        let library = Library::existing(dir)?;
+        let original = match library.read(file) {
+            // The native dialog did not authorize replacing an inferred .js path.
+            Ok(_) if append => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "Script already exists",
+                ));
+            }
+            Ok(code) => Some(code),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        Ok(Self {
+            library,
+            file: file.to_owned(),
+            original,
+        })
     }
-    let lib = Library::existing(dir)?;
-    if append {
-        return lib.save(file, source, None);
+
+    fn save(self, source: &str) -> io::Result<()> {
+        self.library
+            .save(&self.file, source, self.original.as_deref())
     }
-    // Only the native save dialog can approve replacing an existing script.
-    let original = match lib.read(file) {
-        Ok(code) => Some(code),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    lib.save(file, source, original.as_deref())
 }
 
 fn export_local(root: &Path, file: &str, destination: &Path) -> io::Result<()> {
     // Read after the native dialog closes. An external editor may have
     // updated or removed the script while the user was choosing a path.
+    let target = ExportTarget::prepare(destination)?;
     let source = Library::existing(root)?.read(file)?;
-    export(destination, &source)
+    target.save(&source)
 }
 
 #[tauri::command]
@@ -116,8 +136,11 @@ pub async fn export_script(
     let job = if let Some(root) = local_root {
         tauri::async_runtime::spawn_blocking(move || export_local(&root, &file, &path))
     } else {
+        let target = tauri::async_runtime::spawn_blocking(move || ExportTarget::prepare(&path))
+            .await
+            .map_err(|e| CommandError::Worker(e.to_string()))??;
         let source = bridge.read(&file).await.map_err(CommandError::Affinity)?;
-        tauri::async_runtime::spawn_blocking(move || export(&path, &source))
+        tauri::async_runtime::spawn_blocking(move || target.save(&source))
     };
     job.await
         .map_err(|e| CommandError::Worker(e.to_string()))??;
@@ -128,6 +151,36 @@ pub async fn export_script(
 mod tests {
     use super::*;
     use std::fs;
+    fn export(path: &Path, source: &str) -> io::Result<()> {
+        ExportTarget::prepare(path)?.save(source)
+    }
+
+    #[test]
+    fn pending_export_respects_edits_creations_and_deletions() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Copy.js");
+        let pending = ExportTarget::prepare(&path).unwrap();
+        fs::write(&path, "first").unwrap();
+        assert_eq!(
+            pending.save("remote").unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+
+        let pending = ExportTarget::prepare(&path).unwrap();
+        fs::write(&path, "later").unwrap();
+        assert!(pending.save("remote").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"later");
+
+        let pending = ExportTarget::prepare(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(
+            pending.save("remote").unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        assert!(!path.exists());
+    }
+
     #[test]
     fn download_cannot_recreate_a_disconnected_library() {
         let volume = tempfile::tempdir().unwrap();
