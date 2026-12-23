@@ -13,6 +13,7 @@
   "release.current": "최신 버전입니다",
   "release.update": "업데이트",
   "ui.preview": "미리보기",
+  "profiles.recovery": "프로필을 불러올 수 없습니다. 다른 프로필을 선택하거나 복구 후 다시 시도하세요.",
   "profiles.title": "프로필",
   "profiles.switch": "전환",
   "profiles.unsaved": "프로필 전환 전에 스크립트를 저장하세요.",

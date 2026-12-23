@@ -491,10 +491,14 @@ mod tests {
 static CONFIG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub fn configuration(root: &Path) -> io::Result<Value> {
     let file = root.join("config.json");
-    let mut value = if file.try_exists()? {
-        read_json(&file)?
-    } else {
-        json!({})
+    let mut value = match read_json(&file) {
+        Ok(value) => value,
+        // A migrated profile always starts with a configuration. Recreating
+        // a missing one would silently forget custom folders and favorites.
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !root.join(MARKER).try_exists()? => {
+            json!({})
+        }
+        Err(e) => return Err(e),
     };
     normalize_config(&mut value)?;
     Ok(value)

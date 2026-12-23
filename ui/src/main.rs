@@ -216,7 +216,14 @@ fn App() -> impl IntoView {
             pending.set(false);
         });
     });
-    update_favorites.run(None);
+    // Profile recovery already shows the startup error. Avoid a second,
+    // blocking favorites alert before the user can choose a valid profile.
+    let ready = Memo::new(move |_| w.profile_ready());
+    Effect::new(move |_| {
+        if ready.get() {
+            update_favorites.run(None);
+        }
+    });
     let starred = Memo::new(move |_| {
         favorites
             .get()

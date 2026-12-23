@@ -13,6 +13,7 @@
   "release.current": "Aplicación actualizada",
   "release.update": "Actualizar a",
   "ui.preview": "Vista previa",
+  "profiles.recovery": "No se pudo cargar el perfil. Elige otro perfil o vuelve a intentarlo después de repararlo.",
   "profiles.title": "Perfiles",
   "profiles.switch": "Cambiar",
   "profiles.unsaved": "Guarda el script antes de cambiar de perfil.",

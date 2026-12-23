@@ -13,6 +13,7 @@
   "release.current": "App is up to date",
   "release.update": "Update to",
   "ui.preview": "Preview",
+  "profiles.recovery": "The profile could not be loaded. Choose another profile or retry after repairing it.",
   "profiles.title": "Profiles",
   "profiles.switch": "Switch",
   "profiles.unsaved": "Save your script before switching profiles.",

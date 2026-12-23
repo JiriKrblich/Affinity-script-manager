@@ -129,6 +129,33 @@ def check_start_pages(args, env, preferences):
             stop(app)
 
 
+def check_profile_recovery(args, env, preferences):
+    pointer = preferences.parent / "active-profile.json"
+    original = preferences.read_bytes()
+    pointer.write_text("{")
+    app = subprocess.Popen(args, env=env, start_new_session=True)
+    try:
+        button = wait_for(app, "Switch", pyatspi.ROLE_PUSH_BUTTON)
+        if pointer.read_text() != "{":
+            raise RuntimeError("Profile changed before confirmation")
+        if not button.queryAction().doAction(0):
+            raise RuntimeError("Cannot switch to the original profile")
+        confirm = wait_for(app, "OK", pyatspi.ROLE_PUSH_BUTTON)
+        if not confirm.queryAction().doAction(0):
+            raise RuntimeError("Cannot confirm profile change")
+        deadline = time.monotonic() + 10
+        while pointer.read_text() == "{":
+            if time.monotonic() > deadline:
+                raise TimeoutError("Profile switch was not persisted")
+            time.sleep(0.1)
+        if json.loads(pointer.read_text()) != "Tauri" or preferences.read_bytes() != original:
+            raise RuntimeError("Unexpected change to the original profile")
+        wait_for(app, "My Scripts", pyatspi.ROLE_HEADING)
+        print("Recovered the original profile after a damaged profile selection")
+    finally:
+        stop(app)
+
+
 with TemporaryDirectory() as home:
     env = dict(os.environ, HOME=home, LANG="C.UTF-8", LC_ALL="C.UTF-8",
                GTK_MODULES="atk-bridge", WEBKIT_DISABLE_DMABUF_RENDERER="1")
@@ -175,3 +202,4 @@ with TemporaryDirectory() as home:
         stop(app)
     if os.environ.get("ASM_TEST_RESTART") == "1":
         check_start_pages(args, env, preferences)
+        check_profile_recovery(args, env, preferences)

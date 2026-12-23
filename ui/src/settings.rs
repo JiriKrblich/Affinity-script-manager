@@ -14,6 +14,7 @@ pub struct Settings {
     active: String,
     profiles: Vec<String>,
     report: Option<Report>,
+    load_error: Option<String>,
 }
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,14 +61,19 @@ impl Workspace {
         spawn_local(async move {
             match call::<Settings>("settings", json!({})).await {
                 Ok(settings) => {
-                    if window().location().hash().is_ok_and(|hash| hash.is_empty())
+                    if let Some(error) = &settings.load_error {
+                        this.error.set(error.clone());
+                    }
+                    let recovery = settings.load_error.is_some();
+                    if !recovery
+                        && window().location().hash().is_ok_and(|hash| hash.is_empty())
                         && page.get_untracked() == "local"
                     {
                         page.set(settings.preferences.start_page());
                     }
                     this.prefs.set(settings.preferences.clone());
                     this.settings.set(settings);
-                    if window().location().hash().as_deref() == Ok("#settings") {
+                    if recovery || window().location().hash().as_deref() == Ok("#settings") {
                         this.open.set(true);
                     }
                 }
@@ -79,8 +85,11 @@ impl Workspace {
         });
         this
     }
+    pub fn profile_ready(self) -> bool {
+        self.settings.with(|s| !s.active.is_empty())
+    }
     pub fn persist(self, change: impl FnOnce(&mut Preferences)) {
-        if self.settings.with_untracked(|s| s.profiles.is_empty()) {
+        if self.settings.with_untracked(|s| s.active.is_empty()) {
             return;
         }
         self.prefs.update(change);
@@ -135,7 +144,13 @@ pub fn Panel(
     let p = w.prefs;
     let pending = RwSignal::new(false);
     let active = w.settings.with_untracked(|s| s.active.clone());
-    let chosen = RwSignal::new(active.clone());
+    let recovery = w.settings.with_untracked(|s| s.load_error.is_some());
+    let profiles = w.settings.with_untracked(|s| s.profiles.clone());
+    let chosen = RwSignal::new(if recovery {
+        profiles.first().cloned().unwrap_or_default()
+    } else {
+        active.clone()
+    });
     let category = RwSignal::new(if w.repositories_requested.get_untracked() {
         "repositories"
     } else {
@@ -171,7 +186,28 @@ pub fn Panel(
         });
     };
     let report = w.settings.with_untracked(|s| s.report.clone());
-    let profiles = w.settings.with_untracked(|s| s.profiles.clone());
+    let selector = view! {
+         <h2>{move ||w.t("profiles.title")}</h2>
+         <div class="option-row"><select class="view-select" aria-label=move ||w.t("profiles.title") on:change=move |ev|chosen.set(event_target_value(&ev))>
+           {profiles.into_iter().map(|name|{let selected=name==chosen.get_untracked();view!{<option selected=selected>{name}</option>}}).collect_view()}
+         </select>
+         <button class="gh-btn compact" disabled=move ||pending.get()||w.saving.get()||dirty.get()||chosen.get().is_empty()||chosen.get()==active on:click=switch>{move ||w.t("profiles.switch")}</button></div>
+    };
+    if recovery {
+        return view! {
+            <main class="main" id="main">
+                <div class="screen app-settings-screen">
+                    <section class="settings-card">
+                        <p>{move ||w.t("profiles.recovery")}</p>
+                        {selector}
+                        <p class="settings-error" role="alert">{move ||w.error.get()}</p>
+                        {move ||dirty.get().then(||w.t("profiles.unsaved"))}
+                    </section>
+                </div>
+            </main>
+        }
+        .into_any();
+    }
     let language_names = [
         ("en", "English"),
         ("cs", "Čeština"),
@@ -255,11 +291,7 @@ pub fn Panel(
          <section class="settings-card" data-settings-panel="folders" hidden=move ||hidden("folders",&["profiles.title","settings.folders","settings.watchedFolders","settings.addWatchedFolder","settings.mainFolder","settings.changeFolder"])>
          <crate::folders::MainFolder w dirty/>
          <crate::watched::Controls w watched/>
-         <h2>{move ||w.t("profiles.title")}</h2>
-         <label class="option-row"><select class="view-select" aria-label="Profile" on:change=move |ev|chosen.set(event_target_value(&ev))>
-           {profiles.into_iter().map(|name|{let selected=name==active;view!{<option selected=selected>{name}</option>}}).collect_view()}
-         </select>
-         <button class="gh-btn compact" disabled=move ||pending.get()||w.saving.get()||dirty.get()||chosen.get()==active on:click=switch>{move ||w.t("profiles.switch")}</button></label>
+         {selector}
          {report.map(|r|view!{<small>{move ||format!("{} {} {}", w.t("profiles.summary").replace("{n}",&r.scripts.to_string()).replace("{m}",&r.missing_folders.to_string()),if r.has_workspace{String::new()}else{w.t("profiles.noExport")},if r.custom_folder{w.t("profiles.linked")}else{String::new()})}</small>})}
          {move ||dirty.get().then(||w.t("profiles.unsaved"))}
          </section>
@@ -268,7 +300,7 @@ pub fn Panel(
          </section>
          <div role="alert" class="settings-error">{move ||w.error.get()}</div>
         </div></main>
-    }
+    }.into_any()
 }
 
 #[component]

@@ -79,40 +79,63 @@ pub struct Settings {
     active: String,
     profiles: Vec<String>,
     report: Option<Report>,
+    load_error: Option<String>,
 }
 fn locale() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "en".into())
 }
-fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
-    let (dir, report) = resolve(base, &name)?;
-    let preferences = profile::preferences(&dir, &locale()).map_err(|e| e.to_string())?;
+fn choices(base: &Path, legacy: &Path) -> Vec<String> {
     let mut profiles = vec![DEFAULT.to_owned()];
     for source in SOURCES {
-        if imported(base, source)?.join("migration-v1.json").is_file()
+        if imported(base, source).is_ok_and(|dir| dir.join("migration-v1.json").is_file())
             || legacy.join(source).join("config.json").is_file()
         {
             profiles.push(source.into());
         }
     }
+    profiles
+}
+
+fn describe(base: &Path, legacy: &Path, name: String) -> Result<Settings, String> {
+    let (dir, report) = resolve(base, &name)?;
+    profile::configuration(&dir).map_err(|e| e.to_string())?;
+    let preferences = profile::preferences(&dir, &locale()).map_err(|e| e.to_string())?;
     Ok(Settings {
         preferences,
         active: name,
-        profiles,
+        profiles: choices(base, legacy),
+        load_error: None,
         report,
     })
+}
+
+// Keep profile selection available even if the pointer, import marker or
+// preferences cannot be decoded. Never silently activate another library.
+fn startup(base: &Path, legacy: &Path) -> Settings {
+    current(base)
+        .and_then(|name| describe(base, legacy, name))
+        .unwrap_or_else(|error| Settings {
+            active: String::new(),
+            preferences: Preferences::from_legacy(
+                &serde_json::Value::Null,
+                &serde_json::Value::Null,
+                &locale(),
+                cfg!(target_os = "macos"),
+            ),
+            report: None,
+            profiles: choices(base, legacy),
+            load_error: Some(error),
+        })
 }
 
 #[tauri::command]
 pub fn settings(app: AppHandle) -> Result<Settings, CommandError> {
     let base = root(&app).map_err(CommandError::Profile)?;
-    describe(
-        &base,
-        &app.path()
-            .config_dir()
-            .map_err(|e| CommandError::Profile(e.to_string()))?,
-        current(&base).map_err(CommandError::Profile)?,
-    )
-    .map_err(CommandError::Profile)
+    let legacy = app
+        .path()
+        .config_dir()
+        .map_err(|e| CommandError::Profile(e.to_string()))?;
+    Ok(startup(&base, &legacy))
 }
 #[tauri::command]
 pub async fn save_settings(
@@ -188,6 +211,8 @@ mod tests {
         let config = dest.join("config.json");
         fs::remove_file(&config).unwrap();
         assert!(resolve_library(&dest, false).is_err());
+        assert!(profile::toggle(&dest, "Grid.js").is_err());
+        assert!(!config.exists());
     }
 
     #[test]
@@ -223,6 +248,52 @@ mod tests {
         assert!(describe(&base, &legacy, SOURCES[0].into()).is_err());
         assert!(switch(&base, &legacy, DEFAULT.into()).is_ok());
     }
+    #[test]
+    fn damaged_profile_keeps_switcher_available_without_implicit_writes() {
+        for damaged in [
+            ACTIVE,
+            "migration-v1.json",
+            "preferences.json",
+            "config.json",
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().join("tauri");
+            let legacy = temp.path().join("electron");
+            let source = legacy.join(SOURCES[1]);
+            fs::create_dir_all(&source).unwrap();
+            fs::write(source.join("config.json"), "{}").unwrap();
+            let original = switch(&base, &legacy, DEFAULT.into()).unwrap();
+            switch(&base, &legacy, SOURCES[1].into()).unwrap();
+            let imported = imported(&base, SOURCES[1]).unwrap();
+            let path = if damaged == ACTIVE {
+                base.join(ACTIVE)
+            } else {
+                imported.join(damaged)
+            };
+            fs::write(&path, "{").unwrap();
+            let recovery = startup(&base, &legacy);
+            assert!(recovery.load_error.is_some());
+            assert!(recovery.active.is_empty());
+            assert_eq!(recovery.profiles, [DEFAULT, SOURCES[1]]);
+            assert!(save(&base, &recovery.active, &recovery.preferences).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+            assert!(switch(&base, &legacy, "unknown".into()).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+            switch(&base, &legacy, DEFAULT.into()).unwrap();
+            let recovered = startup(&base, &legacy);
+            assert_eq!(recovered.active, DEFAULT);
+            assert!(recovered.load_error.is_none());
+            assert_eq!(recovered.preferences, original.preferences);
+            assert_eq!(
+                fs::read_to_string(source.join("config.json")).unwrap(),
+                "{}"
+            );
+            if damaged != ACTIVE {
+                assert_eq!(fs::read_to_string(path).unwrap(), "{");
+            }
+        }
+    }
+
     #[test]
     fn switch_and_return() {
         let d = tempfile::tempdir().unwrap();

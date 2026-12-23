@@ -13,6 +13,7 @@
   "release.current": "Die App ist aktuell",
   "release.update": "Aktualisieren auf",
   "ui.preview": "Vorschau",
+  "profiles.recovery": "Das Profil konnte nicht geladen werden. Wähle ein anderes Profil oder versuche es nach der Reparatur erneut.",
   "profiles.title": "Profile",
   "profiles.switch": "Wechseln",
   "profiles.unsaved": "Skript vor dem Profilwechsel speichern.",

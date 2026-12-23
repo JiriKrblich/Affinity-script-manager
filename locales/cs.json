@@ -13,6 +13,7 @@
   "release.current": "Aplikace je aktuální",
   "release.update": "Aktualizovat na",
   "ui.preview": "Náhled",
+  "profiles.recovery": "Profil se nepodařilo načíst. Vyber jiný profil nebo po opravě zkus původní znovu.",
   "profiles.title": "Profily",
   "profiles.switch": "Přepnout",
   "profiles.unsaved": "Před přepnutím profilu ulož skript.",

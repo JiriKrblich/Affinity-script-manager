@@ -13,6 +13,7 @@
   "release.current": "已是最新版本",
   "release.update": "更新至",
   "ui.preview": "预览",
+  "profiles.recovery": "无法加载配置文件。请选择其他配置文件，或修复后重试。",
   "profiles.title": "配置文件",
   "profiles.switch": "切换",
   "profiles.unsaved": "请先保存脚本再切换配置文件。",

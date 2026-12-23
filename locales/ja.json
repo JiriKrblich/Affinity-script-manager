@@ -13,6 +13,7 @@
   "release.current": "最新版です",
   "release.update": "更新先",
   "ui.preview": "プレビュー",
+  "profiles.recovery": "プロファイルを読み込めませんでした。別のプロファイルを選択するか、修復後に再試行してください。",
   "profiles.title": "プロファイル",
   "profiles.switch": "切り替え",
   "profiles.unsaved": "切り替える前にスクリプトを保存してください。",

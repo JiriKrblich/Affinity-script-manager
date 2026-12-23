@@ -257,6 +257,8 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 
 ## Záznam ověření
 
+- Obnova po poškození `active-profile.json` prošla v izolovaném WebKitGTK na Ubuntu ARM64 bez Zenity. Výběr původního profilu vyžádal potvrzení GTK, obnovil stránku My Scripts a nezměnil obsah předvoleb. Automatický test běží v `.github/tests/linux-webview.py` při `ASM_TEST_RESTART=1`. Nativní testy pokrývají také poškození značky importu, konfigurace a předvoleb. Změna oblíbených nesmí obnovit chybějící konfiguraci importu prázdnými daty.
+
 - Všech 49 příkazů vracejících `Result` sdílí `CommandError`, dalších pět vrací přímo hodnotu nebo nic. Test `fallible_commands_use_shared_errors` čte signatury pomocí syn. Kontroly balíčku ověřily CSP a tři oprávnění hlavního okna. Testy navigace, pevných cílů, kontaktů autorů a přístupu ke sledovaným složkám prošly.
 - Čtení zdrojů i hlaviček používá stejný otevřený soubor. Na macOS prošel test výměny adresáře za symbolický odkaz i test uvolnění zámku s duplikovaným deskriptorem. Větev pro Windows prošla samostatnou kontrolou typů pro x86_64-pc-windows-gnu. Běh na Windows zbývá ověřit.
 
