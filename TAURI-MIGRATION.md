@@ -435,3 +435,9 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 
 - Na macOS prošlo 10 testů historie a sdílení včetně uložené odpovědi GitHubu, návratu ke starší verzi, zálohy, konfliktů a čtení skriptu z běžícího Affinity. Samostatně prošlo uložení kopií všech šesti dostupných revizí `gradient-tweak.js` z místního komunitního repozitáře. Pořadí a limit deseti položek ověřuje připravená odpověď s 12 revizemi a nedostupným třetím souborem.
 - Místní i Affinity skript vytvářejí návrh bez tokenu. Test zachycuje URL s jediným parametrem `title` a tělo v paměti. Prohlížeč se neotvíral a žádné issue nevzniklo. V Ubuntu ARM64 přečetl samostatný proces GTK z privátní schránky Xvfb celý návrh s testovacím kódem včetně Unicode a konců řádků. Test `isolated_clipboard_handoff` spouští i linuxová část workflow pro balíčky.
+
+### Editor na macOS
+
+- V testovací aplikaci 960 × 640 prošlo otevření souboru o 1 502 řádcích, Cmd+F na poslední řádek, přepnutí na jiný soubor se shodným obsahem, návrat na začátek, vložení Unicode ze schránky a undo. Původní soubory zůstaly bajtově shodné. Nový skript dostal fokus do názvu a Cmd+S jej uložilo.
+- Samostatná kontrola ve WKWebView s CSS aplikace ověřila 120 kombinací šířky, písma, tabulátorů, Unicode, zalamování a konce souboru. Podklad převzal oba posuny textového pole s odchylkou nejvýše 1 px. Bez zalamování měl podklad o 16 px delší vodorovný rozsah.
+- Na rozdíl od Ace používá editor nativní textové pole s vrstvou zvýraznění. Nad 512 KiB nebo 5 000 tokenů zobrazí prostý text. Chybí číslování řádků a skládání bloků. Skutečné zadávání pomocí IME ještě zbývá ověřit.

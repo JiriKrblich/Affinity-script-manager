@@ -3,7 +3,13 @@ use asm_core::editor::{find, indent, newline, selected, selection, toggle_commen
 use leptos::{html, prelude::*};
 
 #[component]
-pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> impl IntoView {
+pub fn Editor(
+    w: Workspace,
+    code: RwSignal<String>,
+    busy: RwSignal<bool>,
+    document_loaded: Trigger,
+    name_input: NodeRef<html::Input>,
+) -> impl IntoView {
     let prefs = w.prefs;
     let backdrop = NodeRef::<html::Pre>::new();
     let input = NodeRef::<html::Textarea>::new();
@@ -21,6 +27,30 @@ pub fn Editor(w: Workspace, code: RwSignal<String>, busy: RwSignal<bool>) -> imp
             source.with(|text| {
                 if area.value() != *text {
                     area.set_value(text);
+                }
+            });
+        }
+    });
+    // A replacement may have identical text. Reset only on open, never on edits or save.
+    Effect::new(move |_| {
+        document_loaded.track();
+        visible.set(false);
+        position.set(0);
+        query.set(String::new());
+        if let (Some(area), Some(name)) = (input.get(), name_input.get()) {
+            let _ = area.set_attribute("autocorrect", "off");
+            let _ = area.set_attribute("autocapitalize", "off");
+            request_animation_frame(move || {
+                if !area.is_connected() || area.disabled() {
+                    return;
+                }
+                let _ = area.set_selection_range(0, 0);
+                area.set_scroll_top(0);
+                area.set_scroll_left(0);
+                if name.value().is_empty() {
+                    let _ = name.focus();
+                } else {
+                    let _ = area.focus();
                 }
             });
         }

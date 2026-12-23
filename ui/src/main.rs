@@ -149,6 +149,8 @@ fn App() -> impl IntoView {
     let query = RwSignal::new(String::new());
     let status = RwSignal::new(BridgeStatus::Checking);
     let code = RwSignal::new(String::new());
+    let document_loaded = Trigger::new();
+    let name_input = NodeRef::<leptos::html::Input>::new();
     let selected = RwSignal::new(String::new());
 
     let busy = RwSignal::new(false);
@@ -356,6 +358,7 @@ fn App() -> impl IntoView {
             code.set("/**\n * name: New Script\n * description: \n */\n\n".into());
             filename.set(String::new());
             selected.set("New Script".into());
+            document_loaded.notify();
             saved_source.set(None);
 
             output.set(EditorOutput::Empty);
@@ -391,6 +394,7 @@ fn App() -> impl IntoView {
                         from_disk,
                     )));
                     code.set(source);
+                    document_loaded.notify();
                     selected.set(title);
                     preview.set(None);
 
@@ -636,6 +640,7 @@ fn App() -> impl IntoView {
         filename.set(name.clone());
         selected.set(name);
         code.set(source);
+        document_loaded.notify();
         saved_source.set(None);
 
         page.set("develop");
@@ -727,7 +732,7 @@ fn App() -> impl IntoView {
                       <div class="editor-header">
                         <button class="gh-btn compact" id="ed-back" title=move ||w.t("nav.myScripts") on:click=move |_|navigate.run("local")>{icon("back",15)}</button>
                         <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
-                          <input type="text" placeholder=move||format!("{}.js",w.t("rename.fileName")) aria-label=move||w.t("rename.fileName") prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
+                          <input node_ref=name_input type="text" placeholder=move||format!("{}.js",w.t("rename.fileName")) aria-label=move||w.t("rename.fileName") prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
                         </div>
                         <div class="editor-file-actions">
                         <Show when=move||edited_file.with(Option::is_some)>
@@ -740,7 +745,7 @@ fn App() -> impl IntoView {
                         </button>
                         </div>
                       </div>
-                      <div class="editor-host"><editor::Editor w code busy/></div>
+                      <div class="editor-host"><editor::Editor w code busy document_loaded name_input/></div>
                       {move ||preview.get().map(|src|view!{<img src=src alt="Active spread" style="object-fit:contain;max-height:30%;max-width:100%"/>})}
                       <pre style="white-space:pre-wrap;overflow:auto;max-height:160px">{editor_message}</pre>
                     </div>
