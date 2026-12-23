@@ -28,9 +28,14 @@ body[data-glass="yes"] {
     inset 0 1px 0 #ffffff14, inset 0 -1px 0 #ffffff05,
     inset 0 0 0 1px #e0edff0c, 0 1px 4px #0001;
 }
-body:not([data-glass="yes"])
-  :is(.cc-arrow, .community-detail-close, .drag-overlay) {
+body:not([data-glass="yes"]) :is(.cc-arrow, .drag-overlay) {
+  -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+#inspector,
+.community-detail-modal {
+  --glass-fill: none;
+  --glass-edge: none;
 }
 html:not([data-appearance="light"]) body[data-tone="Ink"] {
   --bg-app: #101011;
@@ -1368,7 +1373,7 @@ body[data-page="community"] #btn-open-upload {
   border-radius: 20px;
   box-shadow: 0 18px 56px #0007;
 }
-body[data-glass="yes"] .modal-backdrop .modal {
+body[data-glass="yes"] .modal-backdrop .modal:not(.community-detail-modal) {
   box-shadow:
     var(--glass-edge),
     0 18px 56px #0007;

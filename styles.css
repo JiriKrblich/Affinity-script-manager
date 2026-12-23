@@ -1868,8 +1868,6 @@ body.platform-darwin .community-sticky {
   height: 32px;
   color: #fff;
   background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 .community-detail-close:hover {
   background: rgba(0, 0, 0, 0.68);
