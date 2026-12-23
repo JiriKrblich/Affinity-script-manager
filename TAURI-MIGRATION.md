@@ -4,11 +4,17 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 ## Stav po přechodu na Tauri
 
+### Viditelnost kategorií přes MCP (#40)
+
+V Affinity 3.3.4.5118 na macOS zpřístupnilo MCP pouze první kategorii. Po oříznutí okrajových mezer odpovídalo všech 118 názvů z kategorie `Scripts`. Z 24 skriptů v kategorii `Examples` se nezobrazil žádný. Ani přímé čtení podle názvu s příponou `.js` a bez ní žádný z těchto skriptů nenašlo. Kontrola proběhla bez zápisu do knihovny.
+
+Chybějící položka proto zůstává neověřená. Před ruční instalací je potřeba zkontrolovat i další kategorie v panelu Scripts. Přímý dotaz pomáhá s variantami názvu v první kategorii, další kategorie nezpřístupní.
+
 ### Kontrola přejmenovaných skriptů po sestavení balíčků (#40)
 
 Ruční ověření a instalace sdílejí kontrolu titulku a názvu souboru s příponou i bez ní. Stejný dotaz se neposílá dvakrát. Další varianta se zkusí jen po odpovědi `Script not found`. Kladná shoda zabrání zápisu a jiná chyba instalaci přeruší. Automatický zápis zůstává vypnutý.
 
-Před opravou test `hidden_filename_blocks_install_after_metadata_rename` zachytil pokus o zápis na testovacím serveru. Po opravě prošlo 244 testů, Clippy pro nativní kód i WASM a sestavení Trunk. Živý test v Affinity 3.3.4.5118 po nenalezeném umělém titulku přečetl skript pod známým názvem bez zápisu. Tím není potvrzena viditelnost druhé kategorie. Balíčky revize `9e5fd8e` této změně předcházejí.
+Před opravou test `hidden_filename_blocks_install_after_metadata_rename` zachytil pokus o zápis na testovacím serveru. Po opravě prošlo 244 testů, Clippy pro nativní kód i WASM a sestavení Trunk. Živý test v Affinity 3.3.4.5118 po nenalezeném umělém titulku přečetl skript pod známým názvem bez zápisu. Opravu obsahují lokální balíčky revize `d015aa4`.
 
 ### Lokální sestavení z revize `9e5fd8e`
 
@@ -85,7 +91,7 @@ Níže uvedené záznamy jsou chronologické. Starší mezivýsledky popisují s
 ## 4. Affinity a první kompletní pracovní postup
 
 - [x] Dokončit MCP klienta se sdílenou relací, timeouty, obnovou spojení a rozlišením chyb transportu a nástroje. Po nejistém výsledku automaticky neopakovat zápis ani spuštění. Testovat výpadek před odesláním i po něm.
-- [ ] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Ověřit dvě kategorie v Affinity podle #40 a nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
+- [ ] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
   - Těsně před odesláním `save_script_to_library` se po získání spojení znovu ověří cesta knihovny, registrace sledované složky, souběh s Electronem a obsah souboru. Platí také pro import, Community a historii verzí. Test `installation_rechecks_local_source_after_remote_lookup` simuluje úpravu po dotazu na vzdálenou knihovnu a kontroluje nulový počet zápisů i další čtení přes stejnou relaci. Kontrola nemůže odvolat požadavek již odeslaný do Affinity.
 - [x] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
 - [ ] Až poté zapnout sledování souborů. Sloučit opakované události, potlačit vlastní zápisy a zastavit staré watchery při změně složky. Automaticky posílat jen jednoznačně identifikované již instalované skripty. Ověřit, že uložení nové položky nic neinstaluje.
