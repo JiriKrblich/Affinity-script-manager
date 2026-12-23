@@ -80,7 +80,8 @@ jobs:
           [[ ${#images[@]} == 1 && -f "${images[0]}" ]] || exit 1
           chmod +x "${images[0]}"
           run_editor_test() {
-            sudo unshare -n -- runuser -u "$(id -un)" -- env ASM_TEST_FUSE="$1" \
+            sudo unshare -n -- sh -ec 'ip link set lo up; exec "$@"' sh \
+              runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_FUSE="$1" \
               timeout 120s dbus-run-session -- xvfb-run -a /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
           }
           run_editor_test 0

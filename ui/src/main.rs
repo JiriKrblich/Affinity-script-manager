@@ -335,6 +335,7 @@ fn App() -> impl IntoView {
             }
         });
     };
+    let health_entries = RwSignal::new(Vec::new());
     let health_result = Callback::new(move |result: Result<(), String>| match result {
         Ok(()) => refresh(),
         Err(error) => {
@@ -698,7 +699,7 @@ fn App() -> impl IntoView {
               <div class="work-area">
                <Show when=move||page.get()=="community"><community::Panel w b_actions=community_actions b=browser query starred toggle=update_favorites/></Show>
                <Show when=move ||page.get()=="app-settings"><settings::Panel browser watched workspace=w dirty query/></Show>
-               <Show when=move ||page.get()=="affinity-status"><health::Status w query health_result/></Show>
+               <Show when=move ||page.get()=="affinity-status"><health::Status w query health_result entries=health_entries/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
                <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>

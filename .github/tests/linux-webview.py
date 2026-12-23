@@ -1,4 +1,8 @@
 """Exercise the native or packaged WebKit view inside a private Xvfb and D-Bus session."""
+import json
+import queue
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import signal
 import subprocess
@@ -29,6 +33,62 @@ def wait_for(app, label, *roles):
     raise TimeoutError(f"Missing enabled control {label!r}")
 
 
+class AffinityStub(BaseHTTPRequestHandler):
+    def do_GET(self):
+        assert self.path == "/sse"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(b"event: endpoint\ndata: /rpc\n\n")
+        while (item := self.server.responses.get()) is not None:
+            self.wfile.write(b"event: message\ndata: " + json.dumps(item).encode() + b"\n\n")
+
+    def do_POST(self):
+        assert self.path == "/rpc"
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(202)
+        self.end_headers()
+        if request["method"] == "notifications/initialized":
+            return
+        if request["method"] == "initialize":
+            result = {"serverInfo": {"version": "test-3.1"}}
+        else:
+            tool = request["params"]["name"]
+            if tool == "execute_script":
+                text = json.dumps({
+                    "permissions": {"fileSystem": True, "network": False, "genAI": True},
+                    "desktopPath": "/fixture/Desktop",
+                    "roots": ["/fixture"],
+                })
+            else:
+                text = {"read_sdk_documentation_topic": "", "list_library_scripts": "Grid"}[tool]
+            result = {"content": [{"type": "text", "text": text}]}
+        self.server.responses.put({"jsonrpc": "2.0", "id": request["id"], "result": result})
+
+
+def reconnect(app):
+    with ThreadingHTTPServer(("127.0.0.1", 6767), AffinityStub) as server:
+        server.responses = queue.Queue()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            button = wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
+            if not button.queryAction().doAction(0):
+                raise RuntimeError("Cannot refresh Affinity Status")
+            wait_for(app, "Allowed folders", pyatspi.ROLE_HEADING)
+            wait_for(app, "Affinity · Scripts (1)", pyatspi.ROLE_PUSH_BUTTON)
+            heading = wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
+            text = heading.parent.queryText().getText(0, -1)
+            for value in ("Server version\ntest-3.1", "Latency\n", " ms\nStatus\nConnected",
+                          "File system\nAllowed", "Desktop access\nAllowed", "Network\nNot allowed",
+                          "Canva AI\nAllowed", "Desktop: /fixture/Desktop", "Saved scripts can have different permissions"):
+                if value not in text:
+                    raise RuntimeError(f"Missing status value {value!r} in {text!r}")
+            wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
+        finally:
+            server.responses.put(None)
+            server.shutdown()
+
+
 with TemporaryDirectory() as home:
     env = dict(os.environ, HOME=home, LANG="C.UTF-8", LC_ALL="C.UTF-8",
                GTK_MODULES="atk-bridge", WEBKIT_DISABLE_DMABUF_RENDERER="1")
@@ -54,6 +114,13 @@ with TemporaryDirectory() as home:
         if not area.getState().contains(pyatspi.STATE_EDITABLE):
             raise RuntimeError("Editor is not editable")
         print(f"{binary.name} reported disconnected and opened an editable WebKit code editor")
+        if os.environ.get("ASM_TEST_RECONNECT") == "1":
+            status = wait_for(app, "Affinity Status", pyatspi.ROLE_PUSH_BUTTON)
+            if not status.queryAction().doAction(0):
+                raise RuntimeError("Cannot open Affinity Status")
+            wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
+            reconnect(app)
+            print("Reconnected to the private MCP fixture and verified permission scope")
     finally:
         try:
             os.killpg(app.pid, signal.SIGTERM)

@@ -43,7 +43,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 - [x] Dokončit MCP klienta se sdílenou relací, timeouty, obnovou spojení a rozlišením chyb transportu a nástroje. Po nejistém výsledku automaticky neopakovat zápis ani spuštění. Testovat výpadek před odesláním i po něm.
 - [ ] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Ověřit dvě kategorie v Affinity podle #40 a nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
-- [ ] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
+- [x] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
 - [ ] Až poté zapnout sledování souborů. Sloučit opakované události, potlačit vlastní zápisy a zastavit staré watchery při změně složky. Automaticky posílat jen jednoznačně identifikované již instalované skripty. Ověřit, že uložení nové položky nic neinstaluje.
 - [x] Propojit editor s knihovnou. Nový skript se šablonou, seznam, řazení, hledání, nastavení editoru, reload, ochrana neuložených změn, uložení a běh aktuálního bufferu. Ověřit otevření → úpravu → uložení → běh → náhled → restart.
 
@@ -454,3 +454,9 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 - Tauri po přípravě dočasného souboru znovu kontroluje, zda stejnou složku nesleduje stará verze. Při přesunu celé knihovny kontroluje zdroj i cíl po přípravě kopií a před uložením nové konfigurace.
 - V testu se dvěma procesy držel rodič zámek odpovídající úložišti Chromium a cílová složka se objevila ve sledovaných adresářích až po nahrazení souborů. Před opravou přesun pokračoval, po opravě vrátil `WouldBlock`, obnovil původní obsah a nepřepnul profil. Prošlo 30 testů knihovny, přesunů, migrace a souběhu včetně dvou svazků na macOS.
 - Starší vydání nesdílejí s Tauri zámek. Kontroly omezují časové okno pro souběh, spuštění po poslední kontrole ani případný přenos do Affinity provedený starou verzí nelze spolehlivě vyloučit nebo vzít zpět.
+
+### Stav Affinity a historie kontrol
+
+- Živý test `live_read_only` na macOS načetl verzi a oprávnění z Affinity. Test SSE rozlišuje odmítnutí nástroje, chybná data oprávnění a ztracené spojení. Testy jádra kontrolují příslušnost Plochy pod povolený kořen i vypnutý přístup k souborům.
+- Na Ubuntu ARM64 v izolované síti přežil protokol návrat z editoru. Po zadání `warn` se zobrazila dvě varování ze dvou návštěv. Log v paměti okna uchovává nejvýše 20 událostí. Po spuštění místního SSE serveru a opakování kontroly WebKitGTK zobrazil verzi, odezvu, oprávnění, kořen, cestu Plochy i upozornění na jiná oprávnění uložených skriptů. V postranní liště se obnovil počet skriptů.
+- Automatický test odpojení a následného připojení prošel v aktuálním linuxovém debug sestavení a na dříve sestaveném AppImage v režimech FUSE i rozbalení. Test používá lokální simulaci, skutečné Affinity v Linuxu neběželo. Vizuální ověření nového logu v macOS odloženo kvůli zamčené obrazovce.

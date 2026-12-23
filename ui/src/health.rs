@@ -4,8 +4,8 @@ use leptos::prelude::*;
 use serde_json::json;
 use wasm_bindgen_futures::spawn_local;
 
-#[derive(Clone)]
-struct Entry {
+#[derive(Clone, PartialEq)]
+pub struct Entry {
     time: String,
     tag: &'static str,
     message: String,
@@ -39,15 +39,30 @@ pub fn Status(
     w: Workspace,
     query: RwSignal<String>,
     health_result: Callback<Result<(), String>>,
+    entries: RwSignal<Vec<Entry>>,
 ) -> impl IntoView {
     let result = RwSignal::new(None::<Result<Health, String>>);
-    let entries = RwSignal::new(Vec::<Entry>::new());
     let pending = RwSignal::new(false);
     let t = move |key: &str| w.t(&format!("affinityStatus.{key}"));
     let matches = move |values: Vec<String>| {
         let q = query.get().trim().to_lowercase();
         q.is_empty() || values.iter().any(|s| s.to_lowercase().contains(&q))
     };
+    let filtered = Memo::new(move |_| {
+        let q = query.get().trim().to_lowercase();
+        let all = q.is_empty() || t("eventStream").to_lowercase().contains(&q);
+        entries.with(|items| {
+            items
+                .iter()
+                .filter(|e| {
+                    all || e.time.contains(&q)
+                        || e.tag.contains(&q)
+                        || e.message.to_lowercase().contains(&q)
+                })
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
     let check = move || {
         if pending.get_untracked() {
             return;
@@ -57,10 +72,11 @@ pub fn Status(
         log(entries, "info", t("checking"));
         spawn_local(async move {
             let reply = call::<Health>("affinity_health", json!({})).await;
-            if result.is_disposed() {
+            // The log belongs to the window. A late reply may finish its entry
+            // after navigation, but must never overwrite a newer screen's state.
+            if entries.is_disposed() {
                 return;
             }
-            health_result.run(reply.as_ref().map(|_| ()).map_err(Clone::clone));
             match &reply {
                 Ok(health) => {
                     log(
@@ -74,6 +90,10 @@ pub fn Status(
                 }
                 Err(e) => log(entries, "warn", e.clone()),
             }
+            if result.is_disposed() {
+                return;
+            }
+            health_result.run(reply.as_ref().map(|_| ()).map_err(Clone::clone));
             result.set(Some(reply));
             pending.set(false);
         });
@@ -124,9 +144,20 @@ pub fn Status(
         let Ok(health) = reply else {
             return connection.into_any();
         };
-        let access=match health.access{
-            Ok(data)=>data,
-            Err(e)=>return view!{ {connection}<section class="affinity-status-card"><h2>{t("permissions")}</h2><p class="affinity-status-error">{e}</p></section> }.into_any()
+        let access = match health.access {
+            Ok(data) => data,
+            Err(e) => {
+                let show = matches(vec![t("permissions"), e.clone()]);
+                return view! {
+                    {connection}
+                    <section class="affinity-status-card" hidden=!show>
+                        <h2>{t("permissions")}</h2>
+                        <p class="affinity-status-error">{e}</p>
+                    </section>
+                    <p class="affinity-status-note">{t("scopeNote")}</p>
+                }
+                .into_any();
+            }
         };
         let permissions = [
             ("fileSystem", Some(access.permissions.file_system)),
@@ -162,10 +193,11 @@ pub fn Status(
             <button class="gh-btn" id="affinity-status-refresh" disabled=move ||pending.get() on:click=move |_|check()>{move ||t("refresh")}</button>
           </div>
           <div id="affinity-status-content" aria-live="polite">{render}</div>
-          <details class="event-stream affinity-status-events" hidden=move ||!matches(vec![t("eventStream")])>
+          <details class="event-stream affinity-status-events" hidden=move ||filtered.with(Vec::is_empty)
+            open=move ||query.with(|q|!q.trim().is_empty())>
             <summary>{move ||t("eventStream")}</summary>
             <div class="event-log" id="affinity-status-log">
-             {move ||entries.get().into_iter().map(|e|view!{<div class="event-line"><span class="t">{e.time}</span><span class=format!("tag-{}",e.tag)>{e.tag.to_uppercase()}</span><span class="msg">{e.message}</span></div>}).collect_view()}
+             {move ||filtered.get().into_iter().map(|e|view!{<div class="event-line"><span class="t">{e.time}</span><span class=format!("tag-{}",e.tag)>{e.tag.to_uppercase()}</span><span class="msg">{e.message}</span></div>}).collect_view()}
             </div>
           </details>
          </div>
