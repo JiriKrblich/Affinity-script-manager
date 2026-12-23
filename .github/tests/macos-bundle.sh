@@ -28,10 +28,30 @@ cleanup() {
   python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$installed"
 }
 trap cleanup EXIT
+app="$installed/$name.app"
+previous=${ASM_PREVIOUS_MAC_APP:-}
+if [[ -n $previous ]]; then
+  # Mimic replacing a complete .app, never merging Electron's Frameworks
+  # and Resources into the new bundle. Operate only on a temporary copy.
+  mkdir "$installed/backup"
+  signed=false
+  if codesign --display "$previous" >/dev/null 2>&1; then
+    codesign --verify --deep --strict "$previous"
+    signed=true
+  else
+    echo "No readable signature on the Electron fixture. Comparing its restored files without launching it." >&2
+  fi
+  ditto "$previous" "$app"
+  old_info="$app/Contents/Info.plist"
+  old_version=$(plutil -extract CFBundleShortVersionString raw -o - "$old_info")
+  [[ $(plutil -extract CFBundleIdentifier raw -o - "$old_info") == com.example.affinityscriptmanager ]]
+  [[ -f "$app/Contents/Resources/app.asar" && "$old_version" != "$version" ]]
+  mv "$app" "$installed/backup/"
+fi
+
 hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$image" >/dev/null
 attached=true
 [[ $(readlink "$mount/Applications") == /Applications ]] || { echo "Missing Applications shortcut" >&2; exit 1; }
-app="$installed/$name.app"
 ditto "$mount/$name.app" "$app"
 hdiutil detach "$mount" >/dev/null
 attached=false
@@ -71,3 +91,13 @@ done
 unexpected=$(find "$app" \( -iname '*Electron*' -o -iname '*.asar' -o -name node_modules -o -name '*.js' -o -name '*.node' \) -print)
 [[ -z $unexpected ]] || { echo "Unexpected runtime files: $unexpected" >&2; exit 1; }
 echo "Verified $target DMG, copied app, icon, identity, version, architecture and local signature."
+
+if [[ -n $previous ]]; then
+  mv "$app" "$installed/preview.app"
+  mv "$installed/backup/$name.app" "$app"
+  if $signed; then codesign --verify --deep --strict "$app"; fi
+  check_key CFBundleShortVersionString "$old_version"
+  diff --no-dereference -qr "$previous" "$app"
+  [[ ! -e "$app/Contents/MacOS/affinity-script-manager" ]]
+  echo "Replaced a temporary copy of Electron $old_version with Tauri $version and restored the original bundle."
+fi

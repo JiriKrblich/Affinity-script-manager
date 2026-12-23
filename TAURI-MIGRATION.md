@@ -257,6 +257,9 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 
 ## Záznam ověření
 
+- Revize `aae94b3`, zdrojový archiv bez manifestů npm a Electronu, sdílená mezipaměť Carga. `bash build.sh all` vytvořil pro macOS tři DMG verze 2.0.0-alpha.1. Intel 10 995 400 B, Apple Silicon 10 578 457 B, univerzální 19 858 668 B. Všechny prošly kontrolou obrazu, kopie aplikace, identifikátoru, verze, architektur, ikony, lokálního podpisu, hardened runtime a nepřítomnosti souborů Electronu. Kontrola odmítla balíček Intel předložený jako ARM64. Čtyři testy obsahu UI a oprávnění prošly s optimalizovaným výstupem Trunku.
+- Test `.github/tests/macos-bundle.sh` s `ASM_PREVIOUS_MAC_APP` nahradil v dočasné složce kopii Electronu 1.4.2 a obnovil původní aplikaci. Porovnání souborů a symbolických odkazů prošlo pro všechny tři DMG. Původní Intel aplikace byla nepodepsaná, ARM64 měla místní podpis. Test nespouštěl aplikace ani neměnil uživatelský profil. Chybí ověření běhu po výměně, podpis Developer ID a notarizace.
+
 - V izolovaném Ubuntu ARM64 bez připojení k Affinity předalo okno GTK přes X11 tři soubory do skutečného okna Tauri. Soubor JS s diakritikou a CRLF, samostatný archiv a kolekce nabídly čtyři položky. Po odebrání Hello hlásil dialog 2/3 a jednu duplicitu. Opakování po místní úpravě uložilo 1/4, ukázalo tři duplicity a zachovalo upravený skript. Všechny originály zůstaly shodné po bajtech. Při třetím přetažení ověřil AT-SPI skryté pozadí a XTest zavřel dialog klávesou Escape. Test pokračoval do editoru a pak teprve zapnul místní simulaci MCP. Spuštěno nad vývojovou binárkou. V CI se test spouští nad AppImage. Výběr přes nativní dialog byl ověřen na macOS, samostatný požadavek přetažení na všech třech OS zůstává otevřený.
 - Na Ubuntu ARM64 prošlo všech 16 testů profilu včetně souběžného zápisu dvou procesů, restartu po pádu a zveřejnění importu bez přepsání existujícího adresáře.
 

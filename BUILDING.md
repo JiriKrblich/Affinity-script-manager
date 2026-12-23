@@ -58,6 +58,13 @@ done
 
 The check mounts each image read-only, copies the app to a temporary directory, detaches the image and verifies the copy. It checks the bundle identifier, version, icon, CPU architectures, hardened runtime, signature and absence of Electron runtime files. It does not launch the app or replace an installation in Applications. Local verification does not establish notarization.
 
+To test replacing an Electron bundle and restoring it at the same path, pass the previous application as a fixture. The script works on temporary copies, checks the restored directory tree without following framework symlinks, and verifies the previous signature when present. This covers bundle replacement only. Launch and profile compatibility still need runtime checks.
+
+```sh
+ASM_PREVIOUS_MAC_APP="$PWD/dist/mac-arm64/Script Manager for Affinity.app" \
+  bash .github/tests/macos-bundle.sh universal-apple-darwin
+```
+
 Both Linux runners open the AppImage in extraction mode under Xvfb with a temporary profile and an isolated network namespace. The test runs as the runner user. Under Xvfb, GTK and XTest drag a JavaScript file and both Affinity archive types into the window three times, cancelling the last drop with Escape. AT-SPI checks selection, duplicate summaries, preservation of local edits and originals, the disconnected status and an editable JavaScript field. Run this drag test only in a private Xvfb session because it moves the pointer. When the runner can access /dev/fuse, a second launch verifies a live FUSE mount. Desktop integration and GPU acceleration require a separate check.
 
 Windows x64 and ARM64 use separate hosted runners. Each job checks the Rust host, installs its NSIS package into a unique directory containing spaces, verifies the installed PE architecture and opens Code Editor through Windows UI Automation. The silent installation test is restricted to disposable GitHub-hosted runners. An upgrade from Electron and rollback still need separate testing.
