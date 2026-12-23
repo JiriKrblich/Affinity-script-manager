@@ -41,7 +41,7 @@ pub fn Editor(
             let _ = area.set_attribute("autocorrect", "off");
             let _ = area.set_attribute("autocapitalize", "off");
             request_animation_frame(move || {
-                if !area.is_connected() || area.disabled() {
+                if !area.is_connected() || area.read_only() {
                     return;
                 }
                 let _ = area.set_selection_range(0, 0);
@@ -169,6 +169,10 @@ pub fn Editor(
             close();
             return;
         }
+        // Native readonly prevents typing but not programmatic range edits.
+        if busy.get_untracked() {
+            return;
+        }
         let command = ev.meta_key() || ev.ctrl_key();
         let comment = command && (ev.key() == "/" || ev.code() == "Slash");
         let plain_edit =
@@ -252,7 +256,7 @@ pub fn Editor(
             style=move ||prefs.with(|p|format!("--code-size:{}px;--tab-size:{}",p.size,p.tab_size))>
             <pre node_ref=backdrop aria-hidden="true">{paint}</pre>
             <textarea node_ref=input aria-label="JavaScript" spellcheck="false" autocomplete="off"
-                disabled=move ||busy.get()
+                readonly=move ||busy.get()
                 on:compositionstart=move |_|composing.set(true)
                 on:compositionend=move |_|{update();composing.set(false);}
                 on:input=move |_|update() on:keydown=key on:scroll=move |_|sync()></textarea>

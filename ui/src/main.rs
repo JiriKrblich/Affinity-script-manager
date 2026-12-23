@@ -732,7 +732,7 @@ fn App() -> impl IntoView {
                       <div class="editor-header">
                         <button class="gh-btn compact" id="ed-back" title=move ||w.t("nav.myScripts") on:click=move |_|navigate.run("local")>{icon("back",15)}</button>
                         <div class="editor-filename new"><span class="ed-dirty">{move ||if dirty.get(){"•"}else{""}}</span>
-                          <input node_ref=name_input type="text" placeholder=move||format!("{}.js",w.t("rename.fileName")) aria-label=move||w.t("rename.fileName") prop:value=move ||filename.get() disabled=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
+                          <input node_ref=name_input type="text" placeholder=move||format!("{}.js",w.t("rename.fileName")) aria-label=move||w.t("rename.fileName") prop:value=move ||filename.get() readonly=move ||busy.get() on:input=move |ev|{filename.set(event_target_value(&ev));}/>
                         </div>
                         <div class="editor-file-actions">
                         <Show when=move||edited_file.with(Option::is_some)>
