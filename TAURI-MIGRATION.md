@@ -573,3 +573,9 @@ Každá ze čtyř knihoven si samostatně pamatuje výběr i zavřený detail. P
 Na Ubuntu ARM64 reprodukoval test `check_appearance` na původním sestavení dostupný výběr odstínu i po přechodu na světlý motiv. Po opravě prošel v izolovaném WebKitGTK s `ASM_TEST_DROP=1`. Ověřil výchozí tmavý motiv Midnight bez skla, výběr Ink klávesnicí, zapnutí skla, skrytí odstínu ve světlém režimu a zachování Ink při návratu včetně hodnot uložených na disku.
 
 V macOS WKWebView bylo na vzorku 64 řádků obecných nastavení v osmi jazycích při zvětšení 100, 125, 150 a 200 % ověřeno pět různých tmavých pozadí a jedno světlé, skrytí odstínu a šířka přepínačů. Žádný řádek nepřetékal. Test stylů přepínačů, barevných tlačítek a detailů se sklem a bez něj prošel ve dvou motivech. Kontrola WebView2 zůstává otevřená.
+
+### První spuštění Electronu před vznikem zámku
+
+Původní aplikace vytvoří MyScripts před zápisem konfigurace a při relativní cestě použije výchozí složku. Na macOS test `startup_before_storage_lock_protects_default_library` se samostatnou kopií testovacího procesu pod názvem staré aplikace před opravou dovolil zápis bez config.json. Po opravě rozpozná sdílenou výchozí složku i před vznikem zámku Chromium. Když je konfigurace rozepsaná a původní aplikace běží, dočasně odmítne i zápisy do neznámých složek. Jakmile je platná, blokuje jen sdílené cesty. Nejde o společný zámek obou aplikací. Spuštění staré verze mezi poslední kontrolou a zápisem zůstává možné.
+
+Prošlo 120 testů asm-core včetně kontrol s původními archivy a druhým svazkem, dva testy překladů, formátování a Clippy pro asm-core.

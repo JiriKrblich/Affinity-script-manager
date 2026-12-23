@@ -60,13 +60,19 @@ fn running(root: &Path) -> io::Result<bool> {
 
 fn shared(root: &Path, dir: &Path) -> io::Result<bool> {
     let config = crate::profile::read_json(&root.join("config.json"))?;
-    let primary = crate::relocation::native::primary(root, &config);
+    // Electron normalizes invalid or relative script directories to its default.
+    let primary = config["scriptsDirectory"]
+        .as_str()
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| root.join("MyScripts"));
     let watched = config["watchedFolders"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|v| v.as_str())
-        .map(PathBuf::from);
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute());
     let target = dir.canonicalize()?;
     Ok(std::iter::once(primary)
         .chain(watched)
@@ -126,13 +132,15 @@ fn starting() -> io::Result<bool> {
 pub(crate) fn check(dir: &Path) -> io::Result<()> {
     for root in PROFILES.get().into_iter().flatten() {
         let active = running(root)?;
-        if !active && !root.join("config.json").is_file() {
-            continue;
-        }
         let overlap = match shared(root, dir) {
             Ok(value) => value,
-            Err(_) if !active => continue,
-            Err(error) => return Err(error),
+            // At first launch Electron creates MyScripts before writing config.json.
+            Err(e) if !active && e.kind() == io::ErrorKind::NotFound => {
+                crate::relocation::native::same(&root.join("MyScripts"), dir)
+            }
+            // A partial config can hide a custom watched directory. Wait for the
+            // older application to finish writing it before deciding it is safe.
+            Err(_) => true,
         };
         if overlap && (active || starting()?) {
             return Err(io::Error::new(
@@ -198,6 +206,63 @@ mod tests {
         for sub in ["MyScripts", "other"] {
             assert!(!shared(root, &root.join(sub)).unwrap());
         }
+    }
+
+    #[test]
+    fn startup_before_storage_lock_protects_default_library() {
+        const CHILD: &str = "ASM_TEST_LEGACY_STARTUP";
+        if let Some(path) = std::env::var_os(CHILD) {
+            let root = PathBuf::from(path);
+            register(vec![root.clone()]).unwrap();
+            let config = root.join("config.json");
+            let scripts = root.join("MyScripts");
+            let other = root.join("other");
+            assert!(starting().unwrap());
+            assert!(!running(&root).unwrap());
+            for data in [None, Some(r#"{"scriptsDirectory":"relative"}"#), Some("{")] {
+                if let Some(json) = data {
+                    fs::write(&config, json).unwrap();
+                }
+                assert_eq!(
+                    check(&scripts).unwrap_err().kind(),
+                    io::ErrorKind::WouldBlock,
+                    "configuration: {data:?}"
+                );
+                if data == Some("{") {
+                    assert_eq!(check(&other).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+                } else {
+                    check(&other).unwrap();
+                }
+            }
+            crate::profile::atomic_json(&config, &serde_json::json!({"scriptsDirectory": other}))
+                .unwrap();
+            check(&scripts).unwrap();
+            assert_eq!(check(&other).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+            return;
+        }
+
+        // Exercise process discovery without opening Electron or any user profile.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for dir in ["resources", "MyScripts", "other"] {
+            fs::create_dir(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("resources/app.asar"), "").unwrap();
+        let binary = root.join(format!(
+            "Script Manager for Affinity{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        fs::copy(std::env::current_exe().unwrap(), &binary).unwrap();
+        let child = std::process::Command::new(binary)
+            .args([
+                "--exact",
+                "legacy::tests::startup_before_storage_lock_protects_default_library",
+            ])
+            .env(CHILD, root)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
     }
 
     #[test]
