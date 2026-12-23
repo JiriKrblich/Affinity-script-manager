@@ -62,7 +62,22 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
             assert_eq!(path.metadata().unwrap().len(), 0);
             continue;
         }
-        match path.extension().and_then(|v| v.to_str()) {
+        let extension = path.extension().and_then(|v| v.to_str());
+        if matches!(extension, Some("js" | "html" | "wasm")) {
+            let bytes = fs::read(&path).unwrap();
+            for probe in [
+                "Application.shortVersion",
+                "Environment.fileSystemRoots",
+                "Document.current.sessionUuid",
+            ] {
+                assert!(
+                    memchr::memmem::find(&bytes, probe.as_bytes()).is_none(),
+                    "Native MCP probe {probe} found in {}",
+                    path.display()
+                );
+            }
+        }
+        match extension {
             Some("js") => {
                 js += 1;
                 assert_eq!(path.parent(), Some(dir.as_path()));

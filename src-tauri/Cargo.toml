@@ -25,3 +25,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"
 asm-affinity = { path = "../affinity" }
 
 tempfile = "3"
+
+[dev-dependencies]
+memchr = "2"

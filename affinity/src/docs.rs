@@ -27,7 +27,7 @@ impl Bridge {
     }
 
     pub async fn sdk_version(&self) -> Result<String> {
-        let output=self.execute("const { Application } = require('/application.js'); console.log(Application.shortVersion);").await?;
+        let output = self.execute(super::probes::VERSION).await?;
         let version = output.trim();
         if !docs::valid_version(version) {
             return Err("Affinity did not return a usable version".into());

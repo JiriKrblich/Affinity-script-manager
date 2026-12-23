@@ -16,6 +16,7 @@ dependencies = [
  "asm-affinity",
  "asm-core",
  "futures-util",
+ "memchr",
  "notify",
  "open",
  "reqwest",

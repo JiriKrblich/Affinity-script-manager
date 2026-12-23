@@ -62,3 +62,12 @@ bash scripts/windows-arm64-cross.sh
 ```
 
 The script separates compilation from packaging so it can include the ARM64 WebView2 loader generated during compilation. It extracts the NSIS payload to verify both PE architectures and compares the packaged DLL with the build output. Use a clean target directory for this check. The unsigned installer still needs testing on Windows. The native Windows workflow uses MSVC and a statically linked loader.
+
+### Affinity MCP probes
+
+The Rust client keeps three fixed read-only requests in `affinity/src/probes.rs`.
+Affinity runs their payloads through `execute_script` to report the application
+version, MCP permissions and current document UUID. The MCP server version
+describes the bridge. Preview rendering requires the document UUID.
+After building the UI, run `cargo test -p affinity-script-manager --test packaging -- --include-ignored`
+to check that these payloads stay out of HTML, generated bindings and WASM.

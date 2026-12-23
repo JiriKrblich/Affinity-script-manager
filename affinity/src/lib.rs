@@ -1,5 +1,6 @@
 //! Single-flight client for Affinity's local MCP SSE transport.
 mod docs;
+mod probes;
 use eventsource_stream::Eventsource;
 use futures_util::{StreamExt, stream::BoxStream};
 use reqwest::{Client, Url, redirect::Policy};
@@ -356,7 +357,7 @@ impl Bridge {
     }
 
     pub async fn preview(&self) -> Result<Option<String>> {
-        let id=self.execute("const { Document } = require('/document'); console.log(Document.current ? Document.current.sessionUuid : '');").await?;
+        let id = self.execute(probes::DOCUMENT_ID).await?;
         let id = id.trim();
         if id.is_empty() {
             return Ok(None);
@@ -372,9 +373,8 @@ impl Bridge {
 
     pub async fn health(&self) -> Result<asm_core::health::Health> {
         let started = std::time::Instant::now();
-        let probe = "const { Environment } = require('/environment.js'); const { Application } = require('/application.js'); console.log(JSON.stringify({ permissions: Environment.permissions, roots: Environment.fileSystemRoots, desktopPath: Application.userDesktopPath }));";
         let (reply, version) = self
-            .exchange("execute_script", json!({"script":probe}))
+            .exchange("execute_script", json!({"script":probes::ACCESS}))
             .await?;
         let access = if reply["isError"] == true {
             Err(text(&reply))
@@ -524,7 +524,8 @@ mod tests {
         if let Some(title) = titles.first() {
             assert!(!bridge.read(title).await.unwrap().is_empty());
         }
-        let version=bridge.execute("const { Application } = require('/application.js'); console.log(Application.shortVersion);").await.unwrap();
+        let version = bridge.sdk_version().await.unwrap();
+        println!("MCP {:?}, application {version}", health.version);
         assert!(version.trim().starts_with('3'));
         let preview = bridge.preview().await.unwrap();
         println!(
@@ -597,13 +598,22 @@ async fn live_library_capabilities() {
     let tools = reply["tools"].as_array().unwrap();
     for tool in tools {
         println!("{}", tool["name"]);
-        if tool["name"] == "save_script_to_library" {
+        if matches!(
+            tool["name"].as_str(),
+            Some(
+                "save_script_to_library"
+                    | "render_spread"
+                    | "execute_script"
+                    | "list_sdk_documentation"
+            )
+        ) {
             println!("{tool}");
         }
     }
-    assert!(
-        tools
-            .iter()
-            .any(|tool| tool["name"] == "save_script_to_library")
-    );
+    for required in ["save_script_to_library", "execute_script", "render_spread"] {
+        assert!(
+            tools.iter().any(|tool| tool["name"] == required),
+            "Missing {required}"
+        );
+    }
 }
