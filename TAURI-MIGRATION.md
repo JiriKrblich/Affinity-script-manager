@@ -686,3 +686,9 @@ Na macOS nové testovací ID zobrazilo bez výběru profilu 71 místních skript
 Po ručním přepnutí spouští test nainstalovaný program s prázdným cílovým profilem a vlastní hlavní i odpojenou sledovanou složkou v konfiguraci Electronu. Mezi spuštěními mění obsah externího skriptu a v editoru hledá novou verzi. V obou bězích kontroluje i kopii původního MyScripts a zachování cest. Na macOS prošel rozbor PowerShellu a test souborových kontrol s dočasnými profily včetně odmítnutí nesprávné cesty a nově vytvořené odpojené složky. Samotné WebView2 zatím není ověřeno.
 
 Na macOS nedoručilo automatizované tažení žádnou událost změny polohy ani na standardní systémové titulkové liště kontrolní aplikace. Test vlastní lišty proto zůstává neprůkazný.
+
+### Aktualizace z Electronu přes univerzální DMG
+
+Z čistého archivu zdrojů revize 4c47824 bez Node a npm vznikl univerzální DMG 2.0.0-alpha.1 s SHA-256 `81123fb0b46e2f49f9e38e47c117464c9aba2c6563ce21f8efc99bddbea9314e`. Při prvním použití staré sdílené mezipaměti před zavedením otisků bylo nutné přeložit znovu asm-core a asm-affinity pro obě architektury.
+
+Na macOS ARM64 test spustil dočasnou kopii Electronu 1.4.2, nahradil ji aplikací z DMG a ověřil automatický přenos skriptu, původní konfigurace i cesty k nedostupné sledované složce. Po obnovení původní aplikace se Electron znovu otevřel s nezměněným skriptem. Na ARM64 a x86_64 přes Rosettu prošly také testy čistého startu a importu z připraveného profilu. Ověřen je místní podpis a hardened runtime, nikoli Developer ID ani notarizace.

@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import tempfile
 
 
 def launch(command, home, ready):
@@ -64,23 +65,54 @@ def main():
             time.sleep(0.1)
         if sample.read_bytes() != original or locked(lock):
             raise RuntimeError("Legacy script changed or Chromium still holds the profile")
+        if stage == "before":
+            config = old / "config.json"
+            values = json.loads(config.read_text())
+            values["watchedFolders"] = [str(home / "Offline")]
+            config.write_text(json.dumps(values))
         print(f"Verified Electron startup {stage} replacement")
         return
 
     if stage not in ("arm64", "x86_64"):
         raise RuntimeError("Unexpected architecture")
     command = ["/usr/bin/arch", "-" + stage, str(app / "Contents/MacOS/affinity-script-manager")]
-    prefs = native / "preferences.json"
-    library = native / "MyScripts"
     if native.exists():
         raise RuntimeError("Expected an unused Tauri profile")
-    launch(command, home, lambda: prefs.is_file() and library.is_dir())
-    values = json.loads(prefs.read_text())
-    if values["appearance"] != "dark" or values["glass"] is not True:
-        raise RuntimeError("Incorrect macOS defaults")
-    if old.exists() and sample.read_bytes() != original:
-        raise RuntimeError("Preview changed the Electron library")
-    print(f"Verified installed {stage} WebView settings and library initialization")
+    if not old.exists():
+        prefs = native / "preferences.json"
+        library = native / "MyScripts"
+        launch(command, home, lambda: prefs.is_file() and library.is_dir())
+        values = json.loads(prefs.read_text())
+        if values["appearance"] != "dark" or values["glass"] is not True:
+            raise RuntimeError("Incorrect macOS defaults")
+        print(f"Verified installed {stage} WebView settings and library initialization")
+
+        # Also exercise a first upgrade on CI without a previous .app.
+        # Keep the new profile separate from the clean-install check.
+        home = Path(tempfile.mkdtemp(prefix="launch.", dir=app.parent))
+        support = home / "Library/Application Support"
+        old = support / old.name
+        native = support / native.name
+        sample = old / "MyScripts/Example.js"
+        sample.parent.mkdir(parents=True)
+        sample.write_bytes(original)
+        (old / "config.json").write_text(json.dumps({"watchedFolders": [str(home / "Offline")]}))
+
+    config = (old / "config.json").read_bytes()
+    pointer = native / "active-profile.json"
+    launch(command, home, pointer.is_file)
+    if json.loads(pointer.read_text()) != old.name:
+        raise RuntimeError("Electron profile not selected on upgrade")
+    imported = native / "import-1"
+    if ((imported / "MyScripts/Example.js").read_bytes() != original
+            or (imported / "config.electron.json").read_bytes() != config
+            or sample.read_bytes() != original
+            or (old / "config.json").read_bytes() != config):
+        raise RuntimeError("Upgrade changed the library or configuration")
+    migrated = json.loads((imported / "config.json").read_text())
+    if migrated["watchedFolders"] != [str(home / "Offline")] or (home / "Offline").exists():
+        raise RuntimeError("Missing watched folder was lost or created")
+    print(f"Verified automatic {stage} upgrade and preservation of the Electron profile")
 
 
 if __name__ == "__main__":
