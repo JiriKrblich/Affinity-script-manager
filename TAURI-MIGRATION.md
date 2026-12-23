@@ -4,6 +4,26 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 ## Stav po přechodu na Tauri
 
+### Lokální sestavení z revize `9e5fd8e`
+
+- macOS ARM64, x64 a Universal. Kontrola obrazu, místního podpisu, spuštění a převzetí skriptů i samostatných předvoleb. Intel běžel přes Rosettu. Developer ID a notarizace zůstávají otevřené.
+- Linux ARM64. Na Ubuntu 24.04 prošel test AppImage při rozbalení a přes FUSE. Ověřen editor, přetažení souborů, motivy, opětovné připojení MCP v izolované síti, obnova pěti obrazovek a automatická migrace.
+- Linux x64. Lokální křížový překlad Rustu pro GNU s knihovnami Ubuntu 24.04 x64. Experimentální AppImage vychází z rozložení AppDir pro ARM64 s nahrazenými binárkami, relativními cestami procesů WebKitu a runtime x86_64. Po rozbalení prošla kontrola architektury všech 205 ELF souborů. QEMU 10.2.1 spustilo obraz v režimu rozbalení, otevřelo editor a ověřilo obnovu pěti obrazovek, zachování nastavení a import skriptů po restartu. Nativní x64 a FUSE pro x64 dosud neověřeny. Pro standardní sestavení použít nativní linuxový runner.
+- WebKitGTK na obou architekturách hlásil v Xvfb nedostupné DRI3 a prvek GStreamer appsink. Testy neověřují přehrávání médií.
+- Windows x64 a ARM64. Křížový překlad na Linuxu, rozbalení NSIS, ověření PE architektury programu i WebView2Loader.dll. DLL se shodují s výstupem sestavení a v EXE se liší pouze tři bajty značky NSIS. Zavaděč ARM64 byl přibalen postupem ze `scripts/windows-arm64-cross.sh`. Nativní instalace, běh a podepisování ve Windows zůstávají otevřené.
+
+| Soubor | SHA-256 |
+| --- | --- |
+| `Script-Manager-2.0.0-alpha.1-Linux-arm64.AppImage` | `165fce5d9f836756821a3c421b1f5f73ed7e9aa25f28dad6e588b4ff134520df` |
+| `Script-Manager-2.0.0-alpha.1-Linux-x64.AppImage` | `0a70b88ab0f423374fed2e5c8c9377e03d2c9beb8547adb4a02ed2fcb68787a0` |
+| `Script-Manager-2.0.0-alpha.1-Windows-arm64.exe` | `b413566858b8e9bc5b341ac10eb796320ff9a666269b521e2778a149f6d8805d` |
+| `Script-Manager-2.0.0-alpha.1-Windows-x64.exe` | `576ecda853854bd1ea707b2b0196e7be58f3c906a4b9781ca753d8809a6215cd` |
+| `Script-Manager-2.0.0-alpha.1-macOS-arm64.dmg` | `e2199a7a5bc91156bf71b03f849db5186dedfc1c13cfc4bb60eadd232940fbf7` |
+| `Script-Manager-2.0.0-alpha.1-macOS-universal.dmg` | `86beb74381dfb740ca83a9376627df5ce618c7887dac47dcf9c11278fcc639c3` |
+| `Script-Manager-2.0.0-alpha.1-macOS-x64.dmg` | `51149a87774c32f7b07590180a246cb59b3fecd7b38a24a3b56e98f00e3741b1` |
+
+### Předchozí kontrola jediné knihovny
+
 Od revize `b93c0b3` se používá jediný pracovní prostor. Při prvním spuštění Rust automaticky převezme jednu knihovnu, včetně nastavení složek. Bez lokálních skriptů a složek má přednost zdroj s oblíbenými položkami či přidanými repozitáři před samotnými předvolbami. Starší výběr se zachová. Ruční přepínání v UI i IPC bylo odstraněno. Popisy přepínání níže platí pro historické verze.
 
 Univerzální sestavení pro macOS má 42,97 MiB a DMG 19,61 MiB. Na ARM64 a x86_64 přes Rosettu se ověřilo spuštění, automatický import skriptů i samostatné převzetí předvoleb bez místních skriptů. Na dočasné kopii prošla aktualizace z Electronu 1.4.2 a návrat zpět. Prošlo 243 testů, formátování a Clippy. Nové scénáře pro Linux a Windows zatím nebyly spuštěny. SHA-256 univerzálního DMG je `86beb74381dfb740ca83a9376627df5ce618c7887dac47dcf9c11278fcc639c3`.
