@@ -1,3 +1,4 @@
+use asm_core::ipc::CommandError;
 pub mod download;
 pub mod history;
 use asm_core::{
@@ -96,8 +97,9 @@ fn change(root: &Path, url: &str, remove: bool) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn repositories(app: AppHandle) -> Result<Vec<String>, String> {
-    sources(&crate::profiles::active(&app)?)
+pub fn repositories(app: AppHandle) -> Result<Vec<String>, CommandError> {
+    sources(&crate::profiles::active(&app).map_err(CommandError::Profile)?)
+        .map_err(CommandError::Catalog)
 }
 #[tauri::command]
 pub fn change_repository(
@@ -105,20 +107,27 @@ pub fn change_repository(
     service: State<'_, Service>,
     url: String,
     remove: bool,
-) -> Result<Vec<String>, String> {
-    service.change(&crate::profiles::active(&app)?, &url, remove)
+) -> Result<Vec<String>, CommandError> {
+    service
+        .change(
+            &crate::profiles::active(&app).map_err(CommandError::Profile)?,
+            &url,
+            remove,
+        )
+        .map_err(CommandError::Catalog)
 }
 #[tauri::command]
 pub async fn community_catalog(
     app: AppHandle,
     service: State<'_, Service>,
     refresh: bool,
-) -> Result<Catalog, String> {
-    let root = crate::profiles::active(&app)?;
+) -> Result<Catalog, CommandError> {
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
     service
         .catalog(&root, refresh)
         .await
         .map(|(catalog, _)| catalog)
+        .map_err(CommandError::Catalog)
 }
 
 async fn fetch_statistics(http: &Client) -> Option<Index> {
@@ -129,12 +138,13 @@ async fn fetch_statistics(http: &Client) -> Option<Index> {
 }
 
 #[tauri::command]
-pub async fn community_statistics(service: State<'_, Service>) -> Result<Snapshot, String> {
+pub async fn community_statistics(service: State<'_, Service>) -> Result<Snapshot, CommandError> {
     let mut cache = service.cache.lock().await;
-    let http = cache.http()?;
+    let http = cache.http().map_err(CommandError::Network)?;
     cache
         .statistics(Instant::now(), fetch_statistics(&http))
         .await
+        .map_err(CommandError::Catalog)
 }
 
 pub(crate) fn client() -> Result<Client, String> {

@@ -1,3 +1,4 @@
+use asm_core::ipc::CommandError;
 use asm_core::{
     import::{Fields, Item, Outcome, Report, native::Batch},
     library::Library,
@@ -36,22 +37,25 @@ impl Target {
 }
 
 #[tauri::command]
-pub fn open_target(app: AppHandle, target: Target, folder: Option<PathBuf>) -> Result<(), String> {
+pub fn open_target(
+    app: AppHandle,
+    target: Target,
+    folder: Option<PathBuf>,
+) -> Result<(), CommandError> {
     match target.url() {
         Some(url) => open::that(url),
         None => {
             let directory = match folder {
                 Some(folder) => asm_core::watched::native::resolve_folder(
-                    &crate::profiles::active(&app)?,
+                    &crate::profiles::active(&app).map_err(CommandError::Profile)?,
                     &folder,
-                )
-                .map_err(|e| e.to_string())?,
-                None => crate::profiles::library_path(&app)?,
+                )?,
+                None => crate::profiles::library_path(&app).map_err(CommandError::Profile)?,
             };
             open::that(directory)
         }
     }
-    .map_err(|e| e.to_string())
+    .map_err(CommandError::from)
 }
 
 #[derive(Default)]
@@ -92,9 +96,9 @@ pub fn drop_event(window: &tauri::Window, event: &WindowEvent) {
 pub async fn pick_scripts(
     state: State<'_, Imports>,
     dropped: Option<u32>,
-) -> Result<Option<(u64, Vec<Item>)>, String> {
+) -> Result<Option<(u64, Vec<Item>)>, CommandError> {
     let paths = if let Some(ticket) = dropped {
-        state.take_drop(ticket)?
+        state.take_drop(ticket).map_err(CommandError::Import)?
     } else {
         rfd::AsyncFileDialog::new()
             .add_filter("Scripts", &["js", "afscript", "afscripts"])
@@ -110,9 +114,13 @@ pub async fn pick_scripts(
     }
     let batch = tauri::async_runtime::spawn_blocking(move || Batch::read(paths))
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| CommandError::Worker(e.to_string()))?
+        .map_err(CommandError::Import)?;
     let items = batch.items();
-    let mut slot = state.current.lock().map_err(|_| "Import unavailable")?;
+    let mut slot = state
+        .current
+        .lock()
+        .map_err(|_| CommandError::Worker("Import unavailable".into()))?;
     slot.0 += 1;
     slot.1 = Some(batch);
     Ok(Some((slot.0, items)))
@@ -139,14 +147,14 @@ pub fn close_import(
     id: u64,
     editor: Option<usize>,
     fields: Option<Fields>,
-) -> Result<Option<(String, String)>, String> {
-    let batch = take(&state, id)?;
+) -> Result<Option<(String, String)>, CommandError> {
+    let batch = take(&state, id).map_err(CommandError::Import)?;
     let batch = match fields.filter(|_| editor.is_some()) {
         Some(values) => match batch.edited(values) {
             Ok(edited) => edited,
             Err(e) => {
                 restore(&state, id, batch);
-                return Err(e);
+                return Err(CommandError::Import(e));
             }
         },
         None => batch,
@@ -162,9 +170,9 @@ pub async fn save_import(
     id: u64,
     selection: Vec<usize>,
     fields: Option<Fields>,
-) -> Result<Vec<Report>, String> {
-    let root = crate::profiles::library_path(&app)?;
-    let batch = take(&state, id)?;
+) -> Result<Vec<Report>, CommandError> {
+    let root = crate::profiles::library_path(&app).map_err(CommandError::Profile)?;
+    let batch = take(&state, id).map_err(CommandError::Import)?;
     let single = fields.is_some();
     let (original, result) = tauri::async_runtime::spawn_blocking(move || {
         let save = || {
@@ -178,7 +186,7 @@ pub async fn save_import(
         (batch, result)
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| CommandError::Worker(e.to_string()))?;
     if single
         && !result
             .as_ref()
@@ -186,7 +194,7 @@ pub async fn save_import(
     {
         restore(&state, id, original);
     }
-    result
+    result.map_err(CommandError::Import)
 }
 
 #[cfg(test)]

@@ -167,3 +167,52 @@ fn webview_permissions_are_local_and_minimal() {
         }
     }
 }
+
+#[test]
+fn fallible_commands_use_shared_errors() {
+    use syn::{GenericArgument, Item, PathArguments, ReturnType, Type};
+
+    let mut checked = 0;
+    for file in files(&root().join("src-tauri/src")) {
+        if file.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let source = syn::parse_file(&fs::read_to_string(file).unwrap()).unwrap();
+        for item in source.items {
+            let Item::Fn(function) = item else { continue };
+            if !function.attrs.iter().any(|a| {
+                a.path()
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.ident == "command")
+            }) {
+                continue;
+            }
+            let name = &function.sig.ident;
+            // These commands return a value or unit directly.
+            if matches!(
+                name.to_string().as_str(),
+                "message" | "protect_editor" | "docs_begin" | "docs_cancel" | "docs_progress"
+            ) {
+                continue;
+            }
+            let ReturnType::Type(_, output) = &function.sig.output else {
+                panic!("{name} has no result")
+            };
+            let Type::Path(path) = output.as_ref() else {
+                panic!("{name} must return Result")
+            };
+            let result = path.path.segments.last().unwrap();
+            assert!(result.ident == "Result", "{name} must return Result");
+            let PathArguments::AngleBracketed(args) = &result.arguments else {
+                panic!("{name} has no error type")
+            };
+            assert!(
+                matches!(args.args.last(), Some(GenericArgument::Type(Type::Path(t))) if t.path.is_ident("CommandError")),
+                "{name} must return CommandError"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 49, "Only found {checked} fallible commands");
+}

@@ -136,23 +136,28 @@ pub async fn community_script(
     version: String,
     action: Action,
     previous: Option<metadata::Script>,
-) -> Result<Receipt, String> {
-    let root = crate::profiles::active(&app)?;
+) -> Result<Receipt, CommandError> {
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
     let (entry, pin, http) = {
-        let (catalog, mut cache) = service.catalog(&root, false).await?;
+        let (catalog, mut cache) = service
+            .catalog(&root, false)
+            .await
+            .map_err(CommandError::Catalog)?;
         let entry = catalog
             .entries
             .into_iter()
             .find(|e| {
                 e.source == source && e.id == id && e.version == version && e.problem.is_none()
             })
-            .ok_or("Script changed or unavailable. Refresh Community.")?;
+            .ok_or_else(|| {
+                CommandError::Catalog("Script changed or unavailable. Refresh Community.".into())
+            })?;
         let pin = cache
             .index
             .as_ref()
             .and_then(|(_, idx)| idx.lookup(&entry))
             .cloned();
-        (entry, pin, cache.http()?)
+        (entry, pin, cache.http().map_err(CommandError::Network)?)
     };
     transfer(
         &entry,
@@ -173,6 +178,7 @@ pub async fn community_script(
         },
     )
     .await
+    .map_err(CommandError::Catalog)
 }
 
 async fn transfer(

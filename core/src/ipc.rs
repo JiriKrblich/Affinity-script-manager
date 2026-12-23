@@ -12,6 +12,11 @@ pub enum CommandError {
     PermissionDenied(String),
     AlreadyExists(String),
     InvalidInput(String),
+    Catalog(String),
+    Network(String),
+    Import(String),
+    Sharing(String),
+    Documentation(String),
     Storage(String),
 }
 
@@ -26,6 +31,11 @@ impl CommandError {
             | Self::PermissionDenied(s)
             | Self::AlreadyExists(s)
             | Self::InvalidInput(s)
+            | Self::Catalog(s)
+            | Self::Network(s)
+            | Self::Import(s)
+            | Self::Sharing(s)
+            | Self::Documentation(s)
             | Self::Storage(s) => s,
         }
     }

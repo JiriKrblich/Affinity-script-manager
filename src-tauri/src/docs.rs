@@ -1,5 +1,6 @@
 use asm_affinity::Bridge;
 use asm_core::docs::{self, Hit, Snapshot, cache};
+use asm_core::ipc::CommandError;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -144,11 +145,12 @@ pub fn docs_progress(state: State<'_, Service>) -> (usize, usize) {
 pub async fn docs_list(
     app: AppHandle,
     bridge: State<'_, Bridge>,
-) -> Result<(Vec<String>, Option<String>), String> {
+) -> Result<(Vec<String>, Option<String>), CommandError> {
     match bridge.sdk_titles().await {
         Ok(list) => Ok((list, None)),
         Err(e) => {
-            let s = cache::load(&crate::profiles::active(&app)?).ok_or(e)?;
+            let s = cache::load(&crate::profiles::active(&app).map_err(CommandError::Profile)?)
+                .ok_or(CommandError::Affinity(e))?;
             Ok((
                 s.topics.into_iter().map(|t| t.title).collect(),
                 Some(s.version),
@@ -161,12 +163,17 @@ pub async fn docs_read(
     app: AppHandle,
     bridge: State<'_, Bridge>,
     title: String,
-) -> Result<(String, Option<String>), String> {
+) -> Result<(String, Option<String>), CommandError> {
     let (content, cached) = match bridge.sdk_topic(&title).await {
         Ok(text) => (text, None),
         Err(e) => {
-            let s = cache::load(&crate::profiles::active(&app)?).ok_or_else(|| e.clone())?;
-            let topic = s.topics.into_iter().find(|t| t.title == title).ok_or(e)?;
+            let s = cache::load(&crate::profiles::active(&app).map_err(CommandError::Profile)?)
+                .ok_or_else(|| CommandError::Affinity(e.clone()))?;
+            let topic = s
+                .topics
+                .into_iter()
+                .find(|t| t.title == title)
+                .ok_or(CommandError::Affinity(e))?;
             (topic.content, Some(s.version))
         }
     };
@@ -179,12 +186,13 @@ pub async fn docs_search(
     state: State<'_, Service>,
     query: String,
     ticket: u32,
-) -> Result<(Vec<Hit>, Option<String>), String> {
-    let root = crate::profiles::active(&app)?;
+) -> Result<(Vec<Hit>, Option<String>), CommandError> {
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
     let (snapshot, offline) = state
         .jobs
         .run(ticket, state.complete(&bridge, &root))
-        .await?;
+        .await
+        .map_err(CommandError::Documentation)?;
     Ok((
         snapshot.search(&query),
         offline.then(|| snapshot.version.clone()),
@@ -196,14 +204,17 @@ pub async fn docs_export(
     bridge: State<'_, Bridge>,
     state: State<'_, Service>,
     ticket: u32,
-) -> Result<Option<(String, bool)>, String> {
-    let root = crate::profiles::active(&app)?;
+) -> Result<Option<(String, bool)>, CommandError> {
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
     let (snapshot, offline) = state
         .jobs
         .run(ticket, state.complete(&bridge, &root))
-        .await?;
-    if crate::profiles::active(&app)? != root {
-        return Err("Profile changed during SDK export".into());
+        .await
+        .map_err(CommandError::Documentation)?;
+    if crate::profiles::active(&app).map_err(CommandError::Profile)? != root {
+        return Err(CommandError::Profile(
+            "Profile changed during SDK export".into(),
+        ));
     }
     let Some(path) = rfd::AsyncFileDialog::new()
         .add_filter("Markdown", &["md"])
@@ -217,7 +228,7 @@ pub async fn docs_export(
     if path.extension().is_none() {
         path.set_extension("md");
     }
-    export(&path, &snapshot)?;
+    export(&path, &snapshot).map_err(CommandError::Storage)?;
     Ok(Some((snapshot.version.clone(), offline)))
 }
 fn export(path: &Path, snapshot: &Snapshot) -> Result<(), String> {

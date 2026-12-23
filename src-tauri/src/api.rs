@@ -4,6 +4,7 @@ use asm_core::api::{
     parser::{MODULES, Modules},
     store,
 };
+use asm_core::ipc::CommandError;
 use std::path::Path;
 use tauri::{AppHandle, State};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -49,12 +50,16 @@ pub async fn api_status(
     app: AppHandle,
     bridge: State<'_, Bridge>,
     monitor: State<'_, Monitor>,
-) -> Result<(Status, Option<String>), String> {
+) -> Result<(Status, Option<String>), CommandError> {
     let _guard = monitor.0.lock().await;
-    let root = crate::profiles::active(&app)?;
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
     match sync(&root, &bridge).await {
         Ok(status) => Ok((status, None)),
-        Err(error) => Ok((store::status(&store::load(&root)?, None)?, Some(error))),
+        Err(error) => Ok((
+            store::status(&store::load(&root).map_err(CommandError::Storage)?, None)
+                .map_err(CommandError::Storage)?,
+            Some(error),
+        )),
     }
 }
 #[tauri::command]
@@ -62,13 +67,22 @@ pub async fn scan_compatibility(
     app: AppHandle,
     bridge: State<'_, Bridge>,
     version: String,
-) -> Result<Scan, String> {
-    let root = crate::profiles::active(&app)?;
-    let status = store::status(&store::load(&root)?, Some(&version))?;
+) -> Result<Scan, CommandError> {
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
+    let status = store::status(
+        &store::load(&root).map_err(CommandError::Storage)?,
+        Some(&version),
+    )
+    .map_err(CommandError::Storage)?;
     if status.current_version.as_deref() != Some(&version) {
-        return Err("Refresh API changes before scanning".into());
+        return Err(CommandError::InvalidInput(
+            "Refresh API changes before scanning".into(),
+        ));
     }
-    bridge.scan_compatibility(&status).await
+    bridge
+        .scan_compatibility(&status)
+        .await
+        .map_err(CommandError::Affinity)
 }
 #[cfg(test)]
 mod tests {

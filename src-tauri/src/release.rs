@@ -1,4 +1,5 @@
 use crate::community::{client, json_file};
+use asm_core::ipc::CommandError;
 use semver::Version;
 
 const LATEST: &str =
@@ -25,9 +26,11 @@ fn newer(bytes: &[u8], current: &str) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub async fn check_updates() -> Result<Option<String>, String> {
-    let bytes = json_file(&client()?, LATEST).await.map_err(|e| e.detail)?;
-    newer(&bytes, env!("CARGO_PKG_VERSION"))
+pub async fn check_updates() -> Result<Option<String>, CommandError> {
+    let bytes = json_file(&client().map_err(CommandError::Network)?, LATEST)
+        .await
+        .map_err(|e| CommandError::Network(e.detail))?;
+    newer(&bytes, env!("CARGO_PKG_VERSION")).map_err(CommandError::InvalidInput)
 }
 
 #[cfg(test)]

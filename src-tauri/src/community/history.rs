@@ -37,9 +37,12 @@ pub async fn author_link(
     service: State<'_, Service>,
     key: Key,
     email: bool,
-) -> Result<(), String> {
-    let (entry, _) = resolve(&app, &service, &key).await?;
-    open::that(author_destination(&entry, email)?).map_err(|e| e.to_string())
+) -> Result<(), CommandError> {
+    let (entry, _) = resolve(&app, &service, &key)
+        .await
+        .map_err(CommandError::Catalog)?;
+    open::that(author_destination(&entry, email).map_err(CommandError::InvalidInput)?)
+        .map_err(CommandError::from)
 }
 
 fn author_destination(entry: &Entry, email: bool) -> Result<String, String> {
@@ -62,10 +65,12 @@ pub async fn script_history(
     app: AppHandle,
     service: State<'_, Service>,
     key: Key,
-) -> Result<Vec<Revision>, String> {
-    let (entry, http) = resolve(&app, &service, &key).await?;
-    let loc = Location::parse(&entry.download_url)?;
-    let rows = recent(&http, &loc).await?;
+) -> Result<Vec<Revision>, CommandError> {
+    let (entry, http) = resolve(&app, &service, &key)
+        .await
+        .map_err(CommandError::Catalog)?;
+    let loc = Location::parse(&entry.download_url).map_err(CommandError::InvalidInput)?;
+    let rows = recent(&http, &loc).await.map_err(CommandError::Network)?;
     Ok(load_versions(rows, &loc, |url| download::get(http.clone(), url)).await)
 }
 
@@ -185,36 +190,52 @@ pub async fn save_revision(
     sha: String,
     action: RevisionAction,
     previous: Option<Script>,
-) -> Result<Saved, String> {
+) -> Result<Saved, CommandError> {
     if !valid_sha(&sha) {
-        return Err("Invalid revision".into());
+        return Err(CommandError::InvalidInput("Invalid revision".into()));
     }
-    let path = crate::profiles::library_path(&app)?;
-    let root = crate::profiles::active(&app)?;
+    let path = crate::profiles::library_path(&app).map_err(CommandError::Profile)?;
+    let root = crate::profiles::active(&app).map_err(CommandError::Profile)?;
     let before = if action == RevisionAction::Downgrade {
-        let item = previous.ok_or("Local script required")?;
-        let original = Library::existing(&path)
-            .and_then(|lib| lib.read(&item.file))
-            .map_err(|e| e.to_string())?;
+        let item =
+            previous.ok_or_else(|| CommandError::InvalidInput("Local script required".into()))?;
+        let original = Library::existing(&path).and_then(|lib| lib.read(&item.file))?;
         Some((item, original))
     } else {
         None
     };
-    let (entry, http) = resolve(&app, &service, &key).await?;
-    let loc = Location::parse(&entry.download_url)?;
-    if !recent(&http, &loc).await?.iter().any(|r| r.sha == sha) {
-        return Err("Revision no longer in recent history".into());
-    }
-    let data = download::get(http, loc.raw(&sha)?).await?;
-    let code = String::from_utf8(data).map_err(|_| "Invalid script encoding")?;
-    if root != crate::profiles::active(&app)?
-        || path != crate::profiles::library_path(&app)?
-        || !sources(&root)?.contains(&entry.source)
+    let (entry, http) = resolve(&app, &service, &key)
+        .await
+        .map_err(CommandError::Catalog)?;
+    let loc = Location::parse(&entry.download_url).map_err(CommandError::InvalidInput)?;
+    if !recent(&http, &loc)
+        .await
+        .map_err(CommandError::Network)?
+        .iter()
+        .any(|r| r.sha == sha)
     {
-        return Err("Script library or source changed".into());
+        return Err(CommandError::Catalog(
+            "Revision no longer in recent history".into(),
+        ));
     }
-    let lib = Library::existing(&path).map_err(|e| e.to_string())?;
-    let (mut saved, content) = write(&lib, &entry, &sha, action, &code, before)?;
+    let data = download::get(http, loc.raw(&sha).map_err(CommandError::InvalidInput)?)
+        .await
+        .map_err(CommandError::Network)?;
+    let code = String::from_utf8(data)
+        .map_err(|_| CommandError::InvalidInput("Invalid script encoding".into()))?;
+    if root != crate::profiles::active(&app).map_err(CommandError::Profile)?
+        || path != crate::profiles::library_path(&app).map_err(CommandError::Profile)?
+        || !sources(&root)
+            .map_err(CommandError::Profile)?
+            .contains(&entry.source)
+    {
+        return Err(CommandError::Profile(
+            "Script library or source changed".into(),
+        ));
+    }
+    let lib = Library::existing(&path)?;
+    let (mut saved, content) =
+        write(&lib, &entry, &sha, action, &code, before).map_err(CommandError::Storage)?;
     if action == RevisionAction::Install {
         saved.installation = Some(
             app.state::<asm_affinity::Bridge>()

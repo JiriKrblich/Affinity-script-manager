@@ -3,6 +3,7 @@ use asm_core::community::share::{
     Source,
     native::{Draft, TEMPLATE},
 };
+use asm_core::ipc::CommandError;
 use std::sync::Mutex;
 use tauri::{AppHandle, State};
 
@@ -56,7 +57,7 @@ pub async fn prepare_issue(
     bridge: State<'_, asm_affinity::Bridge>,
     clipboard: State<'_, SystemClipboard>,
     source: Source,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let draft = draft_for(
         source,
         async |file| {
@@ -66,12 +67,14 @@ pub async fn prepare_issue(
         },
         async |title| bridge.read(title).await,
     )
-    .await?;
+    .await
+    .map_err(CommandError::Sharing)?;
     present(
         draft,
         |body| clipboard.write(body),
         |url| open::that(url).map_err(|e| e.to_string()),
     )
+    .map_err(CommandError::Sharing)
 }
 
 #[cfg(test)]

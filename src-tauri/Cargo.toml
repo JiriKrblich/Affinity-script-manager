@@ -28,3 +28,4 @@ tempfile = "3"
 
 [dev-dependencies]
 memchr = "2"
+syn = { version = "2", features = ["full"] }
