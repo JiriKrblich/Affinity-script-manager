@@ -1,5 +1,7 @@
 """Exercise the native or packaged WebKit view inside a private Xvfb and D-Bus session."""
+from contextlib import contextmanager
 import json
+import socket
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -85,7 +87,9 @@ class AffinityStub(BaseHTTPRequestHandler):
                     })
             elif tool == "read_library_script":
                 self.hold("metadata")
-                text = "// Grid"
+                title = request["params"]["arguments"]["title"]
+                self.server.reads.put(title)
+                text = f"// {title}"
             elif tool == "list_sdk_documentation":
                 self.hold("index")
                 text = "preamble, nodes.js"
@@ -96,13 +100,21 @@ class AffinityStub(BaseHTTPRequestHandler):
                 else:
                     text = ""
             else:
-                text = {"list_library_scripts": "Grid"}[tool]
+                text = {"list_library_scripts": self.server.library}[tool]
             result = {"content": [{"type": "text", "text": text}]}
         responses.put({"jsonrpc": "2.0", "id": request["id"], "result": result})
 
 
-def reconnect(app):
-    with ThreadingHTTPServer(("127.0.0.1", 6767), AffinityStub) as server:
+class IPv6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+@contextmanager
+def bridge(host, library):
+    server_class = IPv6Server if host == "::1" else ThreadingHTTPServer
+    with server_class((host, 6767), AffinityStub) as server:
+        server.library = library
+        server.reads = queue.Queue()
         server.sessions = {}
         server.delay = None
         server.resume = threading.Event()
@@ -112,27 +124,62 @@ def reconnect(app):
         server.release = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            button = wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
-            if not button.queryAction().doAction(0):
-                raise RuntimeError("Cannot refresh Affinity Status")
-            wait_for(app, "Allowed folders", pyatspi.ROLE_HEADING)
-            wait_for(app, "Affinity · Scripts (1)", pyatspi.ROLE_PUSH_BUTTON)
-            heading = wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
-            text = heading.parent.queryText().getText(0, -1)
-            for value in ("Server version\ntest-3.1", "Latency\n", " ms\nStatus\nConnected",
-                          "File system\nAllowed", "Desktop access\nAllowed", "Network\nNot allowed",
-                          "Canva AI\nAllowed", "Desktop: /fixture/Desktop", "Saved scripts can have different permissions"):
-                if value not in text:
-                    raise RuntimeError(f"Missing status value {value!r} in {text!r}")
-            wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
-            check_preview_cancel(app, server)
-            check_panel_cancel(app, server)
+            yield server
         finally:
             server.resume.set()
             server.release.set()
             server.shutdown()
             for responses in list(server.sessions.values()):
                 responses.put(None)
+
+
+def reconnect(app, draft):
+    with bridge("127.0.0.1", "Grid") as server:
+        button = wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
+        if not button.queryAction().doAction(0):
+            raise RuntimeError("Cannot refresh Affinity Status")
+        wait_for(app, "Allowed folders", pyatspi.ROLE_HEADING)
+        wait_for(app, "Affinity · Scripts (1)", pyatspi.ROLE_PUSH_BUTTON)
+        heading = wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
+        text = heading.parent.queryText().getText(0, -1)
+        for value in ("Server version\ntest-3.1", "Latency\n", " ms\nStatus\nConnected",
+                      "File system\nAllowed", "Desktop access\nAllowed", "Network\nNot allowed",
+                      "Canva AI\nAllowed", "Desktop: /fixture/Desktop", "Saved scripts can have different permissions"):
+            if value not in text:
+                raise RuntimeError(f"Missing status value {value!r} in {text!r}")
+        wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
+        check_preview_cancel(app, server)
+        check_panel_cancel(app, server)
+
+    # Drop every SSE session, then return on the other loopback address with
+    # a different library. Keep the same WebView and its unsaved buffer.
+    click(app, "Affinity Status")
+    wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
+    wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
+    with bridge("::1", "Restored One, Restored Two") as restored:
+        click(app, "Check again")
+        wait_for(app, "Affinity · Scripts (2)", pyatspi.ROLE_PUSH_BUTTON)
+        library = wait_for(app, "My Scripts", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+        if not library.queryAction().doAction(0):
+            raise RuntimeError("Cannot reopen the library after reconnecting")
+        click(app, "Just in Affinity 2")
+        pending = {"Restored One", "Restored Two"}
+        deadline = time.monotonic() + 10
+        while pending:
+            try:
+                title = restored.reads.get(timeout=max(0, deadline - time.monotonic()))
+            except queue.Empty:
+                raise TimeoutError(f"Missing library metadata after reconnecting: {pending}")
+            if title == "Grid":
+                raise RuntimeError("Stale script requested after reconnecting")
+            pending.discard(title)
+        click(app, "Code Editor")
+        if draft:
+            first, original, text = draft
+            expect_buffer(app, first.name, text)
+            if first.read_text() != original:
+                raise RuntimeError("Reconnecting saved an uncommitted draft")
+        print("Recovered the changed library over IPv6 after losing the IPv4 session")
 
 
 def click(app, label):
@@ -455,6 +502,7 @@ def check_editor_buffer(app, env):
     if first.read_text() != original:
         raise RuntimeError("Returning to the editor wrote an unsaved change")
     print("Opened the first local script and preserved the unsaved buffer across navigation")
+    return first, original, draft
 
 
 def check_profile_recovery(args, env, preferences):
@@ -511,8 +559,7 @@ with TemporaryDirectory() as home:
         editor = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
         if not editor.queryAction().doAction(0):
             raise RuntimeError("Could not activate Code Editor")
-        if os.environ.get("ASM_TEST_DROP") == "1":
-            check_editor_buffer(app, env)
+        draft = check_editor_buffer(app, env) if os.environ.get("ASM_TEST_DROP") == "1" else None
         area = wait_for(app, "JavaScript", pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
         if not area.getState().contains(pyatspi.STATE_EDITABLE):
             raise RuntimeError("Editor is not editable")
@@ -522,7 +569,7 @@ with TemporaryDirectory() as home:
             if not status.queryAction().doAction(0):
                 raise RuntimeError("Cannot open Affinity Status")
             wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
-            reconnect(app)
+            reconnect(app, draft)
             print("Reconnected to the private MCP fixture and verified permission scope")
         if os.environ.get("ASM_TEST_RESTART") == "1":
             toggle = wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)

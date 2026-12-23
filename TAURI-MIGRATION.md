@@ -548,3 +548,7 @@ Měření na zdrojích `d0181d6`, stejná virtuální Ubuntu 24.04 ARM64 se 4 CP
 
 - Tauri CLI 2.13.1 při původním vývojovém příkazu spustilo HTTP server na portu 1430. Pravidla navigace dovolují jen lokální dokument aplikace. Proces zůstal běžet bez inicializace profilu. Příkaz `cargo tauri dev --no-watch --no-dev-server` načetl zabalené UI bez rozšíření oprávnění.
 - Na macOS arm64 prošlo přechodné `npm start` i přímý příkaz Cargo ve zvláštním čistém sparse checkoutu revize `422ad8e` bez zdrojů Electronu a npm manifestů. Node a npm nebyly v PATH, Cargo používalo sdílenou mezipaměť. Skryté okno v novém profilu po načtení WebView vytvořilo knihovnu a předvolby s tmavým motivem a zapnutým sklem. Kontrola přes `.github/tests/macos-dev.py` prošla při druhém spuštění v dalším izolovaném profilu. Po testech nezůstal spuštěný vývojový proces.
+
+### Výpadek a změna knihovny MCP
+
+Na Ubuntu ARM64 s WebKitGTK prošly dvě varianty testu nativní debug aplikace s optimalizovaným WASM. V izolované síti se připojila k testovacímu SSE serveru na `127.0.0.1:6767`. Po jeho ukončení zobrazil panel Affinity Status odpojení. Po volbě Check again se klient připojil na `[::1]:6767`, patička i záložka zobrazily dvě položky a aplikace vyžádala metadata obou nových skriptů. V průchodu s importem zůstal rozepsaný text v editoru a obsah souboru na disku se nezměnil. Druhý průchod ověřil pět úvodních stránek a obnovu profilu. Restart skutečné aplikace Affinity je samostatný neověřený případ.
