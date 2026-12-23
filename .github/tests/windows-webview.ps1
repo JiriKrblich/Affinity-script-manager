@@ -348,3 +348,64 @@ if ((Start-LegacyProfile) -cne $legacy -or (Get-FileHash -LiteralPath $legacyFil
     throw 'Electron could not reopen the original library unchanged'
 }
 Write-Output "Verified Electron 1.4.2 userData, isolated Rust migration and reopening $legacy"
+
+# Give the installed application a genuine first launch after Electron.
+# Both roaming profiles were created by this job on a disposable runner.
+# Keep the manual migration above intact so an old pointer cannot mask a failure.
+function Assert-LinkedFolders($Root, $Main, $Watched) {
+    $configs = @(Get-ChildItem -LiteralPath $Root -Directory -Filter 'import-*')
+    if ($configs.Count -ne 1) { throw 'Expected one automatically imported profile' }
+    $config = Get-Content -Raw -Encoding UTF8 -LiteralPath (
+        Join-Path $configs[0].FullName 'config.json') | ConvertFrom-Json
+    if ($config.scriptsDirectory -cne $Main -or $config.watchedFolders.Count -ne 1 -or
+        $config.watchedFolders[0] -cne $Watched) {
+        throw 'Automatic migration lost custom or watched folders'
+    }
+    if (Test-Path -LiteralPath $Watched) { throw 'Migration created a missing watched folder' }
+}
+
+$previous = "$profileRoot.manual-$([guid]::NewGuid())"
+$custom = Join-Path $env:RUNNER_TEMP "ASM custom $([guid]::NewGuid())"
+$offline = Join-Path $env:RUNNER_TEMP "ASM offline $([guid]::NewGuid())"
+$null = New-Item -ItemType Directory -Path $custom
+$customFile = Join-Path $custom $fileName
+$customText = "$text in a linked folder"
+[IO.File]::WriteAllText($customFile, $customText, $utf8)
+$legacyConfig = Join-Path $legacy 'config.json'
+$originalConfig = [IO.File]::ReadAllBytes($legacyConfig)
+$config = Get-Content -Raw -Encoding UTF8 -LiteralPath $legacyConfig | ConvertFrom-Json
+$config | Add-Member -NotePropertyName scriptsDirectory -NotePropertyValue $custom -Force
+$config | Add-Member -NotePropertyName watchedFolders -NotePropertyValue @($offline) -Force
+Move-Item -LiteralPath $profileRoot -Destination $previous
+try {
+    [IO.File]::WriteAllText($legacyConfig, ($config | ConvertTo-Json -Depth 20), $utf8)
+    $configHash = (Get-FileHash -LiteralPath $legacyConfig).Hash
+    foreach ($launch in 1, 2) {
+        $app = Start-Process -FilePath $binary -PassThru
+        try {
+            $editor = Wait-Control $app 'Code Editor' ([Windows.Automation.ControlType]::Button)
+            $editor.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Assert-EditorValue $app 'File name' $fileName
+            Assert-EditorValue $app 'JavaScript' $customText
+            Assert-ProfileCopy $profileRoot $legacyName $fileName $legacyHash
+            Assert-LinkedFolders $profileRoot $custom $offline
+        } finally {
+            Stop-TestApp $app
+        }
+        if ($launch -eq 1) {
+            $customText += ' after restart'
+            [IO.File]::WriteAllText($customFile, $customText, $utf8)
+        }
+    }
+    if ((Get-FileHash -LiteralPath $legacyConfig).Hash -cne $configHash -or
+        (Get-FileHash -LiteralPath $legacyFile).Hash -cne $legacyHash) {
+        throw 'Automatic migration modified the original Electron profile'
+    }
+} finally {
+    [IO.File]::WriteAllBytes($legacyConfig, $originalConfig)
+    if (Test-Path -LiteralPath $profileRoot) {
+        Move-Item -LiteralPath $profileRoot -Destination "$profileRoot.automatic-$([guid]::NewGuid())"
+    }
+    Move-Item -LiteralPath $previous -Destination $profileRoot
+}
+Write-Output 'Verified automatic upgrade, linked folder changes across restart and offline paths'

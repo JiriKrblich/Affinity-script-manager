@@ -680,3 +680,9 @@ V Ubuntu ARM64 bez Node a npm proběhl z archivu zdrojů překlad pro x86_64-pc-
 Prázdný profil Tauri hledá ve známých profilech Electronu skripty v MyScripts, potom nastavenou hlavní složku nebo sledované složky. Při shodě má přednost Script Manager for Affinity před affinity-script-manager. Explicitní výběr, vlastní skripty a uložená nastavení Tauri mají přednost před automatickým importem. Ostatní profily zůstávají dostupné v nastavení. Kopie výchozí knihovny zůstává oddělená, externí složky zůstávají propojené.
 
 Na macOS nové testovací ID zobrazilo bez výběru profilu 71 místních skriptů a po připojení 118 položek v Affinity. Všech 71 souborů, tři dokumentační soubory a záloha config.json odpovídaly původním bajtům. Export workspace-v1.json chyběl, takže se pro vzhled použily výchozí hodnoty. Prošlo 11 testů profilu aplikace a 18 testů jádra. Na Ubuntu ARM64 prošel automatický import, zachování změny po restartu a přepnutí zpět. První kombinovaný běh vypršel při čekání na uložení sbaleného panelu. Samostatný i opakovaný kombinovaný běh prošly.
+
+### Automatická migrace v testu Windows
+
+Po ručním přepnutí spouští test nainstalovaný program s prázdným cílovým profilem a vlastní hlavní i odpojenou sledovanou složkou v konfiguraci Electronu. Mezi spuštěními mění obsah externího skriptu a v editoru hledá novou verzi. V obou bězích kontroluje i kopii původního MyScripts a zachování cest. Na macOS prošel rozbor PowerShellu a test souborových kontrol s dočasnými profily včetně odmítnutí nesprávné cesty a nově vytvořené odpojené složky. Samotné WebView2 zatím není ověřeno.
+
+Na macOS nedoručilo automatizované tažení žádnou událost změny polohy ani na standardní systémové titulkové liště kontrolní aplikace. Test vlastní lišty proto zůstává neprůkazný.
