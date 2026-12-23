@@ -13,7 +13,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 - [x] Inventura sledovaných souborů. 12 aplikačních JS souborů, 8 testovacích souborů, 58 příchozích IPC kanálů, 4 odchozí události a 8 jazyků. Výchozí `node --test` prošel 21/21.
 - [ ] Spustit referenci přes `npm run start`. Uložit snímky všech obrazovek v obou motivech při 960 × 640 a 1320 × 860. Změřit na stejném stroji čas do použitelné knihovny, přepnutí záložek, paměť včetně podprocesů a velikost balíčku. Oddělit studený a teplý start.
-- [ ] Připravit anonymní testovací profil, archiv jednotlivého skriptu i kolekce, offline odpovědi katalogu a MCP, duplicitní názvy a změny souborů. Žádné zápisy do živé knihovny při automatických testech.
+- [x] Připravit anonymní testovací profil, archiv jednotlivého skriptu i kolekce, offline odpovědi katalogu a MCP, duplicitní názvy a změny souborů. Žádné zápisy do živé knihovny při automatických testech.
 - [x] Ke každé položce v příloze zaznamenat vstupy, úspěch, chyby a vedlejší účinky podle `preload.js` a `main.js`. Stávající testy převádět se službou, kterou pokrývají.
 
 ## 1. Ověřit proveditelnost před přepisem
@@ -256,6 +256,9 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 | sdk-docs | exports a versioned Markdown file and searches its topic contents | `search_limits_and_fences` |
 
 ## Záznam ověření
+
+- `migrated_duplicate_titles_stay_local_after_edit` propojuje migraci do dočasného adresáře, offline katalog a lokální SSE server. Změna jednoho ze dvou souborů Grid nevyvolá nabídku automatické instalace a původní soubor zůstává beze změny. Server přijal pouze čtení seznamu.
+- Prošlo všech 21 testů v Node i všechny testy Rustu uvedené v tabulce. Kontrola balíčku přijala sestavené UI a odmítla kopii WASM s vloženým dotazem na verzi. Tři pevné dotazy vyhodnocuje Affinity přes MCP, viz `BUILDING.md`.
 
 ### Výchozí Electron na macOS arm64
 

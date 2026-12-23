@@ -12,6 +12,7 @@ use std::{
 };
 
 enum Response {
+    Fixture(Value),
     Text(&'static str),
     Ok,
     Drop,
@@ -128,6 +129,7 @@ impl Server {
                                     .push(req["params"]["arguments"].clone());
                             }
                             match responses.pop_front().unwrap_or(Response::Ok) {
+                                Response::Fixture(value) => reply["result"] = value,
                                 Response::Text(text) => {
                                     reply["result"] =
                                         json!({"content":[{"type":"text","text":text}]})
@@ -664,5 +666,72 @@ async fn health_distinguishes_permission_failures_from_disconnects() {
     assert!(server.bridge.health().await.is_err());
     let trace = server.trace.lock().unwrap();
     assert_eq!(trace.tools, ["execute_script"; 4]);
+    assert!(trace.writes.is_empty());
+}
+
+#[tokio::test]
+async fn migrated_duplicate_titles_stay_local_after_edit() {
+    use asm_core::{
+        community::registry, index::Index, library::Library, listing::Inventory, profile,
+        reconcile::Edits,
+    };
+    use std::fs;
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../core/tests/fixtures/library.json")).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("electron");
+    let dest = temp.path().join("tauri");
+    let old = Library::open(&source.join("MyScripts")).unwrap();
+    fs::write(
+        source.join("config.json"),
+        include_bytes!("../../core/tests/fixtures/profile.json"),
+    )
+    .unwrap();
+    for row in fixture["local"].as_array().unwrap() {
+        let content = format!(
+            "/**\n * name: {}\n * version: {}\n * description: {}\n */\n// fixture",
+            row["name"].as_str().unwrap(),
+            row["version"].as_str().unwrap(),
+            row["description"].as_str().unwrap()
+        );
+        old.save(row["file"].as_str().unwrap(), &content, None)
+            .unwrap();
+    }
+    profile::migrate(&source, &dest, "en").unwrap();
+    assert_eq!(profile::favorites(&dest).unwrap(), ["grid"]);
+    let library = Library::existing(&dest.join("MyScripts")).unwrap();
+    let mut index = Index::default();
+    let local = index.local_listing(&library).unwrap();
+    assert_eq!(local.len(), 2);
+    assert!(local.iter().all(|item| item.info.name == "Grid"));
+    let entries = registry::parse(
+        "https://raw.githubusercontent.com/fixture/catalog/main/registry.json",
+        &serde_json::to_vec(&json!({"scripts":fixture["community"]})).unwrap(),
+        b"[]",
+    )
+    .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, local[0].info.name);
+    assert_eq!(entries[0].problem, None);
+    let server = Server::new(vec![Response::Fixture(fixture["mcp"].clone())]);
+    let titles = server.bridge.titles().await.unwrap();
+    assert_eq!(titles, ["Grid", "Remote"]);
+    assert_eq!(Inventory::new(&local, &titles, &[]).remote_only, ["Remote"]);
+    let mut edits = Edits::default();
+    assert!(edits.compare(&local, &[], &titles).is_empty());
+    let original = old.read("grid.js").unwrap();
+    library
+        .save(
+            "grid.js",
+            &format!("{original}\n// changed"),
+            Some(&original),
+        )
+        .unwrap();
+    let changed = index.local_listing(&library).unwrap();
+    assert_ne!(changed, local);
+    assert!(edits.compare(&changed, &[], &titles).is_empty());
+    assert_eq!(old.read("grid.js").unwrap(), original);
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(trace.tools, ["list_library_scripts"]);
     assert!(trace.writes.is_empty());
 }

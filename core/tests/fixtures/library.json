@@ -4,5 +4,5 @@
     {"file":"second.js","name":"Grid","version":"1.1","description":"Duplicate title"}
   ],
   "mcp": {"content":[{"type":"text","text":"Grid,Remote"}]},
-  "community": [{"name":"Grid","version":"1.2","download_url":"https://example.invalid/grid.js"}]
+  "community": [{"name":"Grid","version":"1.2","download_url":"https://raw.githubusercontent.com/fixture/catalog/main/grid.js","id":"grid"}]
 }
