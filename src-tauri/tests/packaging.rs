@@ -51,6 +51,21 @@ fn packaged_webview_loads_local_wasm_and_only_generated_bindings() {
     let dir = std::env::var_os("ASM_UI_DIST")
         .map(PathBuf::from)
         .unwrap_or_else(|| root().join("ui/dist"));
+    for name in [
+        "Lucide-LICENSE.txt",
+        "icon.png",
+        "updatescript.png",
+        "resource-mcp-wordmark.svg",
+        "resource-affinity-mcp-guide.jpg",
+    ] {
+        let expected = fs::read(root().join("assets").join(name)).unwrap();
+        let packaged = fs::read(dir.join("assets").join(name))
+            .unwrap_or_else(|error| panic!("Missing packaged asset {name}: {error}"));
+        assert!(
+            !expected.is_empty() && packaged == expected,
+            "Invalid packaged asset {name}"
+        );
+    }
     let html = fs::read_to_string(dir.join("index.html")).unwrap();
     assert_eq!(html.matches("<script").count(), 1);
     assert!(html.contains("TrunkApplicationStartupFailed"));
