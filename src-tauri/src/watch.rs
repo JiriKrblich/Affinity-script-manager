@@ -1,4 +1,9 @@
-use asm_core::{ipc::CommandError, library::Library, profile};
+use asm_core::{
+    directory_id::{DirectoryId, directory_id},
+    ipc::CommandError,
+    library::Library,
+    profile,
+};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::HashSet,
@@ -17,26 +22,12 @@ const CHECK_NAMES: Duration = Duration::from_secs(1);
 #[derive(PartialEq)]
 struct Target {
     path: PathBuf,
-    identity: Option<(u64, u64)>,
+    identity: Option<DirectoryId>,
 }
 
 impl Target {
     fn new(path: PathBuf) -> Self {
-        let identity = std::fs::metadata(&path)
-            .ok()
-            .filter(|m| m.is_dir())
-            .map(|m| {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::MetadataExt;
-                    (m.dev(), m.ino())
-                }
-                #[cfg(windows)]
-                {
-                    use std::os::windows::fs::MetadataExt;
-                    (0, m.creation_time())
-                }
-            });
+        let identity = directory_id(&path);
         Self { path, identity }
     }
 }

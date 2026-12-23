@@ -4,6 +4,8 @@ pub mod language;
 
 pub mod api;
 pub mod community;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod directory_id;
 pub mod docs;
 pub mod editor;
 pub mod health;
