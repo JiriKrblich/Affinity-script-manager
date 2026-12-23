@@ -1,11 +1,15 @@
 //! A webview can request a library name, never an arbitrary export path.
 use asm_affinity::Bridge;
 use asm_core::{
+    directory_id::{DirectoryId, directory_id},
     ipc::CommandError,
     library::Library,
     metadata::{self, Metadata},
 };
-use std::{io, path::Path};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 use tauri::{AppHandle, State};
 
 #[tauri::command]
@@ -23,13 +27,37 @@ pub async fn remote_metadata(
     Ok(metadata::parse(&source, &title))
 }
 
-fn save_new(root: &Path, name: &str, source: &str) -> io::Result<Option<String>> {
+// A volume can be replaced while a picker or an Affinity request is open.
+struct Folder {
+    path: PathBuf,
+    id: DirectoryId,
+}
+
+impl Folder {
+    fn capture(path: &Path) -> io::Result<Self> {
+        let id = directory_id(path).ok_or_else(|| io::Error::other("Directory unavailable"))?;
+        Ok(Self {
+            path: path.to_owned(),
+            id,
+        })
+    }
+
+    fn reopen(&self) -> io::Result<Library> {
+        let library = Library::existing(&self.path)?;
+        if directory_id(&self.path).as_ref() != Some(&self.id) {
+            return Err(io::Error::other("Script directory changed during transfer"));
+        }
+        Ok(library)
+    }
+}
+
+fn save_new(root: &Folder, name: &str, source: &str) -> io::Result<Option<String>> {
     let stem = metadata::stem(name.trim());
     if stem.is_empty() || source.trim().is_empty() {
         return Err(io::Error::other("Empty script or filename"));
     }
     let file = format!("{stem}.js");
-    match Library::existing(root)?.save(&file, source, None) {
+    match root.reopen()?.save(&file, source, None) {
         Ok(()) => Ok(Some(file)),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(None),
         Err(e) => Err(e),
@@ -44,8 +72,9 @@ pub async fn download_script(
     name: String,
 ) -> Result<Option<String>, CommandError> {
     let root = crate::profiles::library_path(&app).map_err(CommandError::Profile)?;
+    let root = Folder::capture(&root)?;
     let source = bridge.read(&title).await.map_err(CommandError::Affinity)?;
-    if root != crate::profiles::library_path(&app).map_err(CommandError::Profile)? {
+    if root.path != crate::profiles::library_path(&app).map_err(CommandError::Profile)? {
         return Err(CommandError::Profile("Script library changed".into()));
     }
     tauri::async_runtime::spawn_blocking(move || save_new(&root, &name, &source))
@@ -55,7 +84,7 @@ pub async fn download_script(
 }
 
 struct ExportTarget {
-    library: Library,
+    folder: Folder,
     file: String,
     original: Option<String>,
 }
@@ -74,8 +103,8 @@ impl ExportTarget {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or_else(|| io::Error::other("Invalid filename"))?;
-        let library = Library::existing(dir)?;
-        let original = match library.read(file) {
+        let folder = Folder::capture(dir)?;
+        let original = match Library::existing(dir)?.read(file) {
             // The native dialog did not authorize replacing an inferred .js path.
             Ok(_) if append => {
                 return Err(io::Error::new(
@@ -88,23 +117,24 @@ impl ExportTarget {
             Err(e) => return Err(e),
         };
         Ok(Self {
-            library,
+            folder,
             file: file.to_owned(),
             original,
         })
     }
 
     fn save(self, source: &str) -> io::Result<()> {
-        self.library
+        self.folder
+            .reopen()?
             .save(&self.file, source, self.original.as_deref())
     }
 }
 
-fn export_local(root: &Path, file: &str, destination: &Path) -> io::Result<()> {
+fn export_local(root: &Folder, file: &str, destination: &Path) -> io::Result<()> {
     // Read after the native dialog closes. An external editor may have
     // updated or removed the script while the user was choosing a path.
     let target = ExportTarget::prepare(destination)?;
-    let source = Library::existing(root)?.read(file)?;
+    let source = root.reopen()?.read(file)?;
     target.save(&source)
 }
 
@@ -123,7 +153,10 @@ pub async fn export_script(
     let local_root = (!remote)
         .then(|| crate::profiles::library_path(&app))
         .transpose()
-        .map_err(CommandError::Profile)?;
+        .map_err(CommandError::Profile)?
+        .as_deref()
+        .map(Folder::capture)
+        .transpose()?;
     let Some(destination) = rfd::AsyncFileDialog::new()
         .add_filter("JavaScript", &["js"])
         .set_file_name(name)
@@ -182,16 +215,35 @@ mod tests {
     }
 
     #[test]
+    fn pending_transfers_reject_replacement_directories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("Scripts");
+        fs::create_dir(&path).unwrap();
+        let root = Folder::capture(&path).unwrap();
+        let destination = path.join("Target.js");
+        let pending = ExportTarget::prepare(&destination).unwrap();
+        fs::rename(&path, tmp.path().join("Detached")).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("Source.js"), "unrelated").unwrap();
+        assert!(pending.save("remote").is_err());
+        assert!(save_new(&root, "Grid", "remote").is_err());
+        assert!(export_local(&root, "Source.js", &destination).is_err());
+        assert!(!destination.exists());
+        assert!(!path.join("grid.js").exists());
+    }
+
+    #[test]
     fn download_cannot_recreate_a_disconnected_library() {
         let volume = tempfile::tempdir().unwrap();
         let root = volume.path().join("External");
         fs::create_dir(&root).unwrap();
         let detached = volume.path().join("Detached");
+        let captured = Folder::capture(&root).unwrap();
         fs::rename(&root, &detached).unwrap();
-        assert!(save_new(&root, "Grid", "old()").is_err());
+        assert!(save_new(&captured, "Grid", "old()").is_err());
         assert!(!root.exists());
         fs::rename(&detached, &root).unwrap();
-        assert!(save_new(&root, "Grid", "new()").unwrap().is_some());
+        assert!(save_new(&captured, "Grid", "new()").unwrap().is_some());
         assert_eq!(fs::read(root.join("grid.js")).unwrap(), b"new()");
     }
 
@@ -201,6 +253,7 @@ mod tests {
         let root = folder.path();
         let source = root.join("Source.js");
         let target = root.join("Copy.js");
+        let root = &Folder::capture(root).unwrap();
         fs::write(&source, "old").unwrap();
         export_local(root, "Source.js", &target).unwrap();
         let current = "// Příliš\r\n".as_bytes();
@@ -209,8 +262,8 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), current);
         fs::remove_file(source).unwrap();
         assert!(export_local(root, "Source.js", &target).is_err());
-        let missing = root.join("offline");
-        assert!(export_local(&missing, "Source.js", &target).is_err());
+        let missing = folder.path().join("offline");
+        assert!(Folder::capture(&missing).is_err());
         assert!(!missing.exists());
         assert_eq!(fs::read(target).unwrap(), current);
     }
@@ -220,12 +273,13 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let dir = folder.path();
         let source = "\u{feff}// Příliš\r\nconsole.log(42);\r\n";
-        let file = save_new(dir, "Grid Tool.js", source).unwrap().unwrap();
+        let library = Folder::capture(dir).unwrap();
+        let file = save_new(&library, "Grid Tool.js", source).unwrap().unwrap();
         assert_eq!(file, "grid-tool.js");
-        assert!(save_new(dir, "GRID TOOL", "other").unwrap().is_none());
+        assert!(save_new(&library, "GRID TOOL", "other").unwrap().is_none());
         assert_eq!(fs::read(dir.join(file)).unwrap(), source.as_bytes());
-        assert!(save_new(dir, ".js", source).is_err());
-        assert!(save_new(dir, "blank", " ").is_err());
+        assert!(save_new(&library, ".js", source).is_err());
+        assert!(save_new(&library, "blank", " ").is_err());
         let target = dir.join("Copy.js");
         export(&target, "old").unwrap();
         assert!(export(&dir.join("Copy"), "other").is_err());
@@ -244,7 +298,7 @@ mod tests {
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(export(&link, "changed").is_err());
         assert!(
-            save_new(folder.path(), "link", "changed")
+            save_new(&Folder::capture(folder.path()).unwrap(), "link", "changed")
                 .unwrap()
                 .is_none()
         );
@@ -257,7 +311,9 @@ mod tests {
         let title = bridge.titles().await.unwrap().into_iter().next().unwrap();
         let code = bridge.read(&title).await.unwrap();
         let root = tempfile::tempdir().unwrap();
-        let file = save_new(root.path(), &title, &code).unwrap().unwrap();
+        let file = save_new(&Folder::capture(root.path()).unwrap(), &title, &code)
+            .unwrap()
+            .unwrap();
         let saved = Library::open(root.path()).unwrap().read(&file).unwrap();
         assert_eq!(saved, code);
         let dest = tempfile::tempdir().unwrap();

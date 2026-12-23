@@ -579,3 +579,9 @@ V macOS WKWebView bylo na vzorku 64 řádků obecných nastavení v osmi jazycí
 Původní aplikace vytvoří MyScripts před zápisem konfigurace a při relativní cestě použije výchozí složku. Na macOS test `startup_before_storage_lock_protects_default_library` se samostatnou kopií testovacího procesu pod názvem staré aplikace před opravou dovolil zápis bez config.json. Po opravě rozpozná sdílenou výchozí složku i před vznikem zámku Chromium. Když je konfigurace rozepsaná a původní aplikace běží, dočasně odmítne i zápisy do neznámých složek. Jakmile je platná, blokuje jen sdílené cesty. Nejde o společný zámek obou aplikací. Spuštění staré verze mezi poslední kontrolou a zápisem zůstává možné.
 
 Prošlo 120 testů asm-core včetně kontrol s původními archivy a druhým svazkem, dva testy překladů, formátování a Clippy pro asm-core.
+
+### Stažení a export při změně cíle
+
+Export načte stav cílového souboru po zavření dialogu před čtením zdroje. Během čekání na Affinity nedrží zámek knihovny. Před publikací znovu ověří identitu složky a pod zámkem porovná obsah cíle. Přenos nepřepíše mezitím změněný ani nově vytvořený skript a neobnoví smazaný soubor. Při stažení do knihovny a místním exportu kontroluje také identitu zdrojové nebo cílové knihovny.
+
+Na macOS prošlo sedm testů `transfer::tests` včetně čtení z živého Affinity a porovnání exportu po bajtech v dočasné složce. Odpojení a výměnu složky simuloval test přejmenováním a vytvořením jiné složky na původní cestě. Prošlo formátování a Clippy pro nativní aplikaci.
