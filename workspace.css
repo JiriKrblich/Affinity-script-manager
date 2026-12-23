@@ -1553,3 +1553,10 @@ html[data-appearance="light"] {
   border-top: 1px solid var(--hair);
   padding-top: 10px;
 }
+
+.community-grid > .empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 48px 20px;
+  color: var(--text-dim);
+}

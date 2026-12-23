@@ -14,6 +14,19 @@ use serde_json::json;
 use std::collections::{BTreeSet, HashSet};
 use wasm_bindgen_futures::spawn_local;
 
+fn empty_label(filters: &Filters, query: &str) -> &'static str {
+    if !query.trim().is_empty() {
+        return "local.noMatches";
+    }
+    match filters.state.as_str() {
+        "missing" => "community.emptyAllSaved",
+        "present" => "community.emptyNoneSaved",
+        "update" => "community.emptyNoUpdates",
+        _ if filters.category == "__favorites" => "community.emptyNoFavorites",
+        _ => "community.emptyCategory",
+    }
+}
+
 fn count_label(w: Workspace, value: u64) -> String {
     w.prefs.with(|p| {
         js_sys::Number::from(value as f64)
@@ -394,8 +407,30 @@ pub fn Panel(
     <div class="community-grid" id="c-grid">
     <featured::Featured w b actions=b_actions query/>
     <Show when=move||b.loading.get()&&rows.with(Vec::is_empty)>{(0..9).map(|_|view!{<div class="c-card c-skeleton"><div class="sk sk-preview"></div><div class="sk sk-title"></div><div class="sk sk-text"></div><div class="sk sk-text sk-text-short"></div><div class="sk sk-foot"></div></div>}).collect_view()}</Show>
-    <Show when=move||!b.loading.get()&&rows.with(Vec::is_empty)&&b.error.with(String::is_empty)&&b.catalog.with(|c|!c.entries.is_empty()||c.errors.is_empty())><div class="empty">{move||w.t("community.emptyCategory")}</div></Show>
+    <Show when=move||!b.loading.get()&&rows.with(Vec::is_empty)&&b.error.with(String::is_empty)&&b.catalog.with(|c|!c.entries.is_empty()||c.errors.is_empty())><div class="empty" role="status">{move||w.t(b.filters.with(|filters|query.with(|q|empty_label(filters,q))))}</div></Show>
     {move||rows.get().into_iter().map(|e|view!{<Card w e starred toggle b b_actions/>}).collect_view()}
     </div></div></main>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_and_library_filters_take_priority_over_category() {
+        let mut filters = Filters::default();
+        assert_eq!(empty_label(&filters, ""), "community.emptyCategory");
+        filters.show_favorites();
+        assert_eq!(empty_label(&filters, " "), "community.emptyNoFavorites");
+        for (state, expected) in [
+            ("missing", "community.emptyAllSaved"),
+            ("present", "community.emptyNoneSaved"),
+            ("update", "community.emptyNoUpdates"),
+        ] {
+            filters.state = state.into();
+            assert_eq!(empty_label(&filters, ""), expected);
+            assert_eq!(empty_label(&filters, "query"), "local.noMatches");
+        }
     }
 }

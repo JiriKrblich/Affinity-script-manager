@@ -720,6 +720,14 @@ fn App() -> impl IntoView {
     if is_mac {
         document().body().unwrap().set_class_name("platform-darwin");
     }
+    let search_label = move || {
+        w.t(match page.get() {
+            "docs" => "docs.searchPlaceholder",
+            "community" => "community.searchPlaceholder",
+            "resources" | "app-settings" | "affinity-status" => "ui.search",
+            _ => "local.searchPlaceholder",
+        })
+    };
     view! {
         <div class="app-frame" on:keydown=keys>
           <div class="app-body" inert=move ||import.active()>
@@ -727,7 +735,7 @@ fn App() -> impl IntoView {
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
                 <h1 id="page-title" data-tauri-drag-region="">{move ||w.t(nav::title(page.get()))}</h1>
-                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" on:keydown=move|ev|if page.get_untracked()=="docs"&&ev.key()=="Enter"&&!ime_key(&ev){docs.submit(query.get_untracked())} placeholder=move ||w.t(if page.get()=="docs"{"docs.searchPlaceholder"}else if page.get()=="community"{"community.searchPlaceholder"}else if matches!(page.get(),"resources"|"app-settings"|"affinity-status"){"ui.search"}else{"local.searchPlaceholder"}) prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
+                <div id="page-search">{icon("search",15)}<input node_ref=search type="search" autocomplete="off" on:keydown=move|ev|if page.get_untracked()=="docs"&&ev.key()=="Enter"&&!ime_key(&ev){docs.submit(query.get_untracked())} aria-label=search_label placeholder=search_label prop:value=move ||query.get() on:input=move |ev|query.set(event_target_value(&ev))/><kbd>{if is_mac{"⌘ K"}else{"Ctrl K"}}</kbd></div>
                 <div class="top-actions">
                   <div id="page-tools">
                     <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates"|"community")>

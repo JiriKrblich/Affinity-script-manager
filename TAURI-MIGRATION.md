@@ -560,3 +560,8 @@ Tři regresní testy na macOS před opravou selhaly. Po opravě prošlo všech o
 ### Návrat do knihovny a ovládání detailu
 
 Každá ze čtyř knihoven si samostatně pamatuje výběr i zavřený detail. Před opravou se po návratu z Užitečných odkazů vybral první skript místo druhého. Dva průchody ve WebKitGTK se simulovaným MCP ověřily zachování druhého skriptu, návrat fokusu na řádek, otevření Enterem a zachování zavřeného panelu. Cíl odkazu pro hlášení problémů ověřil test only_known_destinations_can_be_requested.
+
+### Komunitní katalog ve WebKitu
+
+- V macOS WKWebView se sestavenými styly prošlo měření 45 náhledů ve třech režimech a pěti šířkách. Všech 15 dvojic načítacího a skutečného náhledu mělo stejnou velikost. U deseti řádků bez obrázku začínal text přímo u levého okraje obsahu.
+- Na Ubuntu ARM64 v aktivním WebKitGTK s veřejným katalogem zobrazil fokus na Next obě šipky a zvýraznil pravou. Enter změnil kartu. Oblast nadpisu měla po sedmi sekundách stále stejný otisk. Po přesunu fokusu do navigace se do sedmi sekund změnila a šipky zmizely.
