@@ -34,6 +34,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /Cargo.toml
+            /Cargo.lock
+            /affinity/
+            /assets/
+            /build.sh
+            /community-checksums.json
+            /core/
+            /locales/
+            /scripts/
+            /src-tauri/
+            /styles.css
+            /ui/
+            /workspace.css
+      - name: Check standalone Rust sources
+        run: |
+          for path in package.json package-lock.json main.js index.html node_modules; do
+            if [[ -e "$path" ]]; then
+              echo "Unexpected Electron input: $path" >&2
+              exit 1
+            fi
+          done
       - name: Install Linux packaging dependencies
         if: runner.os == 'Linux'
         run: |
@@ -69,7 +93,9 @@ jobs:
             bash .github/tests/macos-bundle.sh "$target"
           done
       - name: Test native logic
-        run: cargo test --locked --workspace --exclude asm-ui
+        run: |
+          cargo test --locked -p asm-ui
+          cargo test --locked --workspace --exclude asm-ui
       - name: Check script sharing with a private X11 clipboard
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -95,14 +121,15 @@ jobs:
           chmod +x "${images[0]}"
           run_editor_test() {
             sudo unshare -n -- sh -ec 'ip link set lo up; exec "$@"' sh \
-              runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_DROP="$2" ASM_TEST_RESTART="$1" ASM_TEST_FUSE="$1" \
+              runuser -u "$(id -un)" -- env ASM_TEST_RECONNECT=1 ASM_TEST_DROP="$2" ASM_TEST_RESTART="$1" ASM_TEST_FUSE="$3" \
               timeout 120s dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" /usr/bin/python3 .github/tests/linux-webview.py "${images[0]}"
           }
-          run_editor_test 0 1
+          run_editor_test 0 1 0
           if [[ -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]]; then
-            run_editor_test 1 0
+            run_editor_test 1 0 1
           else
-            echo "::notice::FUSE unavailable on this runner. Only extraction mode was tested."
+            echo "::notice::FUSE unavailable on this runner. Running restart and migration tests in extraction mode."
+            run_editor_test 1 0 0
           fi
       - name: Preserve test packages
         uses: actions/upload-artifact@v4

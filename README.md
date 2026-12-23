@@ -37,7 +37,7 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 1. Save any open scripts and quit the older Script Manager. Keep its profile as a backup. The old version can automatically send edits in shared folders to Affinity.
 2. Open **App Settings → Script folders → Profiles** in the Tauri preview. Select the previous profile, usually **Script Manager for Affinity** or **affinity-script-manager**, then choose **Switch** and confirm.
 3. Check **My Scripts → Local** and **Watched**. Reconnect any offline drives before editing. The first import copies the default library, configuration and available documentation snapshots. The default `MyScripts` folder uses the imported copy even if it was a watched folder. External folders stay linked, so edits there affect the original files.
-4. To return to the preview's original workspace, select **Tauri** and choose **Switch**. Switching back to an imported profile reopens its saved copy. Later changes to the old default library are never merged automatically.
+4. To return to the preview's original workspace, select **Tauri** and choose **Switch**. Switching back to an imported profile reopens its saved copy. Later changes to the old default library are never merged automatically. Each running instance keeps its selected profile. The last confirmed profile choice applies to the next launch.
 
 Language, favorites, repositories and indentation come from the old configuration. Without a compatible `workspace-v1.json` export, the preview uses defaults for appearance, startup page, views, editor font size, wrapping and file sorting. To keep these preferences, [export them before the first import](BUILDING.md#electron-workspace-export).
 

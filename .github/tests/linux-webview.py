@@ -636,6 +636,19 @@ def check_editor_buffer(app, env):
     return first, original, draft
 
 
+def select_with_arrow(app, label, key):
+    node = wait_for(app, label, pyatspi.ROLE_COMBO_BOX)
+    if not node.queryComponent().grabFocus():
+        raise RuntimeError(f"Cannot focus {label}")
+    # WebKit may acknowledge grabFocus before the X11 key target changes.
+    deadline = time.monotonic() + 5
+    while not node.getState().contains(pyatspi.STATE_FOCUSED):
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"Focus did not reach {label}")
+        time.sleep(0.05)
+    press_key(key)
+
+
 def check_appearance(app, env):
     click(app, "App Settings")
     wait_for(app, "Appearance Dark", pyatspi.ROLE_COMBO_BOX)
@@ -648,28 +661,23 @@ def check_appearance(app, env):
             if (saved["appearance"], saved["tone"], saved["glass"]) == (appearance, tone, glass):
                 return
             time.sleep(0.1)
-        raise TimeoutError(f"Incorrect persisted appearance: {appearance}, {tone}, {glass}")
-
-    def arrow(label, key):
-        node = wait_for(app, label, pyatspi.ROLE_COMBO_BOX)
-        if not node.queryComponent().grabFocus():
-            raise RuntimeError(f"Cannot focus {label}")
-        press_key(key)
+        actual = (saved["appearance"], saved["tone"], saved["glass"])
+        raise TimeoutError(f"Expected {(appearance, tone, glass)}, saved {actual}")
 
     expect("dark", "Midnight", False)
-    arrow("Workspace tone Midnight", 0xff54)
+    select_with_arrow(app, "Workspace tone Midnight", 0xff54)
     expect("dark", "Ink", False)
     glass = wait_for(app, "Liquid Glass", pyatspi.ROLE_TOGGLE_BUTTON)
     if not glass.queryAction().doAction(0):
         raise RuntimeError("Cannot enable Liquid Glass")
     expect("dark", "Ink", True)
-    arrow("Appearance Dark", 0xff54)
+    select_with_arrow(app, "Appearance Dark", 0xff54)
     expect("light", "Ink", True)
     wait_for(app, "Appearance Light", pyatspi.ROLE_COMBO_BOX)
     if pyatspi.findDescendant(pyatspi.Registry.getDesktop(0),
                               lambda n: (n.name or "").startswith("Workspace tone")):
         raise RuntimeError("Dark tone is still selectable in the light theme")
-    arrow("Appearance Light", 0xff52)
+    select_with_arrow(app, "Appearance Light", 0xff52)
     wait_for(app, "Workspace tone Ink", pyatspi.ROLE_COMBO_BOX)
     expect("dark", "Ink", True)
     print("Verified Linux defaults, Liquid Glass and dark tone retention across theme changes")
@@ -700,10 +708,7 @@ def check_profile_import(args, env):
     def switch_to(app, target, key):
         click(app, "App Settings")
         click(app, "Script folders")
-        picker = wait_for(app, "Profiles", pyatspi.ROLE_COMBO_BOX)
-        if not picker.queryComponent().grabFocus():
-            raise RuntimeError("Cannot focus the profile switcher")
-        press_key(key)
+        select_with_arrow(app, "Profiles", key)
         click(app, "Switch")
         click(app, "OK")
         deadline = time.monotonic() + 10

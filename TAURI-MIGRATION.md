@@ -613,3 +613,11 @@ Na macOS se u obou archivů z dist shodují otisky s údaji vydání. Rozbalení
 Sledování souborů i opakovaná kontrola MCP před čtením používají stejný index názvů. Při shodě podle názvu souboru bez přesné shody titulku nebo při druhé možné shodě se porovnání neprovede. Výpis pro UI zachovává pořadí a vynechá druhý výskyt stejného názvu. Před opravou simulovaný server s dvojicí Grid Tools a grid-tools.js vedl k porovnání nesprávně považovanému za jednoznačné. Po opravě všech šest nejednoznačných výpisů skončilo u list_library_scripts bez čtení či zápisu. Tím se neřeší položky, které MCP vynechá úplně (#40).
 
 Prošlo 31 testů asm-affinity včetně živé kontroly schopností knihovny, 120 testů asm-core, dva testy překladů, Clippy pro obě knihovny a UI, formátování a sestavení UI přes Trunk.
+
+### Samostatné sestavení AppImage bez zdrojů Electronu
+
+Na Ubuntu 24.04 ARM64 prošlo sestavení z výběru souborů revize `05583e8` podle vzorů sparse checkout v `tauri-packages.yml`. V pracovním adresáři nebyly zdroje Electronu, npm manifesty ani předem připravený výstup Trunk. V PATH nebyly node, npm ani npx. Sestavení využilo dřívější mezipaměť Cargo. Výsledný AppImage měl SHA-256 `e67b9f809bb24b5b6fb5d5fc40106502a369231d11c4e4bd94930ebefa9b1648`. Po rozbalení odpovídala spustitelná aplikace souboru v AppDir. V obrazu nebyly nalezeny samostatné soubory JS, Electron, ASAR, node_modules ani npm manifesty.
+
+Na stejném balíčku prošel místní běh linuxového kroku workflow v izolované síti. Ověřen start přes rozbalení i FUSE, přetažení souborů, editor, opětovné spojení s testovacím MCP, změna motivu, obnova pěti úvodních stránek, obnova po poškození JSON a migrace profilu včetně přepnutí zpět. Po prvním selhání změny odstínu čeká test před odesláním šipky na potvrzení fokusu ve WebKitu. Druhý průchod s vynucenou větví bez FUSE ověřil i opakované spouštění v režimu rozbalení. Po ukončení nezůstal připojený obraz. Xvfb neposkytuje DRI3 a při spuštění se objevilo upozornění na GStreamer appsink. GPU a přehrávání médií tím nejsou ověřeny.
+
+Kontrola z `802f831` prošla na výstupech Trunk z Linuxu i macOS. Samostatně odmítla kopii s dodatečným řádkem JS a kopii bez stylů editoru. Kontrola porovnává výstup s HTML v témže sestavení. Neověřuje podpis původu. Původní zdroje Electronu jsou zatím v hlavním pracovním stromu kvůli zbývajícím ověřením přechodu.
