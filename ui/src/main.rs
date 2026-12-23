@@ -786,7 +786,7 @@ fn App() -> impl IntoView {
                      {crate::settings::VIEW_MODES.into_iter().map(|(mode,key)|view!{
                        <button class="icon-btn" data-mode=mode title=move ||w.t(key)
                         aria-pressed=move ||w.prefs.with(|p|(p.view(page.get())==mode).to_string())
-                        on:click=move |_|w.persist(|p|p.set_view(page.get_untracked(),mode))>{icon(mode,15)}</button>
+                        on:click=move |ev|{crate::nav::slide(&ev);w.persist(|p|p.set_view(page.get_untracked(),mode))}>{crate::nav::pill()}{icon(mode,15)}</button>
                      }).collect_view()}
                     </div></div></Show></Show>
                     <Show when=move||page.get()=="community"><community::Menu w b=browser share open navigate busy/></Show>

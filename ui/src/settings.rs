@@ -194,7 +194,7 @@ pub fn Panel(
          <nav class="settings-categories" aria-label=move ||w.t("settings.categoriesLabel")>
             {[("general","settings.general"),("folders","settings.folders"),("editor","settings.editor"),("repositories","settings.repositories")].into_iter().map(|(name,key)|view!{
               <button data-settings-category=name class:active=move ||category.get()==name
-                on:click=move |_|{category.set(name);query.set(String::new());}>{move ||w.t(key)}</button>
+                on:click=move |ev|{crate::nav::slide(&ev);category.set(name);query.set(String::new());}>{crate::nav::pill()}{move ||w.t(key)}</button>
             }).collect_view()}
          </nav>
          <section class="settings-card workspace-settings" data-settings-panel="general" hidden=move ||hidden("general",&["ui.workspace","ui.start","ui.appearance","ui.tone","ui.liquidGlass","community.details","community.featured","nav.myScripts","community.favorites","ui.updates","nav.community","ui.list","ui.grid","ui.compact"])>

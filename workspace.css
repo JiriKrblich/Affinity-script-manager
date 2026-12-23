@@ -1425,15 +1425,10 @@ body[data-glass="yes"] .modal-backdrop .modal:not(.community-detail-modal) {
     transform-origin: right;
   }
   .app-frame :is(.nav-item, .cat-tab, .settings-categories button, .view-buttons button) {
-    transition:
-      background-color 100ms ease-out,
-      box-shadow 100ms ease-out,
-      color 90ms ease-out,
-      scale 85ms ease-out;
+    transition: color 90ms ease-out;
   }
-  .app-frame :is(.nav-item, .cat-tab, .settings-categories button, .view-buttons button):active:not(:disabled) {
-    scale: .97;
-    transition-duration: 55ms;
+  :is(.active, [aria-pressed="true"]) > .tab-pill[style] {
+    animation: slide-pill 155ms cubic-bezier(.22, .8, .25, 1);
   }
 }
 
@@ -1542,10 +1537,47 @@ body[data-glass="yes"] :is(.library-tabs, #page-tools .view-buttons) {
 body[data-glass="yes"] .library-tabs .cat-tab {
   min-height: 30px;
 }
-body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active,
-  .settings-categories button.active, #page-tools .view-buttons [aria-pressed="true"]) {
+/* Only the selection moves. Labels and hit areas stay fixed. */
+.app-frame button:has(> .tab-pill) {
+  position: relative;
+  isolation: isolate;
+}
+.tab-pill {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--pill);
+  background: #c6dbff16;
+}
+html[data-appearance="light"] .tab-pill {
+  background: #fff;
+}
+body[data-glass="yes"] .tab-pill {
   background: var(--glass-selected);
   box-shadow: inset 0 0 0 1px var(--glass-outline);
+}
+html body .app-frame :is(.nav-item.active, .screen .cat-tab.active,
+  .settings-categories button.active, #page-tools .view-buttons [aria-pressed="true"]) {
+  background: transparent;
+  box-shadow: none;
+}
+:is(.active, [aria-pressed="true"]) > .tab-pill {
+  display: block;
+}
+@keyframes slide-pill {
+  from {
+    transform: translate(var(--from-x), var(--from-y));
+    width: var(--from-w);
+    height: var(--from-h);
+  }
+}
+body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active,
+  .settings-categories button.active, #page-tools .view-buttons [aria-pressed="true"]) {
   color: var(--accent);
 }
 body[data-glass="yes"] :is(.nav-item.active, .screen .cat-tab.active) .count {

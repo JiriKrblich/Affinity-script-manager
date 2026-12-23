@@ -324,9 +324,9 @@ pub fn Library(
             </Show>
             <Show when=move || !saved.get()&&!updates.page.get()><div class="cat-tabs" id="local-tabs">
               <div class="library-tabs">
-                <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
-                <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |_|{watched.active.set(true);watched.refresh();}>{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
-                <button class="cat-tab" class:active=move ||!local.get()&&!watched.active.get() on:click=move |_|tab(false)>{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
+                <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |ev|{crate::nav::slide(&ev);tab(true)}>{crate::nav::pill()}{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
+                <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |ev|{crate::nav::slide(&ev);watched.active.set(true);watched.refresh();}>{crate::nav::pill()}{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
+                <button class="cat-tab" class:active=move ||!local.get()&&!watched.active.get() on:click=move |ev|{crate::nav::slide(&ev);tab(false)}>{crate::nav::pill()}{move ||w.t("local.tabAffinity")}<span class="count">{move ||inventory.with(|i|i.remote_only.len())}</span></button>
               </div>
               <button class="gh-btn compact" style="margin-left:auto" on:click=move |_|open.run("folder")>{move ||w.t("settings.openFolder")}</button>
             </div>
