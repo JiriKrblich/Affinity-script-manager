@@ -141,3 +141,65 @@ try {
 }
 if ((Get-FileHash -LiteralPath $path).Hash -cne $hash) { throw 'Startup changed the script' }
 Write-Output "Verified installed $Target WebView2 editor, Windows defaults and restart"
+
+# Start the published Electron payload without installing its NSIS registration
+# over the Tauri one. Never pass --user-data-dir: the path is part of this test.
+$arch = if ($expected -eq 0xAA64) { 'arm64' } else { 'x64' }
+$digests = @{
+    arm64 = '8e59704a2a217a27dffdd3e3f7b8f8b08c243b05983b43cc4f3f784811906cd9'
+    x64 = 'aeb75cfa35b6a20ae1e092f4adfb66fdc265a1e3b454e93559e03fdec00f03a4'
+}
+$asset = "Script.Manager.for.Affinity-1.4.2-win-$arch.exe"
+$archive = Join-Path $env:RUNNER_TEMP $asset
+$legacyDir = Join-Path $env:RUNNER_TEMP "ASM Electron $([guid]::NewGuid())"
+$release = 'https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v1.4.2'
+curl.exe --fail --location --retry 2 --max-time 90 --output $archive "$release/$asset"
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $digests[$arch]) {
+    throw 'Missing or unrecognized Electron 1.4.2 release'
+}
+& '7z.exe' x '-t7z' "-o$legacyDir" $archive
+if ($LASTEXITCODE -ne 0) { throw 'Could not extract Electron payload' }
+$legacyExe = Join-Path $legacyDir 'Script Manager for Affinity.exe'
+Assert-Architecture $legacyExe $expected
+$roaming = [Environment]::GetFolderPath('ApplicationData')
+$candidates = @('Script Manager for Affinity', 'affinity-script-manager') | ForEach-Object {
+    Join-Path $roaming $_
+}
+foreach ($candidate in $candidates) {
+    if (Test-Path -LiteralPath $candidate) { throw 'Expected no Electron profile on this runner' }
+}
+function Start-LegacyProfile {
+    $old = Start-Process -FilePath $legacyExe -WorkingDirectory $legacyDir -PassThru
+    try {
+        $deadline = [DateTime]::UtcNow.AddSeconds(45)
+        do {
+            $old.Refresh()
+            if ($old.HasExited) { throw 'Electron exited during startup' }
+            $found = @($candidates | Where-Object {
+                (Test-Path -LiteralPath (Join-Path $_ 'config.json') -PathType Leaf) -and
+                (Test-Path -LiteralPath (Join-Path $_ 'MyScripts') -PathType Container)
+            })
+            if ($old.MainWindowHandle -ne [IntPtr]::Zero -and $found.Count -eq 1) {
+                return $found[0]
+            }
+            Start-Sleep -Milliseconds 250
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw 'Electron did not open a window with one recognized roaming profile'
+    } finally {
+        Stop-TestApp $old
+    }
+}
+
+$legacy = Start-LegacyProfile
+$legacyFile = Join-Path (Join-Path $legacy 'MyScripts') $fileName
+[IO.File]::WriteAllText($legacyFile, $text, $utf8)
+$env:ASM_LEGACY_SDK_ROOT = $legacy
+$case = 'profiles::tests::installed_profiles_round_trip_without_starting_electron'
+$result = & cargo test --locked -p affinity-script-manager $case '--' '--ignored' '--exact' '--nocapture'
+$code = $LASTEXITCODE
+$result | Write-Output
+if ($code -ne 0 -or !($result -match 'test result: ok. 1 passed;')) { throw 'Native import and profile rollback failed' }
+if ((Start-LegacyProfile) -cne $legacy -or (Get-FileHash -LiteralPath $legacyFile).Hash -cne $hash) {
+    throw 'Electron could not reopen the original library unchanged'
+}
+Write-Output "Verified Electron 1.4.2 userData, isolated Rust migration and reopening $legacy"

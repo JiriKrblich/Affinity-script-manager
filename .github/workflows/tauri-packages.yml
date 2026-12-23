@@ -80,9 +80,9 @@ jobs:
         if: runner.os == 'macOS'
         timeout-minutes: 12
         run: python3 .github/tests/macos-dev.py
-      - name: Install NSIS and open the Windows editor
+      - name: Verify NSIS, WebView2 and Electron profile migration
         if: runner.os == 'Windows'
-        timeout-minutes: 5
+        timeout-minutes: 12
         shell: powershell
         env:
           ASM_RUNNER_ENVIRONMENT: ${{ runner.environment }}

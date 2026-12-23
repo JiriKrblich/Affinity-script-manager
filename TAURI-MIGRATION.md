@@ -595,3 +595,9 @@ Test `installed_profiles_round_trip_without_starting_electron` načetl obě skut
 Na Ubuntu 24.04 ARM64 spustil test v izolovaném síťovém prostoru a Xvfb rozbalený AppImage Electronu 1.4.2 přes AppRun s parametrem z jeho desktopového souboru. Bez argumentu user-data-dir vytvořil v dočasném domovském adresáři `$XDG_CONFIG_HOME/affinity-script-manager/config.json` a MyScripts. Electron byl ukončen po vytvoření profilu. Běh hlásil chyby procesu GPU, neověřoval vykreslení staré aplikace.
 
 Po doplnění testovacích dat prošlo přes nastavení Tauri přepnutí z nativního profilu, kontrola zálohy, starších klíčů oblíbených, repozitářů, nedostupné sledované složky, odsazení, sidebaru, původních bajtů skriptu i obou druhů dokumentace. Po úpravě původního skriptu a restartu se otevřela nezměněná kopie. Následoval návrat k výchozímu profilu. Kontrola proběhla také se samostatnou testovací konfigurací v aktuální debug aplikaci a v dříve sestaveném Tauri AppImage 2.0.0-alpha.1 přes FUSE. Po ukončení nezůstal připojený obraz. WebKitGTK hlásil nedostupné DRI3 a AppImage také chybějící GStreamer appsink. Čtyři testy ochrany proti souběžnému zápisu v modulu legacy prošly na Ubuntu.
+
+### Příprava ověření dat na Windows
+
+Do kroku Windows v tauri-packages.yml přibyl test se skutečným vydáním Electronu 1.4.2. Po kontrole SHA-256 a architektury spustí rozbalenou aplikaci bez parametru user-data-dir, najde vytvořenou konfiguraci v roamingovém profilu, přidá testovací skript a provede izolovaný import přes Rust. Poté znovu otevře původní aplikaci a porovná soubor. Nemění registraci staršího instalátoru.
+
+Na macOS se u obou archivů z dist shodují otisky s údaji vydání. Rozbalení pomocí 7za x -t7z skončilo kódem 0 u x64 i ARM64, hlavičky PE odpovídají a oba obsahují resources/app.asar. Prošla syntaktická kontrola PowerShellu a YAML i přesný příkaz testu v Rustu na macOS. Ověření cesty userData, spuštění WebView2 a průchod na obou Windows čekají na nativní běh.
