@@ -295,6 +295,49 @@ mod tests {
     }
 
     #[test]
+    fn lost_imported_preferences_require_explicit_recovery() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("tauri");
+        let legacy = temp.path().join("electron");
+        let source = legacy.join(SOURCES[1]);
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("config.json"), "{}").unwrap();
+        let initial = switch(&base, &legacy, SOURCES[1].into()).unwrap();
+        let path = imported(&base, SOURCES[1])
+            .unwrap()
+            .join("preferences.json");
+        let mut edited = initial.preferences;
+        edited.language = "ja".into();
+        save(&base, SOURCES[1], &edited).unwrap();
+        let backup = fs::read(&path).unwrap();
+
+        // A pending save from an existing window must not hide the loss.
+        fs::write(&path, "{").unwrap();
+        assert!(save(&base, SOURCES[1], &edited).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+        fs::remove_file(&path).unwrap();
+        assert!(save(&base, SOURCES[1], &edited).is_err());
+        let recovery = startup(&base, &legacy);
+        assert!(recovery.load_error.is_some());
+        assert!(recovery.active.is_empty());
+        switch(&base, &legacy, DEFAULT.into()).unwrap();
+        assert!(switch(&base, &legacy, SOURCES[1].into()).is_err());
+        assert_eq!(current(&base).unwrap(), DEFAULT);
+        assert!(!path.exists());
+
+        fs::write(&path, "{").unwrap();
+        assert!(switch(&base, &legacy, SOURCES[1].into()).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+        fs::write(&path, backup).unwrap();
+        let restored = switch(&base, &legacy, SOURCES[1].into()).unwrap();
+        assert_eq!(restored.preferences, edited);
+        assert_eq!(
+            fs::read_to_string(source.join("config.json")).unwrap(),
+            "{}"
+        );
+    }
+
+    #[test]
     fn switch_and_return() {
         let d = tempfile::tempdir().unwrap();
         let base = d.path().join("test-tauri");

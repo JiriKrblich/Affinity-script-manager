@@ -41,7 +41,9 @@ pub fn atomic_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
 
 pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
     let path = root.join(SETTINGS);
-    if !path.try_exists()? {
+    // A published import always has preferences. Only a fresh native
+    // profile may initialize them from the current system locale.
+    if !path.try_exists()? && !root.join(MARKER).try_exists()? {
         let initial = Preferences::from_legacy(
             &Value::Null,
             &Value::Null,
@@ -57,7 +59,13 @@ pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
             Err(e) => return Err(e.error),
         }
     }
-    let pref: Preferences = serde_json::from_value(read_json(&path)?)?;
+    existing_preferences(root)
+}
+
+fn existing_preferences(root: &Path) -> io::Result<Preferences> {
+    let value = read_json(&root.join(SETTINGS))
+        .map_err(|error| io::Error::new(error.kind(), format!("{SETTINGS}: {error}")))?;
+    let pref: Preferences = serde_json::from_value(value)?;
     if !pref.valid() {
         return Err(invalid("Invalid saved preferences"));
     }
@@ -66,6 +74,9 @@ pub fn preferences(root: &Path, locale: &str) -> io::Result<Preferences> {
 pub fn save_preferences(root: &Path, pref: &Preferences) -> io::Result<()> {
     if !pref.valid() {
         return Err(invalid("Invalid preferences"));
+    }
+    if root.join(MARKER).try_exists()? {
+        existing_preferences(root)?;
     }
     fs::create_dir_all(root)?;
     atomic_json(&root.join(SETTINGS), pref)
