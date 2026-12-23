@@ -8,20 +8,31 @@ pub struct Inventory {
     pub remote_only: Vec<String>,
     aliases: HashSet<String>,
 }
+fn without_js(name: &str) -> &str {
+    name.strip_suffix(".js").unwrap_or(name)
+}
+
+fn inventory_names(script: &Script) -> [String; 2] {
+    let [file, name] = script.aliases();
+    [file, without_js(&name).to_owned()]
+}
+
 impl Inventory {
     pub fn includes(&self, script: &Script) -> bool {
-        script.aliases().iter().any(|a| self.aliases.contains(a))
+        inventory_names(script)
+            .iter()
+            .any(|a| self.aliases.contains(a))
     }
     pub fn new(files: &[Script], titles: &[String], watched: &[crate::watched::Folder]) -> Self {
         let local: HashSet<_> = files
             .iter()
             .chain(watched.iter().flat_map(|d| d.scripts.iter()))
-            .flat_map(Script::aliases)
+            .flat_map(inventory_names)
             .collect();
         let mut aliases = HashSet::new();
         let mut remote_only = Vec::new();
         for title in titles {
-            let raw = title.to_lowercase();
+            let raw = without_js(&title.to_lowercase()).to_owned();
             let key = stem(title);
             if !local.contains(&raw) && !local.contains(&key) {
                 remote_only.push(title.clone());
@@ -30,7 +41,7 @@ impl Inventory {
         }
         let installed = files
             .iter()
-            .filter(|s| s.aliases().iter().any(|a| aliases.contains(a)))
+            .filter(|s| inventory_names(s).iter().any(|a| aliases.contains(a)))
             .map(|s| s.file.clone())
             .collect();
         Self {
@@ -116,6 +127,18 @@ mod tests {
         assert!(inv.installed.is_empty());
         assert!(inv.includes(&watched));
     }
+    #[test]
+    fn recognize_titles_with_spaces_and_optional_extension_in_both_directions() {
+        for (local, remote) in [("Art board", "Art board.js"), ("Art board.JS", "Art board")] {
+            let mut item = sample().remove(1);
+            item.info.name = local.into();
+            let inventory = Inventory::new(std::slice::from_ref(&item), &[remote.into()], &[]);
+            assert!(inventory.includes(&item));
+            assert!(inventory.installed.contains("a.js"));
+            assert!(inventory.remote_only.is_empty());
+        }
+    }
+
     #[test]
     fn reconcile_both_directions() {
         let inv = Inventory::new(

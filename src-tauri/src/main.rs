@@ -38,6 +38,17 @@ async fn library(bridge: State<'_, Bridge>) -> Result<Vec<String>, CommandError>
 }
 
 #[tauri::command]
+async fn verify_installation(
+    bridge: State<'_, Bridge>,
+    title: String,
+) -> Result<Option<String>, CommandError> {
+    bridge
+        .lookup_title(&title)
+        .await
+        .map_err(CommandError::Affinity)
+}
+
+#[tauri::command]
 async fn read_script(
     jobs: State<'_, jobs::Jobs>,
     ticket: Option<u32>,
@@ -214,6 +225,7 @@ fn main() {
             docs::docs_cancel,
             share::prepare_issue,
             library,
+            verify_installation,
             read_script,
             run,
             preview,

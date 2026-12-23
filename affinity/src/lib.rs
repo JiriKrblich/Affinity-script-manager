@@ -315,6 +315,34 @@ impl Bridge {
         self.install(file, code, verify).await
     }
 
+    /// Positive evidence only. Two misses cannot rule out hidden categories.
+    pub async fn lookup_title(&self, title: &str) -> Result<Option<String>> {
+        // A category can be omitted from the list while a direct lookup
+        // still works. Affinity titles can include the filename extension.
+        let alternate = if title.to_ascii_lowercase().ends_with(".js") {
+            title[..title.len() - 3].to_owned()
+        } else {
+            format!("{title}.js")
+        };
+        for candidate in [title, alternate.as_str()] {
+            if candidate.trim().is_empty() {
+                return Err("Empty script title".into());
+            }
+            match self
+                .checked_call("read_library_script", json!({"title":candidate}))
+                .await
+            {
+                Ok(result) if !text(&result).trim().is_empty() => {
+                    return Ok(Some(candidate.to_owned()));
+                }
+                Ok(_) => return Err("Empty script".into()),
+                Err(Failure::Tool(msg)) if msg.trim() == "Script not found" => (),
+                Err(err) => return Err(err.into()),
+            }
+        }
+        Ok(None)
+    }
+
     /// Only for an explicit installation. MCP can hide categories, so neither
     /// the list nor a failed read authorizes background installation.
     pub async fn install(
@@ -340,13 +368,8 @@ impl Bridge {
             return Ok(false);
         }
         let title = &script.info.name;
-        match self
-            .checked_call("read_library_script", json!({"title":title}))
-            .await
-        {
-            Ok(_) => return Ok(false),
-            Err(Failure::Tool(msg)) if msg.trim() == "Script not found" => (),
-            Err(err) => return Err(err.into()),
+        if self.lookup_title(title).await?.is_some() {
+            return Ok(false);
         }
         self.checked_with(
             "save_script_to_library",
@@ -597,13 +620,13 @@ mod transport_tests;
 #[ignore]
 async fn live_missing_title_response() {
     let bridge = Bridge::default();
-    let result = bridge
-        .checked_call(
-            "read_library_script",
-            json!({"title":"ASM Missing 4983afd6-d14c-457a-a11b-dc8a4218c05c"}),
-        )
-        .await;
-    assert_eq!(result, Err(Failure::Tool("Script not found".into())));
+    for suffix in ["", ".js"] {
+        let title = format!("ASM Missing 4983afd6-d14c-457a-a11b-dc8a4218c05c{suffix}");
+        let result = bridge
+            .checked_call("read_library_script", json!({"title":title}))
+            .await;
+        assert_eq!(result, Err(Failure::Tool("Script not found".into())));
+    }
 }
 
 #[tokio::test]

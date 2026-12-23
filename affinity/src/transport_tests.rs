@@ -29,6 +29,7 @@ struct Trace {
     sessions: usize,
     tools: Vec<String>,
     writes: Vec<Value>,
+    reads: Vec<String>,
 }
 struct Server {
     bridge: Bridge,
@@ -121,6 +122,11 @@ impl Server {
                                 .unwrap()
                                 .tools
                                 .push(req["params"]["name"].as_str().unwrap().into());
+                            if req["params"]["name"] == "read_library_script" {
+                                trace.lock().unwrap().reads.push(
+                                    req["params"]["arguments"]["title"].as_str().unwrap().into(),
+                                );
+                            }
                             if req["params"]["name"] == "save_script_to_library" {
                                 trace
                                     .lock()
@@ -199,7 +205,7 @@ async fn read_failure_stops_after_one_reconnect() {
     server.bridge.titles().await.unwrap();
     let err = server
         .bridge
-        .checked_call("read_library_script", json!({}))
+        .checked_call("read_library_script", json!({"title":"Grid"}))
         .await
         .unwrap_err();
     assert!(matches!(err, Failure::Transport(_)));
@@ -314,6 +320,62 @@ async fn install_checks_visible_and_hidden_titles() {
     assert!(trace.writes.is_empty());
 }
 #[tokio::test]
+async fn manual_title_check_returns_only_verified_names_without_writes() {
+    let server = Server::new(vec![
+        Response::Missing,
+        Response::Text("// hidden"),
+        Response::Missing,
+        Response::Missing,
+        Response::Empty,
+    ]);
+    assert_eq!(
+        server
+            .bridge
+            .lookup_title("Hidden Tools")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("Hidden Tools.js")
+    );
+    assert_eq!(server.bridge.lookup_title("Absent").await.unwrap(), None);
+    assert!(server.bridge.lookup_title("Empty").await.is_err());
+    let trace = server.trace.lock().unwrap();
+    assert_eq!(
+        trace.reads,
+        [
+            "Hidden Tools",
+            "Hidden Tools.js",
+            "Absent",
+            "Absent.js",
+            "Empty"
+        ]
+    );
+    assert!(trace.tools.iter().all(|tool| tool == "read_library_script"));
+}
+
+#[tokio::test]
+async fn hidden_title_with_another_extension_never_causes_an_install() {
+    for (name, alternate) in [
+        ("Hidden", "Hidden.js"),
+        ("Hidden.js", "Hidden"),
+        ("Hidden.JS", "Hidden"),
+    ] {
+        for (response, expected) in [
+            (Response::Text("// hidden"), Ok(false)),
+            (Response::Tool, Err("Affinity tool failed: denied".into())),
+        ] {
+            let server = Server::new(vec![Response::Ok, Response::Missing, response]);
+            let code = format!("/**\n * name: {name}\n */\n// local");
+            let result = server.bridge.install("custom.js", &code, || Ok(())).await;
+            let trace = server.trace.lock().unwrap();
+            assert!(trace.writes.is_empty(), "{trace:?}");
+            assert_eq!(trace.reads, [name, alternate]);
+            assert_eq!(result, expected);
+        }
+    }
+}
+
+#[tokio::test]
 async fn install_does_not_treat_read_errors_as_absence() {
     for reply in [Response::Tool, Response::Rpc, Response::Malformed] {
         let server = Server::new(vec![Response::Ok, reply]);
@@ -334,13 +396,22 @@ async fn installation_rechecks_local_source_after_remote_lookup() {
     let file = "file.js";
     let code = "// before";
     lib.save(file, code, None).unwrap();
-    let server = Server::new(vec![Response::Ok, Response::Missing, Response::Ok]);
+    let server = Server::new(vec![
+        Response::Ok,
+        Response::Missing,
+        Response::Missing,
+        Response::Ok,
+    ]);
     let result = server
         .bridge
         .install(file, code, || {
             assert_eq!(
                 server.trace.lock().unwrap().tools,
-                ["list_library_scripts", "read_library_script"]
+                [
+                    "list_library_scripts",
+                    "read_library_script",
+                    "read_library_script"
+                ]
             );
             assert!(
                 server.bridge.session.try_lock().is_err(),
@@ -360,7 +431,12 @@ async fn installation_rechecks_local_source_after_remote_lookup() {
 #[tokio::test]
 async fn install_sends_exact_script_once() {
     for (reply, success) in [(Response::Ok, true), (Response::Drop, false)] {
-        let server = Server::new(vec![Response::Ok, Response::Missing, reply]);
+        let server = Server::new(vec![
+            Response::Ok,
+            Response::Missing,
+            Response::Missing,
+            reply,
+        ]);
         let code = "/**\n * name: Custom Title\n * description: A B\n */\n// license";
         let result = server.bridge.install("file.js", code, || Ok(())).await;
         if success {
@@ -635,7 +711,12 @@ async fn local_and_watched_installs_bind_to_the_confirmed_revision() {
             None => lib.read(file),
         };
         let revision = lib.install_revision(&item).unwrap();
-        let server = Server::new(vec![Response::Ok, Response::Missing, Response::Ok]);
+        let server = Server::new(vec![
+            Response::Ok,
+            Response::Missing,
+            Response::Missing,
+            Response::Ok,
+        ]);
         let changed = code.replace("a = 1", "a = 2");
         assert_eq!(changed.len(), code.len());
         lib.save(file, &changed, Some(code)).unwrap();
@@ -701,7 +782,12 @@ async fn import_install_refuses_a_same_title_replacement_after_save() {
         .unwrap();
     let row = batch.save(&lib, &[0]).unwrap().remove(0);
     let code = lib.read(&row.file).unwrap();
-    let server = Server::new(vec![Response::Ok, Response::Missing, Response::Ok]);
+    let server = Server::new(vec![
+        Response::Ok,
+        Response::Missing,
+        Response::Missing,
+        Response::Ok,
+    ]);
     lib.save(
         &row.file,
         &code.replace("original", "modified"),
