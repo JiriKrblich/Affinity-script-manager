@@ -75,22 +75,18 @@ fn auto_import(base: &Path, legacy: &Path) -> io::Result<()> {
     let mut selected = None;
     for name in SOURCES {
         let source = legacy.join(name);
-        if profile::has_scripts(&source.join("MyScripts"))? {
+        let config = profile::configuration(&source)?;
+        let primary = asm_core::relocation::native::primary(&source, &config);
+        if profile::has_scripts(&primary)? {
             selected = Some(name);
             break;
         }
-        let path = source.join("config.json");
-        if path.try_exists()? {
-            let config = profile::read_json(&path)?;
-            if config["scriptsDirectory"]
-                .as_str()
-                .is_some_and(|p| Path::new(p).is_absolute())
-                || config["watchedFolders"]
-                    .as_array()
-                    .is_some_and(|dirs| !dirs.is_empty())
-            {
-                folders.get_or_insert(name);
-            }
+        if !config["scriptsDirectory"].is_null()
+            || config["watchedFolders"]
+                .as_array()
+                .is_some_and(|dirs| !dirs.is_empty())
+        {
+            folders.get_or_insert(name);
         }
     }
     if let Some(name) = selected.or(folders) {
@@ -325,6 +321,34 @@ mod tests {
         );
         assert!(!offline.exists());
         assert_eq!(session.startup(&base, &legacy).preferences.tab_size, 4);
+    }
+
+    #[test]
+    fn first_launch_compares_active_libraries_instead_of_unused_default_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy = tmp.path().join("legacy");
+        let custom = tmp.path().join("active");
+        fs::create_dir(&custom).unwrap();
+        for name in SOURCES {
+            let dir = legacy.join(name).join("MyScripts");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.parent().unwrap().join("config.json"), "{}").unwrap();
+        }
+        profile::atomic_json(
+            &legacy.join(SOURCES[0]).join("config.json"),
+            &serde_json::json!({"scriptsDirectory": custom}),
+        )
+        .unwrap();
+        fs::write(legacy.join(SOURCES[1]).join("MyScripts/dev.js"), "dev").unwrap();
+        let active = custom.join("active.js");
+        fs::write(&active, "active").unwrap();
+        let first = Session::launch(&tmp.path().join("first"), &legacy);
+        assert_eq!(first.name().unwrap(), SOURCES[0]);
+
+        fs::remove_file(active).unwrap();
+        fs::write(legacy.join(SOURCES[0]).join("MyScripts/stale.js"), "old").unwrap();
+        let second = Session::launch(&tmp.path().join("second"), &legacy);
+        assert_eq!(second.name().unwrap(), SOURCES[1]);
     }
 
     #[test]
