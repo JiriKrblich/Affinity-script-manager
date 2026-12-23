@@ -26,7 +26,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 ## 2. Data, oprávnění a nastavení
 
-- [ ] Zavést typované příkazy a chyby, omezené Tauri capabilities a CSP. WebView dostane jen potřebné operace. Ověřovat cesty v Rustu včetně symlinků, omezit externí URL a zakázat spouštění vzdáleného obsahu v okně aplikace.
+- [x] Zavést typované příkazy a chyby, omezené Tauri capabilities a CSP. WebView dostane jen potřebné operace. Ověřovat cesty v Rustu včetně symlinků, omezit externí URL a zakázat spouštění vzdáleného obsahu v okně aplikace.
 - [ ] Zjistit skutečný Electron `userData` pro každý OS. Migrovat `config.json`, `MyScripts`, `docs_versions` a `sdk_docs_snapshot.json`. Vlastní a sledované adresáře pouze odkázat. Zachovat repozitáře, oblíbené včetně starších klíčů, sidebar, jazyk a odsazení.
 - [x] Vyřešit oddělené úložiště Electronu. Ještě před přechodem připravit export `workspace.*` a starého `sidebar-collapsed` z původní aplikace do verzovaného JSON. Otestovat i přímý přechod bez exportu a oznámit, které vizuální preference se obnovit nepodařilo.
 - [ ] Záloha, validace, atomický zápis, značka úspěšné migrace a návrat k původnímu profilu. Testovat dvojí spuštění, přerušenou migraci, chybějící disk a poškozený JSON. Dvě verze nesmějí současně synchronizovat stejnou složku.
@@ -256,6 +256,9 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 | sdk-docs | exports a versioned Markdown file and searches its topic contents | `search_limits_and_fences` |
 
 ## Záznam ověření
+
+- Všech 49 příkazů vracejících `Result` sdílí `CommandError`, dalších pět vrací přímo hodnotu nebo nic. Test `fallible_commands_use_shared_errors` čte signatury pomocí syn. Kontroly balíčku ověřily CSP a tři oprávnění hlavního okna. Testy navigace, pevných cílů, kontaktů autorů a přístupu ke sledovaným složkám prošly.
+- Čtení zdrojů i hlaviček používá stejný otevřený soubor. Na macOS prošel test výměny adresáře za symbolický odkaz i test uvolnění zámku s duplikovaným deskriptorem. Větev pro Windows prošla samostatnou kontrolou typů pro x86_64-pc-windows-gnu. Běh na Windows zbývá ověřit.
 
 - `migrated_duplicate_titles_stay_local_after_edit` propojuje migraci do dočasného adresáře, offline katalog a lokální SSE server. Změna jednoho ze dvou souborů Grid nevyvolá nabídku automatické instalace a původní soubor zůstává beze změny. Server přijal pouze čtení seznamu.
 - Prošlo všech 21 testů v Node i všechny testy Rustu uvedené v tabulce. Kontrola balíčku přijala sestavené UI a odmítla kopii WASM s vloženým dotazem na verzi. Tři pevné dotazy vyhodnocuje Affinity přes MCP, viz `BUILDING.md`.

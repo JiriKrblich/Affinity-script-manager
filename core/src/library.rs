@@ -112,13 +112,52 @@ impl Library {
         files.sort_by_cached_key(|s| s.to_lowercase());
         Ok(files)
     }
-    pub fn read(&self, file: &str) -> io::Result<String> {
+    // Metadata collected while listing can already be stale. Apply the link
+    // policy when opening the file, then check the handle used for the read.
+    pub(crate) fn open_script(&self, file: &str) -> io::Result<fs::File> {
         validate(file)?;
-        let path = self.0.join(file);
-        if !fs::symlink_metadata(&path)?.is_file() {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let input = {
+            use rustix::fs::{Mode, OFlags, open, openat};
+            let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+            let root = open(&self.0, flags | OFlags::DIRECTORY, Mode::empty())?;
+            fs::File::from(openat(root, file, flags | OFlags::NONBLOCK, Mode::empty())?)
+        };
+        #[cfg(windows)]
+        let input = {
+            use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+            const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+            let path = self.0.join(file);
+            let root = fs::symlink_metadata(&self.0)?;
+            if root.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(io::Error::other("Expected a script directory"));
+            }
+            let input = fs::File::options()
+                .read(true)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(path)?;
+            if input.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(io::Error::other("Expected a regular script file"));
+            }
+            input
+        };
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        let input = {
+            let path = self.0.join(file);
+            if !fs::symlink_metadata(&path)?.is_file() {
+                return Err(io::Error::other("Expected a regular script file"));
+            }
+            fs::File::open(path)?
+        };
+        if !input.metadata()?.is_file() {
             return Err(io::Error::other("Expected a regular script file"));
         }
-        fs::read_to_string(path)
+        Ok(input)
+    }
+
+    pub fn read(&self, file: &str) -> io::Result<String> {
+        io::read_to_string(self.open_script(file)?)
     }
 
     /// Bind the confirmation prompt to the selected library row. Scan through
@@ -238,6 +277,25 @@ mod tests {
         drop(guard);
         let _next = lock_directory(dir.path()).unwrap();
         drop(duplicate);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn replaced_root_cannot_redirect_reads_or_index_headers() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("library");
+        let lib = Library::open(&root).unwrap();
+        let other = temp.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("sample.js"), "/**name: Private*/").unwrap();
+        fs::remove_dir(&root).unwrap();
+        std::os::unix::fs::symlink(&other, &root).unwrap();
+        assert!(lib.read("sample.js").is_err());
+        assert!(
+            crate::index::Index::default()
+                .scan(&lib, &["sample.js".into()], false)
+                .is_err()
+        );
     }
 
     #[cfg(unix)]

@@ -148,7 +148,7 @@ impl Index {
             folder: watched.then(|| library.0.to_string_lossy().into_owned()),
         };
         let mut bytes = Vec::new();
-        if let Err(error) = fs::File::open(&path).and_then(|input| {
+        if let Err(error) = library.open_script(file).and_then(|input| {
             input
                 .take(if watched { u64::MAX } else { 16384 })
                 .read_to_end(&mut bytes)
