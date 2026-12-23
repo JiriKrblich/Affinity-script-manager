@@ -13,7 +13,7 @@ jobs:
         include:
           - os: macos-15
             target: universal-apple-darwin
-            arch: universal
+            arch: all
           - os: windows-2022
             target: x86_64-pc-windows-msvc
             arch: x64
@@ -49,7 +49,7 @@ jobs:
             rustc -vV | grep -F "host: ${{ matrix.target }}"
           fi
           rustup target add wasm32-unknown-unknown
-          if [[ "${{ matrix.arch }}" == universal ]]; then
+          if [[ "$RUNNER_OS" == macOS ]]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
           else
             rustup target add "${{ matrix.target }}"
@@ -57,7 +57,17 @@ jobs:
           cargo install tauri-cli --version '=2.13.1' --locked
           cargo install trunk --version '=0.22.3' --locked
       - name: Build installer
-        run: bash build.sh "${{ matrix.arch }}"
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export APPLE_SIGNING_IDENTITY=-
+          fi
+          bash build.sh "${{ matrix.arch }}"
+      - name: Verify the three macOS disk images
+        if: runner.os == 'macOS'
+        run: |
+          for target in x86_64-apple-darwin aarch64-apple-darwin universal-apple-darwin; do
+            bash .github/tests/macos-bundle.sh "$target"
+          done
       - name: Test native logic
         run: cargo test --locked --workspace --exclude asm-ui
       - name: Check script sharing with a private X11 clipboard
@@ -97,6 +107,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: |
-            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            target/*-apple-darwin/release/bundle/dmg/*.dmg
             target/${{ matrix.target }}/release/bundle/nsis/*.exe
             target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
