@@ -663,3 +663,14 @@ Na macOS prošel rozbor PowerShellu a lokální test funkce Assert-ProfileCopy p
 ### Živé ověření parametrů knihovny (#40)
 
 `live_library_capabilities` kontroluje ve schématech MCP typy odesílaných argumentů a případné nové povinné parametry. Na běžícím Affinity na macOS výpis `list_library_scripts` neinzeroval žádný argument, `read_library_script` pouze povinný `title` a `save_script_to_library` pouze povinné `title`, `description` a `code`. Žádný z nich neinzeroval výběr kategorie ani ID konkrétního skriptu. Test schémat do knihovny nezapisuje a neprokazuje bezpečné nahrazení položky. Prošlo všech 34 testů asm-affinity včetně živých kontrol.
+
+### Kontrola revize d29eb1f na macOS a sestavení pro Windows
+
+V odděleném profilu na macOS při 960 × 640 prošel výběr kopie Export JPEG with File Size Limit.afscript v nativním dialogu, uložení pouze do My Scripts a zavření náhledu běhu přes Escape. Uložený soubor obsahoval 344 bajtů hlavičky a všech 4 864 původních bajtů kódu beze změny. Tato kontrola nedokládá přetažení z Finderu.
+
+V Ubuntu ARM64 bez Node a npm proběhl z archivu zdrojů překlad pro x86_64-pc-windows-gnu a aarch64-pc-windows-gnullvm. V obou rozbalených instalátorech NSIS odpovídají architektury aplikace a WebView2Loader.dll. DLL se shodují po bajtech, v EXE je jediná změna značky __TAURI_BUNDLE_TYPE_VAR_UNK na __TAURI_BUNDLE_TYPE_VAR_NSS. Hash WASM je shodný a prošly čtyři testy packaging. Instalátory nejsou podepsané. Překlad neověřuje běh WebView2 ani instalaci na Windows.
+
+| NSIS | SHA-256 |
+| --- | --- |
+| x64 | `fc3a4d45ba71acebbfbf59da509ea186df9981136f701c941ab10a9d7bc3ea7f` |
+| ARM64 | `a1ecb8d724751a5989a4053199207f6590c1b3a639a5603e010cd04e6a06036e` |
