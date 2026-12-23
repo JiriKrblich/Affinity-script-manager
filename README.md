@@ -2,6 +2,10 @@
 
 Manage, edit and run scripts for Affinity. Version 2 uses Tauri 2 and Rust, with a Leptos interface compiled to WebAssembly.
 
+![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
+
+*Screenshot from version 1.x.*
+
 ## Install and launch
 
 Look for a **2.x** build on the [Releases page](https://github.com/JiriKrblich/Affinity-script-manager/releases), including pre-releases. If only 1.x is available, [run version 2 from source](#run-from-source). Choose **arm64** for Apple Silicon or Windows/Linux on ARM, **x64** for Intel or AMD, or **universal** for either Mac architecture.
@@ -53,8 +57,7 @@ Find native installers under `target/<target>/release/bundle/`. The [multi-platf
 
 ## Interface
 
-The screenshots below show version 1.x. The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
-![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
+The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
 
 ## Features
 
