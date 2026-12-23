@@ -172,7 +172,10 @@ fn copy_directory(src: &Path, dest: &Path, ext: &str) -> io::Result<usize> {
             return Err(invalid("Filename collision during migration"));
         }
         fs::copy(&path, &target)?;
-        if path.extension().is_some_and(|v| v == ext) {
+        if path
+            .extension()
+            .is_some_and(|v| v.eq_ignore_ascii_case(ext))
+        {
             count += 1;
         }
     }
@@ -534,6 +537,7 @@ mod tests {
         fs::create_dir(src.join("docs_versions")).unwrap();
         fs::write(src.join("docs_versions/3.0.json"), "{}").unwrap();
         fs::write(src.join("sdk_docs_snapshot.json"), "{}").unwrap();
+        fs::write(src.join("MyScripts/Upper.JS"), "upper").unwrap();
         fs::write(src.join("MyScripts/Example.js.bak"), "backup").unwrap();
         atomic_json(
             &src.join(EXPORT),
@@ -541,7 +545,11 @@ mod tests {
         )
         .unwrap();
         let report = migrate(&src, &dest, "en").unwrap();
-        assert_eq!((report.scripts, report.snapshots), (1, 1));
+        assert_eq!((report.scripts, report.snapshots), (2, 1));
+        assert_eq!(
+            fs::read_to_string(dest.join("MyScripts/Upper.JS")).unwrap(),
+            "upper"
+        );
         assert_eq!(preferences(&dest, "en").unwrap().appearance, "light");
         let conf = read_json(&dest.join("config.json")).unwrap();
         assert_eq!(conf["favoriteScripts"], json!(["grid"]));
