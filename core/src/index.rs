@@ -2,6 +2,7 @@ use crate::{
     library::{Library, validate},
     metadata::{Script, parse},
 };
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -136,7 +137,8 @@ impl Index {
             }
             self.cache.remove(&path);
         }
-        let row = |header: &str| Script {
+        let row = |header: &str, revision: String| Script {
+            revision,
             file: file.to_owned(),
             info: parse(header, file),
             size: stamp.size,
@@ -148,15 +150,24 @@ impl Index {
             folder: watched.then(|| library.0.to_string_lossy().into_owned()),
         };
         let mut bytes = Vec::new();
-        if let Err(error) = library.open_script(file).and_then(|input| {
+        let mut digest = Sha256::new();
+        if let Err(error) = library.open_script(file).and_then(|mut input| {
+            // Retain only the header for local metadata. Stream any remaining
+            // bytes into the digest so edits past the header cannot go unnoticed.
             input
+                .by_ref()
                 .take(if watched { u64::MAX } else { 16384 })
-                .read_to_end(&mut bytes)
+                .read_to_end(&mut bytes)?;
+            digest.update(&bytes);
+            if stamp.size > bytes.len() as u64 {
+                io::copy(&mut input, &mut digest)?;
+            }
+            Ok(())
         }) {
             // Only the local list may fall back to the filename. Never cache
             // this placeholder or use it for an operation on a selected file.
             if mode == ReadMode::Listing && error.kind() != io::ErrorKind::NotFound {
-                return Ok(row(""));
+                return Ok(row("", String::new()));
             }
             return Err(error);
         }
@@ -165,7 +176,10 @@ impl Index {
             self.reads += 1;
         }
         let code = String::from_utf8_lossy(&bytes);
-        let item = row(if watched { &code } else { local_header(&code) });
+        let item = row(
+            if watched { &code } else { local_header(&code) },
+            format!("{:x}", digest.finalize()),
+        );
         if self.cache.len() < CAPACITY {
             self.cache.insert(
                 path,
@@ -286,6 +300,48 @@ mod tests {
             .full_scan(|idx| idx.scan(&lib, &files[..2], false))
             .unwrap();
         assert_eq!(index.cache.len(), 2);
+    }
+
+    #[test]
+    fn same_stamp_body_edit_invalidates_review_but_touch_is_not_an_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let path = lib.0.join("Demo.js");
+        let body = " ".repeat(20_000);
+        fs::write(&path, format!("{body}one")).unwrap();
+        let mut index = Index::default();
+        let mut edits = crate::reconcile::Edits::default();
+        let titles = ["Demo".into()];
+        let first = index.local_listing(&lib).unwrap();
+        assert!(edits.compare(&first, &[], &titles).is_empty());
+
+        let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+        let handle = fs::File::options().write(true).open(&path).unwrap();
+        handle
+            .set_modified(stamp - std::time::Duration::from_secs(10))
+            .unwrap();
+        let touched = index.local_listing(&lib).unwrap();
+        assert_ne!(first[0].modified, touched[0].modified);
+        assert!(edits.compare(&touched, &[], &titles).is_empty());
+        handle.set_modified(stamp).unwrap();
+        let restored = index.local_listing(&lib).unwrap();
+        assert_eq!(restored, first);
+        assert!(edits.compare(&restored, &[], &titles).is_empty());
+
+        fs::write(&path, format!("{body}two")).unwrap();
+        handle.set_modified(stamp).unwrap();
+        index.invalidate(Some(&HashSet::from(["demo.js".into()])));
+        let changed = index.local_listing(&lib).unwrap();
+        assert_eq!(changed[0].modified, first[0].modified);
+        assert_eq!(changed[0].info, first[0].info);
+        assert_ne!(changed, first);
+        assert_eq!(edits.compare(&changed, &[], &titles), changed);
+        assert!(lib.install_revision(&first[0]).is_err());
+        assert!(
+            lib.remove(&first[0], |_| panic!("unexpected trash"))
+                .is_err()
+        );
+        assert!(lib.install_revision(&changed[0]).is_ok());
     }
 
     #[test]

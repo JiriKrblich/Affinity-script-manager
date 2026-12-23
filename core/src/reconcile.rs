@@ -52,9 +52,12 @@ impl Edits {
         for item in local.iter().chain(folders.iter().flat_map(|d| &d.scripts)) {
             let key = (item.folder.clone(), item.file.clone());
             if let Some(old) = self.previous.get(&key) {
-                if old.info.name != item.info.name {
+                if old.info.name != item.info.name
+                    || old.revision.is_empty()
+                    || item.revision.is_empty()
+                {
                     self.edited.remove(&key);
-                } else if item != old {
+                } else if item.revision != old.revision || item.size != old.size {
                     self.edited.insert(key.clone());
                 }
             }
@@ -96,6 +99,7 @@ mod tests {
         let mut s = Script {
             file: file.into(),
             modified: time,
+            revision: time.to_string(),
             ..Default::default()
         };
         s.info.name = title.into();

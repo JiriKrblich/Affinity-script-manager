@@ -77,6 +77,9 @@ pub struct Script {
     pub info: Metadata,
     pub size: u64,
     pub modified: u64,
+    /// Full file digest. Empty for remote rows and unreadable placeholders.
+    #[serde(default)]
+    pub revision: String,
     pub folder: Option<String>,
 }
 impl Script {

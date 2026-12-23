@@ -45,6 +45,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 - [ ] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Ověřit dvě kategorie v Affinity podle #40 a nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
 - [x] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
 - [ ] Až poté zapnout sledování souborů. Sloučit opakované události, potlačit vlastní zápisy a zastavit staré watchery při změně složky. Automaticky posílat jen jednoznačně identifikované již instalované skripty. Ověřit, že uložení nové položky nic neinstaluje.
+  - Test `same_stamp_body_edit_invalidates_review_but_touch_is_not_an_edit` ověřuje změnu těla při stejné velikosti i čase a odmítnutí zastaralého výběru. Při prvním načtení a po invalidaci index čte celý soubor pro SHA-256. Samotná změna času se za úpravu nepovažuje.
 - [x] Propojit editor s knihovnou. Nový skript se šablonou, seznam, řazení, hledání, nastavení editoru, reload, ochrana neuložených změn, uložení a běh aktuálního bufferu. Ověřit otevření → úpravu → uložení → běh → náhled → restart.
 
 ## 5. Komunita a aktualizace skriptů

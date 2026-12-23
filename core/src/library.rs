@@ -157,11 +157,12 @@ impl Library {
             item.folder.is_some(),
         )?;
         if current.first() != Some(item)
+            || revision(&source) != item.revision
             || crate::metadata::parse(&source, &item.file).name != item.info.name
         {
             return Err(io::Error::other("Script changed. Refresh the library."));
         }
-        Ok(revision(&source))
+        Ok(item.revision.clone())
     }
 
     /// The original source is required for replacements. Never recreate a removed script.

@@ -156,7 +156,7 @@ mod tests {
             },
             size: 0,
             modified: 0,
-            folder: None,
+            ..Default::default()
         }];
         let check = |order: &str, category: &str, state: &str| {
             Filters {

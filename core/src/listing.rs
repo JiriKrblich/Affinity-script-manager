@@ -99,7 +99,7 @@ mod tests {
             },
             size,
             modified,
-            folder: None,
+            ..Default::default()
         })
         .collect()
     }
