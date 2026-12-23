@@ -642,6 +642,48 @@ mod tests {
     }
 
     #[test]
+    fn restart_after_process_exit_ignores_unpublished_marker() {
+        const CHILD: &str = "ASM_TEST_EXIT_BEFORE_PROFILE_PUBLISH";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let root = PathBuf::from(root);
+            // Exit without unwinding. Unlike returning an I/O error, this
+            // leaves the staging directory and its complete marker on disk.
+            let result = migrate_with(&root.join("old"), &root.join("new"), "en", || {
+                std::process::exit(73)
+            });
+            panic!("Child did not reach publication: {result:?}");
+        }
+        let d = tempdir().unwrap();
+        let (source, dest) = setup(d.path());
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "profile::tests::restart_after_process_exit_ignores_unpublished_marker",
+            ])
+            .env(CHILD, d.path())
+            .output()
+            .unwrap();
+        assert_eq!(child.status.code(), Some(73), "{child:?}");
+        assert!(!dest.exists());
+        let abandoned = fs::read_dir(d.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.join(MARKER).is_file())
+            .unwrap();
+        assert_eq!(imported_profile(&abandoned).unwrap().source, source);
+        fs::write(source.join("MyScripts/Example.js"), "new after crash").unwrap();
+        migrate(&source, &dest, "en").unwrap();
+        assert_eq!(
+            fs::read_to_string(dest.join("MyScripts/Example.js")).unwrap(),
+            "new after crash"
+        );
+        assert_eq!(
+            fs::read_to_string(abandoned.join("MyScripts/Example.js")).unwrap(),
+            "one"
+        );
+    }
+
+    #[test]
     fn interrupted_publication_is_invisible_and_retryable() {
         let d = tempdir().unwrap();
         let (source, dest) = setup(d.path());
