@@ -257,6 +257,12 @@ Názvy odpovídají souborům v původním adresáři `test` bez přípony `.tes
 
 ## Záznam ověření
 
+### Cesty a obnova importovaného profilu
+
+Při novém importu se absolutní odkaz na vlastní `MyScripts` Electronu přesměruje na kopii v Tauri. Pokud Electron po změně hlavní složky sledoval svůj původní adresář, Tauri sleduje jeho kopii. Externí adresáře zůstávají na původních cestách. Již publikované profily se při opakovaném importu nepřepisují.
+
+Na macOS prošlo 26 testů příkazem `cargo test -p asm-core -p affinity-script-manager profile`. Při úpravě přeneseného skriptu zůstal originál beze změny. Testy zahrnují nedostupný externí adresář, další import, poškozené i chybějící předvolby a návrat po jejich obnově.
+
 ### Kontrola tabulky původních testů po opravě filtrů
 
 Na macOS prošlo na revizi `d058599` všech 21 původních testů přes `node --test test/*.test.js` a 213 nativních testů přes `cargo test --workspace --exclude asm-ui -- --include-ignored --test-threads=1` s lokálními vzorky a živým Affinity. V úspěšných výsledcích jsou všechny testy z 26 odkazů v tabulce výše. Některé řádky sdílejí stejný test.

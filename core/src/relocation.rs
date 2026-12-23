@@ -61,7 +61,7 @@ pub mod native {
             .map(PathBuf::from)
             .unwrap_or_else(|| root.join("MyScripts"))
     }
-    fn same(a: &Path, b: &Path) -> bool {
+    pub(crate) fn same(a: &Path, b: &Path) -> bool {
         a == b || matches!((a.canonicalize(),b.canonicalize()),(Ok(x),Ok(y)) if x==y)
     }
     #[derive(Debug, PartialEq, Eq)]

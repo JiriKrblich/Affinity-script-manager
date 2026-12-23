@@ -153,7 +153,7 @@ fn copy_directory(src: &Path, dest: &Path, ext: &str) -> io::Result<usize> {
     Ok(count)
 }
 
-fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
+fn normalize_config(conf: &mut Value) -> io::Result<()> {
     if !conf.is_object() {
         return Err(invalid("Invalid Electron configuration"));
     }
@@ -202,11 +202,6 @@ fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
     if !conf["scriptsDirectory"].is_null() && primary.as_ref().is_none_or(|p| !p.is_absolute()) {
         return Err(invalid("Invalid primary scripts directory"));
     }
-    let missing = dirs
-        .iter()
-        .chain(primary.iter())
-        .filter(|p| !p.is_dir())
-        .count();
     conf["repositories"] = json!(repos);
     conf["favoriteScripts"] = json!(favorites);
     if let Some(fields) = conf.as_object_mut() {
@@ -214,7 +209,37 @@ fn normalize_config(conf: &mut Value) -> io::Result<(bool, usize)> {
         fields.remove("favoriteCommunityScripts");
     }
     conf["watchedFolders"] = json!(dirs);
-    Ok((primary.is_some(), missing))
+    Ok(())
+}
+
+// Electron can also leave its default library in watchedFolders after a
+// switch without moving files. Both references belong to the imported copy.
+fn import_folders(conf: &mut Value, source: &Path, dest: &Path) -> io::Result<(bool, usize)> {
+    use crate::relocation::native::same;
+    let old = source.join("MyScripts");
+    let new = dest.join("MyScripts");
+    let primary = conf["scriptsDirectory"]
+        .as_str()
+        .map(Path::new)
+        .filter(|path| !same(path, &old));
+    let custom = primary.is_some();
+    let mut missing = usize::from(primary.is_some_and(|path| !path.is_dir()));
+    let mut watched = Vec::new();
+    for path in serde_json::from_value::<Vec<PathBuf>>(conf["watchedFolders"].clone())? {
+        if same(&path, &old) {
+            if custom && !watched.contains(&new) {
+                watched.push(new.clone());
+            }
+        } else {
+            missing += usize::from(!path.is_dir());
+            watched.push(path);
+        }
+    }
+    if !custom {
+        conf["scriptsDirectory"] = Value::Null;
+    }
+    conf["watchedFolders"] = json!(watched);
+    Ok((custom, missing))
 }
 
 #[derive(Deserialize)]
@@ -294,7 +319,8 @@ fn migrate_with(
     regular(&config)?;
     let original = fs::read(&config)?;
     let mut conf = serde_json::from_slice(&original)?;
-    let (custom_folder, missing_folders) = normalize_config(&mut conf)?;
+    normalize_config(&mut conf)?;
+    let (custom_folder, missing_folders) = import_folders(&mut conf, source, dest)?;
     let export_path = source.join(EXPORT);
     let workspace = optional_file(&export_path, read_json)?;
     let storage = if let Some(export) = &workspace {
@@ -417,6 +443,60 @@ mod tests {
         fs::write(src.join("MyScripts/Example.js"), "one").unwrap();
         (src, root.join("new"))
     }
+    #[test]
+    fn explicit_default_uses_imported_copy_and_keeps_external_paths() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        let old = src.join("MyScripts");
+        let external = d.path().join("external").join("MyScripts");
+        let original = json!({"scriptsDirectory": old, "watchedFolders": [old, external]});
+        atomic_json(&src.join("config.json"), &original).unwrap();
+        let report = migrate(&src, &dest, "en").unwrap();
+        assert!(!report.custom_folder);
+        assert_eq!(report.missing_folders, 1);
+        let config = configuration(&dest).unwrap();
+        let primary = crate::relocation::native::primary(&dest, &config);
+        assert_eq!(primary, dest.join("MyScripts"));
+        assert_eq!(config["watchedFolders"], json!([external]));
+        fs::write(primary.join("Example.js"), "edited").unwrap();
+        assert_eq!(fs::read_to_string(old.join("Example.js")).unwrap(), "one");
+        assert_eq!(
+            read_json(&dest.join("config.electron.json")).unwrap(),
+            original
+        );
+        assert!(!external.exists());
+    }
+
+    #[test]
+    fn watched_default_follows_copy_when_primary_is_external() {
+        let d = tempdir().unwrap();
+        let (src, dest) = setup(d.path());
+        let external = d.path().join("external");
+        let other = d.path().join("other");
+        fs::create_dir(&external).unwrap();
+        fs::write(external.join("Outside.js"), "external").unwrap();
+        atomic_json(
+            &src.join("config.json"),
+            &json!({
+                "scriptsDirectory": external,
+                "watchedFolders": [other, src.join("MyScripts")]
+            }),
+        )
+        .unwrap();
+        let report = migrate(&src, &dest, "en").unwrap();
+        assert!(report.custom_folder);
+        assert_eq!(report.missing_folders, 1);
+        let config = configuration(&dest).unwrap();
+        assert_eq!(config["scriptsDirectory"], json!(external));
+        assert_eq!(
+            config["watchedFolders"],
+            json!([other, dest.join("MyScripts")])
+        );
+        assert!(!dest.join("MyScripts/Outside.js").exists());
+        assert_eq!(migrate(&src, &dest, "en").unwrap(), report);
+        assert_eq!(configuration(&dest).unwrap(), config);
+    }
+
     #[test]
     fn migrate_once_without_touching_original() {
         let d = tempdir().unwrap();
