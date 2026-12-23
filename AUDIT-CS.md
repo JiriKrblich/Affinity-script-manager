@@ -1,4 +1,7 @@
 # Script Manager for Affinity
+
+> Historický audit verze v Electronu. Aktuální aplikaci popisuje [README](README.md).
+
 ## Audit funkčnosti, rozhraní a návrh dalšího vývoje
 
 **Hlavní doporučení** — Nejdřív zabezpečit ukládání a zpřístupnit skripty hned po otevření aplikace. Potom umožnit přímé spuštění z knihovny. Na těchto základech má smysl stavět rychlý panel nástrojů a automatizace inspirované Adobe Actions.

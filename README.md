@@ -1,6 +1,6 @@
 # Script Manager for Affinity
 
-This branch contains the Tauri 2 preview. After [installing the Rust build tools](BUILDING.md), run `cargo tauri dev --no-watch --no-dev-server` from the repository root. See [Moving from Electron](#moving-from-electron) to import an existing library. The screenshots below show the Electron release.
+Script Manager 2 is built with Tauri 2 and Rust. Its Leptos interface runs as WebAssembly. After [installing the Rust build tools](BUILDING.md), run `cargo tauri dev --no-watch --no-dev-server` from the repository root. See [Moving from Electron](#moving-from-electron) to import an existing library. The screenshots below show the Electron release.
 
 The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
 ![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
@@ -36,7 +36,7 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 ## Moving from Electron
 
 1. Save any open scripts and quit the older Script Manager. Keep its profile as a backup. The old version can automatically send edits in shared folders to Affinity.
-2. Launch the new app. On a fresh installation it automatically imports the first Electron profile with local scripts, checking **Script Manager for Affinity** before **affinity-script-manager**. If neither has local scripts, it looks for configured main or watched folders, including offline drives. A previous Tauri selection, saved settings or local scripts take priority. For another profile, use **App Settings → Script folders → Profiles → Switch**.
+2. Launch the new app. On a fresh installation it automatically imports the first Electron profile with scripts in its active main folder, checking **Script Manager for Affinity** before **affinity-script-manager**. If neither has local scripts, it looks for configured main or watched folders, including offline drives. A previous Tauri selection, saved settings or local scripts take priority. For another profile, use **App Settings → Script folders → Profiles → Switch**.
 3. Check **My Scripts → Local** and **Watched**. Reconnect any offline drives before editing. The first import copies the default library, configuration and available documentation snapshots. The default `MyScripts` folder uses the imported copy even if it was a watched folder. External folders stay linked, so edits there affect the original files.
 4. To return to the preview's original workspace, select **Tauri** and choose **Switch**. Switching back to an imported profile reopens its saved copy. Later changes to the old default library are never merged automatically. Each running instance keeps its selected profile. The last confirmed profile choice applies to the next launch.
 

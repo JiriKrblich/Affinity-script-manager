@@ -34,24 +34,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.github/
-            /Cargo.toml
-            /Cargo.lock
-            /affinity/
-            /assets/
-            /build.sh
-            /community-checksums.json
-            /core/
-            /locales/
-            /scripts/
-            /src-tauri/
-            /styles.css
-            /ui/
-            /workspace.css
       - name: Check standalone Rust sources
         run: |
+          if [[ -n $(git ls-files -- '*.js' '*.cjs' '*.mjs' 'package.json' 'package-lock.json') ]]; then
+            echo "Unexpected JavaScript or npm source in checkout" >&2
+            exit 1
+          fi
           for path in package.json package-lock.json main.js index.html node_modules; do
             if [[ -e "$path" ]]; then
               echo "Unexpected Electron input: $path" >&2

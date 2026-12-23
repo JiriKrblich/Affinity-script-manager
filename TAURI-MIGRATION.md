@@ -1,6 +1,16 @@
 # Script Manager for Affinity · plán přechodu na Tauri 2 a Rust
 
-Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže počítá se zachováním funkcí i vzhledu aplikace. První milník je funkční cesta od otevření místního skriptu přes úpravu po spuštění v Affinity. Electron zůstane do dokončení porovnání referenční verzí.
+Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže počítá se zachováním funkcí i vzhledu aplikace. První milník je funkční cesta od otevření místního skriptu přes úpravu po spuštění v Affinity. Referenční verze Electronu je dostupná v historii Gitu.
+
+## Stav po přechodu na Tauri
+
+Aplikace a testy používají Rust, rozhraní Leptos a WASM. CI kontroluje celý checkout včetně zákazu zdrojových souborů JS a manifestů npm. Generovaný zavaděč WASM a tři dotazy spouštěné uvnitř Affinity zůstávají výjimkami. Kód pro převzetí dat ze starší instalace je součástí Rustu.
+
+Na macOS byl při skutečném restartu Affinity ověřen výpadek spojení a opětovné připojení stejného klienta přes IPv6. Před restartem i po něm odpovídalo všech 118 názvů a po restartu šel přečíst zdroj. IPv4 pokrývá testovací server. Automatický přepis podle názvu zůstává vypnutý kvůli nejednoznačnosti kategorií (#40).
+
+Čistý export indexu Gitu bez Node a npm prošel kontrolou formátování, oběma kontrolami Clippy s odmítnutím varování a všemi 242 testy včetně integračních. Z DMG pro Intel se přes Rosettu spustila aplikace s automaticky převzatým profilem Electronu 1.4.2 a prošel i návrat k původní aplikaci. Nativní Windows a notarizace zůstávají otevřené.
+
+Níže uvedené záznamy jsou chronologické. Starší mezivýsledky popisují stav v době jednotlivých testů.
 
 ## Co znamená „bez JavaScriptu“
 
@@ -20,7 +30,7 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 - [x] Založit Cargo workspace. `core` pro pravidla a datové typy, `src-tauri` pro systémové operace a příkazy, `ui` pro Leptos. Sdílet serializovatelné typy bez vazby na OS. Ověřit `cargo tauri dev` i sestavení na čistém stroji bez Node.
 - [ ] V jednom okně vykreslit horní lištu, seznam, vlastní dialog a detail s původním CSS. Ověřit Tauri příkaz i událost z Rustu, přetahování okna na macOS, průhlednost, klávesnici a drag & drop na všech třech OS. Ověřit provoz bez ručně psaného JS.
-- [ ] Otestovat Rust klienta proti skutečnému Affinity. Vyžadovat původní MCP přes SSE na `http://[::1]:6767/sse` a `http://127.0.0.1:6767/sse`. Zkusit seznam, čtení, neškodný běh, náhled a restart Affinity. Pokud knihovna zvládá jen Streamable HTTP, ověřit vlastní SSE adaptér před další prací.
+- [x] Otestovat Rust klienta proti skutečnému Affinity. Vyžadovat původní MCP přes SSE na `http://[::1]:6767/sse` a `http://127.0.0.1:6767/sse`. Zkusit seznam, čtení, neškodný běh, náhled a restart Affinity. Pokud knihovna zvládá jen Streamable HTTP, ověřit vlastní SSE adaptér před další prací.
 - [x] Ověřit náhradu Ace. Vyzkoušet vstupní textovou plochu a synchronizovanou vrstvu zvýraznění v Rustu/WASM. Otestovat dlouhý soubor, Unicode, IME, označení, schránku, undo/redo, odsazení, zalamování, scroll, hledání a Cmd/Ctrl+S. Zaznamenat rozdíly oproti Ace.
 - [ ] Sestavit testovací DMG, NSIS a AppImage. Ověřit závislosti WebView, dostupnost WASM a editoru offline. Zapsat rozhodnutí o výjimkách JS a výsledky prototypů. Při nefunkčním MCP nebo editoru nejdřív vyřešit blokátor.
 
@@ -80,7 +90,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [x] Přenést kontrolu vydání aplikace z GitHub Releases při startu i ručně, verzi a odkaz na stažení. Ověřit kompatibilitu názvů artefaktů. Jde o samostatný tok vedle aktualizací skriptů.
 - [ ] Sladit `build.sh` a dosavadní cíle z `package.json`. Ověřit identifikátor aplikace, ikony, podpis, oprávnění, notarizaci macOS a DMG, Windows NSIS s volbou umístění a Linux AppImage. Ověřit x64, arm64 a univerzální macOS build podle původních cílů. Testovat aktualizaci přes existující instalaci i návrat zpět.
 - [ ] Spustit `cargo fmt --check`, Clippy, testy jádra a integrační testy. Dohledat ekvivalent všech 21 původních testů. Projít matici IPC níže, skutečné Affinity na macOS a Windows a offline režim na Linuxu. Zapsat výsledky a známá omezení.
-- [ ] Teprve po ověření odstranit Electron, preload, původní renderer, JS moduly, JS testy a npm manifesty. Aktualizovat README, build a návody. Z čistého checkoutu bez Node sestavit, nainstalovat a spustit aplikaci. Zkontrolovat obsah balíčku proti schváleným výjimkám JS.
+- [x] Teprve po ověření odstranit Electron, preload, původní renderer, JS moduly, JS testy a npm manifesty. Aktualizovat README, build a návody. Z čistého checkoutu bez Node sestavit, nainstalovat a spustit aplikaci. Zkontrolovat obsah balíčku proti schváleným výjimkám JS.
 
 ## Příloha · kontrolní seznam IPC
 

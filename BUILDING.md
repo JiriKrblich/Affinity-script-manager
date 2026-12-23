@@ -39,7 +39,7 @@ cargo clippy --locked -p asm-ui --target wasm32-unknown-unknown -- -D warnings
 cargo clippy --locked --workspace --exclude asm-ui --all-targets -- -D warnings
 ```
 
-The packaging workflow uses Git sparse checkout to build from the Rust workspace, UI, shared assets and test scripts alone. It excludes the old Electron renderer, Node manifests and dependencies. The checkout patterns are in [tauri-packages.yml](.github/workflows/tauri-packages.yml). After Trunk finishes, the packaging tests check the generated bindings, WebAssembly and three stylesheets against the SHA-384 values in the generated HTML. This catches missing or modified assets. It does not authenticate the HTML or replace platform signing. Other ignored tests require local fixtures, network access or a running Affinity instance.
+The [packaging workflow](.github/workflows/tauri-packages.yml) builds from the full checkout and rejects tracked JavaScript sources and npm manifests. After Trunk finishes, the packaging tests check the generated bindings, WebAssembly and three stylesheets against the SHA-384 values in the generated HTML. This catches missing or modified assets. It does not authenticate the HTML or replace platform signing. Other ignored tests require local fixtures, network access or a running Affinity instance.
 
 ## Release version
 
