@@ -1378,6 +1378,17 @@ body[data-glass="yes"] .modal-backdrop .modal {
   border: 1px solid var(--hair);
   border-radius: 12px;
 }
+.import-dialog .import-summary:empty {
+  display: none;
+}
+.import-summary p {
+  margin: 0;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.import-summary p + p {
+  border-top: 1px solid var(--hair);
+}
 .import-items label {
   display: flex;
   align-items: center;

@@ -117,6 +117,28 @@ pub fn Dialog(
                 .collect::<Vec<_>>()
         })
     };
+    let dialog = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        if let Some(node) = dialog.get() {
+            let _ = node.focus();
+        }
+    });
+    let done = NodeRef::<leptos::html::Button>::new();
+    Effect::new(move |_| {
+        if let Some(node) = done.get() {
+            let _ = node.focus();
+        }
+    });
+    let focus_add = move || {
+        request_animation_frame(move || {
+            if !untrack(|| import.active())
+                && let Some(add) = document().get_element_by_id("btn-open-upload")
+                && let Ok(button) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(add)
+            {
+                let _ = button.focus();
+            }
+        });
+    };
     let close = move |editor: Option<usize>| {
         if busy.get_untracked() {
             return;
@@ -144,9 +166,11 @@ pub fn Dialog(
                 match answer {
                     Ok(Some(draft)) => edit.run(draft),
                     Err(e) => error.set(e),
-                    _ => (),
+                    Ok(None) => focus_add(),
                 }
             });
+        } else {
+            focus_add();
         }
     };
     let save = move |push: bool| {
@@ -249,7 +273,15 @@ pub fn Dialog(
     view! {
         <Show when=move ||import.active()>
           <div class="modal-backdrop">
-            <div class="modal import-dialog" role="dialog" aria-modal="true" aria-busy=move ||busy.get().to_string() aria-labelledby="import-title">
+            <div class="modal import-dialog" node_ref=dialog tabindex="-1"
+              on:keydown=move |ev| {
+                if ev.key()=="Escape" && !crate::ime_key(&ev) {
+                    ev.prevent_default();
+                    ev.stop_propagation();
+                    close(None);
+                }
+              }
+              role="dialog" aria-modal="true" aria-busy=move ||busy.get().to_string() aria-labelledby="import-title">
               <div class="modal-head">
                 <h3 id="import-title">{move ||w.t("app.addScript")}</h3>
                 <button class="icon-btn" title=move ||w.t("action.cancel") disabled=move ||busy.get() on:click=move |_|close(None)>{icon("close",12)}</button>
@@ -294,15 +326,15 @@ pub fn Dialog(
                     let saved=rows.iter().filter(|r|matches!(r.outcome,Outcome::Saved)).count();
                     (!rows.is_empty()).then(||view!{
                         <p role="status">{format!("{} · {saved}/{}",w.t("nav.myScripts"),rows.len())}</p>
-                        <div class="import-items">{rows.iter().filter_map(|row|{
+                        <div class="import-items import-summary">{rows.iter().filter_map(|row|{
                             let msg=match &row.outcome{Outcome::Saved=>return None,Outcome::Exists=>w.t("upload.exists"),Outcome::Failed(e)=>e.clone()};
-                            Some(view!{<p>{format!("{} — {}",row.file,msg)}</p>})
+                            Some(view!{<p title=row.file.clone()>{format!("{} — {}",row.name,msg)}</p>})
                         }).collect_view()}</div>
                     })
                 })}
               </div>
               <div class="modal-foot">
-                <Show when=move ||batch.with(Option::is_some) fallback=move ||view!{<button class="accent-btn" on:click=move |_|close(None)>{move ||w.t("action.done")}</button>}>
+                <Show when=move ||batch.with(Option::is_some) fallback=move ||view!{<button node_ref=done class="accent-btn" on:click=move |_|close(None)>{move ||w.t("action.done")}</button>}>
                   <button class="gh-btn" disabled=move ||busy.get()||invalid()||count.get()==0 on:click=move |_|save(false)>{move ||format!("{} ({})",w.t("drop.saveOnly"),count.get())}</button>
                   <button class="accent-btn" disabled=move ||busy.get()||invalid()||count.get()==0 on:click=move |_|save(true)>{move ||w.t("drop.saveInstall")}</button>
                 </Show>

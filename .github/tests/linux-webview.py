@@ -140,6 +140,7 @@ def drag_files(paths):
     uris = [p.resolve().as_uri() for p in paths]
     source = Gtk.Window()
     source.set_decorated(False)
+    source.set_accept_focus(False)
     source.set_default_size(120, 70)
     source.move(20, 200)
     pad = Gtk.EventBox()
@@ -245,6 +246,31 @@ def check_file_drop(app, home, env):
         raise RuntimeError("Reimport overwrote an edited script")
     if "// 🍎" not in (library / "hello.js").read_text():
         raise RuntimeError("Collection-only script was not saved")
+    # Escape cancels the last drop without reading or writing any selection.
+    time.sleep(0.3)
+    drag_files(paths)
+    wait_for(app, "Just save to My Scripts (4)", pyatspi.ROLE_PUSH_BUTTON)
+    desktop = pyatspi.Registry.getDesktop(0)
+    background = pyatspi.findDescendant(
+        desktop, lambda n: n.getRole() == pyatspi.ROLE_PUSH_BUTTON and n.name == "Toggle sidebar"
+    )
+    if background:
+        raise RuntimeError("The import modal exposes background controls")
+    import ctypes as c
+    x11 = c.CDLL("libX11.so.6")
+    xt = c.CDLL("libXtst.so.6")
+    x11.XOpenDisplay.restype = c.c_void_p
+    display = c.c_void_p(x11.XOpenDisplay(None))
+    if not display:
+        raise RuntimeError("Missing Xvfb display")
+    try:
+        escape = x11.XKeysymToKeycode(display, 0xff1b)
+        for pressed in (1, 0):
+            xt.XTestFakeKeyEvent(display, escape, pressed, c.c_ulong(0))
+        x11.XFlush(display)
+    finally:
+        x11.XCloseDisplay(display)
+    wait_for(app, "Toggle sidebar", pyatspi.ROLE_PUSH_BUTTON)
     if originals != [p.read_bytes() for p in paths]:
         raise RuntimeError("Changed original files during drag and drop")
     print("Imported JS and both Affinity archive types offline, skipping the duplicate")

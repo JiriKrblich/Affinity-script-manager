@@ -661,7 +661,9 @@ fn App() -> impl IntoView {
         output.set(EditorOutput::Empty);
         preview.set(None);
     });
-    let pick = import.setup(busy, confirm);
+    let another_dialog =
+        Memo::new(move |_| confirm.get() || !updates.selection.with(Vec::is_empty));
+    let pick = import.setup(busy, another_dialog);
     let add = move |_| pick.run(None);
     Effect::new(move |_| {
         let body = document().body().unwrap();
@@ -680,7 +682,7 @@ fn App() -> impl IntoView {
     }
     view! {
         <div class="app-frame" on:keydown=keys>
-          <div class="app-body">
+          <div class="app-body" inert=move ||import.active()>
             <nav::Sidebar w page navigate count favorite_count updates/>
             <div class="workspace">
               <header class="topbar" data-tauri-drag-region="">
