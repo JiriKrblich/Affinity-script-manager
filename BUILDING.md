@@ -19,6 +19,14 @@ Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.
 
 This optional step applies only to the transitional Electron source at commit `d8c2b32`. Quit the old application first. In a separate checkout of that revision with its Electron dependencies installed, run `npm run start -- --export-workspace` under the same OS account. The exporter writes `workspace-v1.json` to that Electron profile and exits without starting Affinity synchronization. Verify that the export is in the profile you intend to import before selecting **Switch**. Development and packaged Electron builds may use different directories. Exporting from another profile does not recover the packaged app's preferences.
 
+## Testing a local profile import
+
+Quit Electron so its files stay stable. Set `ASM_LEGACY_SDK_ROOT` to the full path of an Electron user data directory. The test scans its parent for both supported profile names. It copies each available profile into a temporary directory, compares file contents, switches back to the temporary Tauri profile and reopens the imported copy. Only the temporary profiles receive writes. The test does not run scripts or start Affinity.
+
+```sh
+cargo test --locked -p affinity-script-manager installed_profiles_round_trip_without_starting_electron -- --ignored --nocapture
+```
+
 ## Verification
 
 ```sh

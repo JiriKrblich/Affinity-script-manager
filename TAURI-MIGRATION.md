@@ -585,3 +585,7 @@ Prošlo 120 testů asm-core včetně kontrol s původními archivy a druhým sva
 Export načte stav cílového souboru po zavření dialogu před čtením zdroje. Během čekání na Affinity nedrží zámek knihovny. Před publikací znovu ověří identitu složky a pod zámkem porovná obsah cíle. Přenos nepřepíše mezitím změněný ani nově vytvořený skript a neobnoví smazaný soubor. Při stažení do knihovny a místním exportu kontroluje také identitu zdrojové nebo cílové knihovny.
 
 Na macOS prošlo sedm testů `transfer::tests` včetně čtení z živého Affinity a porovnání exportu po bajtech v dočasné složce. Odpojení a výměnu složky simuloval test přejmenováním a vytvořením jiné složky na původní cestě. Prošlo formátování a Clippy pro nativní aplikaci.
+
+### Přímý import obou místních profilů na macOS
+
+Test `installed_profiles_round_trip_without_starting_electron` načetl obě skutečné složky v Library/Application Support a zapisoval pouze do dočasného adresáře. Profil Script Manager for Affinity měl konfiguraci bez skriptů a verzí dokumentace. U affinity-script-manager se po bajtech shodovalo všech 71 souborů MyScripts, tři soubory docs_versions, sdk_docs_snapshot.json a záloha config.json. Ani jeden profil neměl workspace-v1.json. Ověřen byl návrat na výchozí profil, nové otevření importované kopie se změněnou volbou skla a zachování původní konfigurace. Všech sedm testů profilů prošlo. Tento průchod neověřuje umístění dat na Windows.

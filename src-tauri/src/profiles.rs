@@ -183,6 +183,80 @@ pub async fn switch_profile(app: AppHandle, name: String) -> Result<Settings, Co
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    #[ignore = "reads Electron profiles beside ASM_LEGACY_SDK_ROOT into a temporary directory"]
+    fn installed_profiles_round_trip_without_starting_electron() {
+        let root = PathBuf::from(std::env::var_os("ASM_LEGACY_SDK_ROOT").unwrap());
+        let legacy = root.parent().unwrap();
+        let sandbox = tempfile::tempdir().unwrap();
+        let base = sandbox.path();
+        let initial = startup(base, legacy);
+        assert_eq!(initial.active, DEFAULT);
+        assert!(initial.profiles.len() > 1);
+
+        for name in initial.profiles.iter().filter(|name| *name != DEFAULT) {
+            let source = legacy.join(name);
+            let original = fs::read(source.join("config.json")).unwrap();
+            let config = profile::read_json(&source.join("config.json")).unwrap();
+            let settings = switch(base, legacy, name.clone()).unwrap();
+            let copy = imported(base, name).unwrap();
+            assert!(settings.preferences.valid());
+            assert_eq!(startup(base, legacy).active, *name);
+            assert!(fs::read(copy.join("config.electron.json")).unwrap() == original);
+            for folder in ["MyScripts", "docs_versions"] {
+                let from = source.join(folder);
+                let to = copy.join(folder);
+                let mut count = 0;
+                if from.exists() {
+                    for entry in fs::read_dir(from).unwrap() {
+                        let entry = entry.unwrap();
+                        assert!(
+                            fs::read(entry.path()).unwrap()
+                                == fs::read(to.join(entry.file_name())).unwrap()
+                        );
+                        count += 1;
+                    }
+                }
+                assert_eq!(fs::read_dir(to).unwrap().count(), count);
+                println!("{name}: {count} files in {folder}");
+            }
+            let sdk = "sdk_docs_snapshot.json";
+            assert_eq!(source.join(sdk).exists(), copy.join(sdk).exists());
+            if source.join(sdk).exists() {
+                assert!(fs::read(source.join(sdk)).unwrap() == fs::read(copy.join(sdk)).unwrap());
+            }
+            if !source.join("workspace-v1.json").exists() {
+                assert!(!settings.report.unwrap().has_workspace);
+                assert_eq!(
+                    settings.preferences,
+                    Preferences::from_legacy(
+                        &config,
+                        &serde_json::Value::Null,
+                        &locale(),
+                        cfg!(target_os = "macos")
+                    )
+                );
+            }
+            let mut changed = settings.preferences;
+            changed.glass = !changed.glass;
+            profile::save_preferences(&copy, &changed).unwrap();
+            assert_eq!(
+                switch(base, legacy, DEFAULT.into()).unwrap().preferences,
+                initial.preferences
+            );
+            assert_eq!(
+                switch(base, legacy, name.clone()).unwrap().preferences,
+                changed
+            );
+            assert!(fs::read(source.join("config.json")).unwrap() == original);
+            assert_eq!(
+                switch(base, legacy, DEFAULT.into()).unwrap().active,
+                DEFAULT
+            );
+        }
+    }
+
     #[test]
     fn only_default_library_is_created_and_external_drive_can_return() {
         let temp = tempfile::tempdir().unwrap();
