@@ -601,3 +601,9 @@ Po doplnění testovacích dat prošlo přes nastavení Tauri přepnutí z nativ
 Do kroku Windows v tauri-packages.yml přibyl test se skutečným vydáním Electronu 1.4.2. Po kontrole SHA-256 a architektury spustí rozbalenou aplikaci bez parametru user-data-dir, najde vytvořenou konfiguraci v roamingovém profilu, přidá testovací skript a provede izolovaný import přes Rust. Poté znovu otevře původní aplikaci a porovná soubor. Nemění registraci staršího instalátoru.
 
 Na macOS se u obou archivů z dist shodují otisky s údaji vydání. Rozbalení pomocí 7za x -t7z skončilo kódem 0 u x64 i ARM64, hlavičky PE odpovídají a oba obsahují resources/app.asar. Prošla syntaktická kontrola PowerShellu a YAML i přesný příkaz testu v Rustu na macOS. Ověření cesty userData, spuštění WebView2 a průchod na obou Windows čekají na nativní běh.
+
+### Nejednoznačné názvy při kontrole změn
+
+Sledování souborů i opakovaná kontrola MCP před čtením používají stejný index názvů. Při shodě podle názvu souboru bez přesné shody titulku nebo při druhé možné shodě se porovnání neprovede. Výpis pro UI zachovává pořadí a vynechá druhý výskyt stejného názvu. Před opravou simulovaný server s dvojicí Grid Tools a grid-tools.js vedl k porovnání nesprávně považovanému za jednoznačné. Po opravě všech šest nejednoznačných výpisů skončilo u list_library_scripts bez čtení či zápisu. Tím se neřeší položky, které MCP vynechá úplně (#40).
+
+Prošlo 31 testů asm-affinity včetně živé kontroly schopností knihovny, 120 testů asm-core, dva testy překladů, Clippy pro obě knihovny a UI, formátování a sestavení UI přes Trunk.

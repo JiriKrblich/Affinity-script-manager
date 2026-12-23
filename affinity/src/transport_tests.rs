@@ -449,6 +449,53 @@ async fn edited_script_comparison_only_reads_existing_titles() {
 }
 
 #[tokio::test]
+async fn displayed_titles_keep_order_but_duplicate_entries_block_comparison() {
+    let list = " Beta, Grid, Beta\n Grid , grid,  ";
+    let server = Server::new(vec![Response::Text(list), Response::Text(list)]);
+    assert_eq!(
+        server.bridge.titles().await.unwrap(),
+        ["Beta", "Grid", "grid"]
+    );
+    assert!(
+        !server
+            .bridge
+            .differs("Beta.js", "Beta", "edited")
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        server.trace.lock().unwrap().tools,
+        ["list_library_scripts"; 2]
+    );
+}
+
+#[tokio::test]
+async fn refreshed_library_must_still_identify_one_script_before_reading() {
+    let source = "/** name: Grid Tools */\nedited";
+    for listing in [
+        "Grid Tools, Grid Tools",
+        "Grid Tools, GRID TOOLS",
+        "Grid Tools\ngrid-tools.js",
+        "Grid Tools, Layout",
+        "Layout, Grid Tools",
+        "grid-tools.js",
+    ] {
+        let server = Server::new(vec![Response::Text(listing)]);
+        assert!(
+            !server
+                .bridge
+                .differs("layout.js", "Grid Tools", source)
+                .await
+                .unwrap(),
+            "{listing}"
+        );
+        let trace = server.trace.lock().unwrap();
+        assert_eq!(trace.tools, ["list_library_scripts"]);
+        assert!(trace.writes.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn comparison_read_failure_never_installs() {
     let server = Server::new(vec![Response::Ok, Response::Missing]);
     assert!(

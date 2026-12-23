@@ -6,6 +6,32 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 
+/// Preserve collisions even when the visible library deduplicates titles.
+/// A filename match may rule out a comparison but never authorize one.
+pub struct TitleIndex<'a>(HashMap<String, Option<&'a str>>);
+
+impl<'a> TitleIndex<'a> {
+    pub fn new(titles: impl Iterator<Item = &'a str>) -> Self {
+        let mut entries = HashMap::new();
+        for title in titles {
+            entries
+                .entry(stem(title))
+                .and_modify(|v| *v = None)
+                .or_insert(Some(title));
+        }
+        Self(entries)
+    }
+
+    pub fn identifies(&self, file: &str, title: &str) -> bool {
+        let name = stem(title);
+        let filename = stem(file);
+        !name.is_empty()
+            && !filename.is_empty()
+            && self.0.get(&name) == Some(&Some(title))
+            && (name == filename || !self.0.contains_key(&filename))
+    }
+}
+
 type Key = (Option<String>, String);
 
 #[derive(Default)]
@@ -39,9 +65,10 @@ impl Edits {
         }
         self.edited.retain(|key| next.contains_key(key));
         self.previous = next;
-        if folders.iter().any(|d| d.error.is_some()) {
+        if self.edited.is_empty() || folders.iter().any(|d| d.error.is_some()) {
             return vec![];
         }
+        let index = TitleIndex::new(titles.iter().map(String::as_str));
         self.edited
             .iter()
             .filter_map(|key| {
@@ -50,18 +77,16 @@ impl Edits {
                 if keys.iter().any(|k| k.is_empty() || names[k] != 1) {
                     return None;
                 }
-                let mut candidates = titles.iter().filter(|title| keys.contains(&stem(title)));
-                if candidates.next() != Some(&item.info.name) || candidates.next().is_some() {
-                    return None;
-                }
-                Some(item.clone())
+                index
+                    .identifies(&item.file, &item.info.name)
+                    .then(|| item.clone())
             })
             .collect()
     }
 }
 
 fn aliases(item: &Script) -> HashSet<String> {
-    item.aliases().iter().map(|name| stem(name)).collect()
+    HashSet::from([stem(&item.file), stem(&item.info.name)])
 }
 
 #[cfg(test)]

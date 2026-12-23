@@ -11,6 +11,12 @@ use tokio::{sync::Mutex, time::timeout};
 type Result<T> = std::result::Result<T, String>;
 type Events = BoxStream<'static, Result<(String, String)>>;
 
+fn library_titles(list: &str) -> impl Iterator<Item = &str> {
+    list.split([',', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
 #[derive(Default)]
 pub struct Bridge {
     session: Arc<Mutex<Option<Session>>>,
@@ -252,17 +258,11 @@ impl Bridge {
 
     pub async fn titles(&self) -> Result<Vec<String>> {
         let list = self.call("list_library_scripts", json!({})).await?;
-        let mut titles = Vec::new();
-        for title in text(&list)
-            .split([',', '\n'])
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            if !titles.iter().any(|s| s == title) {
-                titles.push(title.to_owned());
-            }
-        }
-        Ok(titles)
+        let mut seen = std::collections::HashSet::new();
+        Ok(library_titles(&text(&list))
+            .filter(|title| seen.insert(*title))
+            .map(str::to_owned)
+            .collect())
     }
 
     pub async fn read(&self, title: &str) -> Result<String> {
@@ -288,11 +288,8 @@ impl Bridge {
         }
         let _guard = self.installing.lock().await;
         let list = text(&self.call("list_library_scripts", json!({})).await?);
-        let mut matches = list
-            .split([',', '\n'])
-            .map(str::trim)
-            .filter(|name| name.to_lowercase() == title.to_lowercase());
-        if matches.next() != Some(title) || matches.next().is_some() {
+        let index = asm_core::reconcile::TitleIndex::new(library_titles(&list));
+        if !index.identifies(file, title) {
             return Ok(false);
         }
         let remote = self.read(title).await?;
