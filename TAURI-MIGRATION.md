@@ -4,6 +4,10 @@ Výchozí stav je commit `c53c18d` na větvi `v2.0.0_tauri`. Pořadí níže po�
 
 ## Stav po přechodu na Tauri
 
+### Kontrola běhu a náhledu přes MCP
+
+Prošlo všech 35 testů `asm-affinity` včetně živého čtení zdroje a náhledu aktivního dokumentu na macOS. Test `run_then_preview_never_installs_or_replays_the_user_script` kontroluje i argumenty volání, přenos identifikátoru relace do `render_spread` a index první dvojstrany. Při výpadku renderu se skript neopakuje. Bez dokumentu se render přeskočí. Zápis při instalaci se ověřuje na simulovaném serveru. Živé stažení a export pokrývá `live_download_and_export`, konzolový výstup po úpravě skriptu ověřil `edit_save_run_preview_reopen`.
+
 ### Viditelnost kategorií přes MCP (#40)
 
 V Affinity 3.3.4.5118 na macOS zpřístupnilo MCP pouze první kategorii. Po oříznutí okrajových mezer odpovídalo všech 118 názvů z kategorie `Scripts`. Z 24 skriptů v kategorii `Examples` se nezobrazil žádný. Ani přímé čtení podle názvu s příponou `.js` a bez ní žádný z těchto skriptů nenašlo. Kontrola proběhla bez zápisu do knihovny.
@@ -91,7 +95,7 @@ Níže uvedené záznamy jsou chronologické. Starší mezivýsledky popisují s
 ## 4. Affinity a první kompletní pracovní postup
 
 - [x] Dokončit MCP klienta se sdílenou relací, timeouty, obnovou spojení a rozlišením chyb transportu a nástroje. Po nejistém výsledku automaticky neopakovat zápis ani spuštění. Testovat výpadek před odesláním i po něm.
-- [ ] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
+- [x] Pokrýt seznam, čtení metadat a kódu, stažení, export, instalaci, běh bez instalace, konzoli a `render_spread`. Ošetřit chybějící dokument. Nevyvozovat z neúplného seznamu, že lze bezpečně znovu instalovat.
   - Těsně před odesláním `save_script_to_library` se po získání spojení znovu ověří cesta knihovny, registrace sledované složky, souběh s Electronem a obsah souboru. Platí také pro import, Community a historii verzí. Test `installation_rechecks_local_source_after_remote_lookup` simuluje úpravu po dotazu na vzdálenou knihovnu a kontroluje nulový počet zápisů i další čtení přes stejnou relaci. Kontrola nemůže odvolat požadavek již odeslaný do Affinity.
 - [x] Přenést stav Affinity, verzi serveru, latenci, historii kontrol, oprávnění, kořenové složky a přístup k ploše. Odlišit oprávnění MCP od oprávnění uložených skriptů.
 - [ ] Až poté zapnout sledování souborů. Sloučit opakované události, potlačit vlastní zápisy a zastavit staré watchery při změně složky. Automaticky posílat jen jednoznačně identifikované již instalované skripty. Ověřit, že uložení nové položky nic neinstaluje.

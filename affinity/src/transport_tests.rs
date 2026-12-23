@@ -28,6 +28,7 @@ enum Response {
 struct Trace {
     sessions: usize,
     tools: Vec<String>,
+    arguments: Vec<Value>,
     writes: Vec<Value>,
     reads: Vec<String>,
 }
@@ -122,6 +123,11 @@ impl Server {
                                 .unwrap()
                                 .tools
                                 .push(req["params"]["name"].as_str().unwrap().into());
+                            trace
+                                .lock()
+                                .unwrap()
+                                .arguments
+                                .push(req["params"]["arguments"].clone());
                             if req["params"]["name"] == "read_library_script" {
                                 trace.lock().unwrap().reads.push(
                                     req["params"]["arguments"]["title"].as_str().unwrap().into(),
@@ -499,7 +505,7 @@ async fn no_document_skips_render() {
 async fn run_then_preview_never_installs_or_replays_the_user_script() {
     for render in [Response::Image, Response::Drop] {
         let success = matches!(render, Response::Image);
-        let server = Server::new(vec![Response::Ok, Response::Ok, render]);
+        let server = Server::new(vec![Response::Ok, Response::Text("  session-42\n"), render]);
         let output = server.bridge.execute("console.log('Grid')").await.unwrap();
         let image = server.bridge.preview().await;
         assert_eq!(output, "Grid");
@@ -515,6 +521,14 @@ async fn run_then_preview_never_installs_or_replays_the_user_script() {
         assert_eq!(
             trace.tools,
             ["execute_script", "execute_script", "render_spread"]
+        );
+        assert_eq!(
+            trace.arguments,
+            [
+                json!({"script": "console.log('Grid')"}),
+                json!({"script": probes::DOCUMENT_ID}),
+                json!({"document_session_uuid": "session-42", "spread_index": 0}),
+            ]
         );
         assert!(trace.writes.is_empty());
     }
