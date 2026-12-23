@@ -76,6 +76,10 @@ jobs:
         run: xvfb-run -a env ASM_PRIVATE_XVFB=1 cargo test --locked -p affinity-script-manager share::tests::isolated_clipboard_handoff -- --ignored --exact
       - name: Inspect webview assets
         run: cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
+      - name: Verify the macOS development WebView
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: python3 .github/tests/macos-dev.py
       - name: Install NSIS and open the Windows editor
         if: runner.os == 'Windows'
         timeout-minutes: 5

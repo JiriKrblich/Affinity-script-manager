@@ -1,6 +1,6 @@
 # Script Manager for Affinity
 
-This branch contains the Tauri 2 preview. See [Building and testing](BUILDING.md) to run it from source or [Moving from Electron](#moving-from-electron) to import an existing library. The screenshots below show the Electron release.
+This branch contains the Tauri 2 preview. After [installing the Rust build tools](BUILDING.md), run `cargo tauri dev --no-watch --no-dev-server` from the repository root. See [Moving from Electron](#moving-from-electron) to import an existing library. The screenshots below show the Electron release.
 
 The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplified Chinese, Korean, German, French, and Spanish. On first launch, the app selects a supported system language; all others use English. Change the language later in **App Settings → General**. Catalog entries use `t("key")` and optional `{placeholder}` values, with English fallback for missing translations.
 ![Cover photo with screenshot of Script Manager](readme/AffinityScriptManager_1.4.0_Overview.webp)
@@ -24,7 +24,7 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 * **Built-in Code Editor:** The Rust editor supports JavaScript highlighting, search with `Cmd/Ctrl+F`, automatic indentation, block indentation with Tab and Shift+Tab, line comments with `Cmd/Ctrl+/`, and saving with `Cmd/Ctrl+S`. **Run** uses the current buffer, including unsaved edits. New scripts start with a metadata header.
 * **In-App Documentation & SDK Search:** Fetch the Affinity SDK documentation from the MCP server and read it in a clean Markdown reader, and search SDK hints without leaving the app. The API changes panel saves versioned JSLib snapshots and compares method signatures after an Affinity update; an optional scan highlights scripts that may call changed methods.
 * **Updates panel & badges:** When community repos ship newer versions of scripts you have locally, they're grouped in an **Updates available** panel (with per-script and *Update all* actions) and flagged with a badge.
-* **Auto-Update Checker:** The app checks GitHub Releases on launch and shows an update button in the sidebar when a new version is available.
+* **Auto-Update Checker:** The app checks GitHub Releases on launch. When a newer version is available, the top bar shows an update button. Click the version number in the footer to check manually.
 * **Drag & Drop:** Drag one or more `.js`, `.afscript` or `.afscripts` files anywhere onto the window. A full-window overlay appears, and after dropping you choose **Just save to My Scripts** or **Save & install**.
 * **Metadata Header Parsing:** Import a `.js` file and the app reads its header comment to pre-fill the script's name and description.
 * **Export to Disk:** Save any script from your local library to an arbitrary location via the native save dialog.
@@ -36,7 +36,7 @@ The UI message catalogs are in `locales/` for English, Czech, Japanese, Simplifi
 
 1. Save any open scripts and quit the older Script Manager. Keep its profile as a backup. The old version can automatically send edits in shared folders to Affinity.
 2. Open **App Settings → Script folders → Profiles** in the Tauri preview. Select the previous profile, usually **Script Manager for Affinity** or **affinity-script-manager**, then choose **Switch** and confirm.
-3. Check **My Scripts → Local** and **Watched**. Reconnect any offline drives before editing. The first import copies the default library, configuration and available documentation snapshots. Custom and watched folders stay linked, so edits there affect the original files.
+3. Check **My Scripts → Local** and **Watched**. Reconnect any offline drives before editing. The first import copies the default library, configuration and available documentation snapshots. The default `MyScripts` folder uses the imported copy even if it was a watched folder. External folders stay linked, so edits there affect the original files.
 4. To return to the preview's original workspace, select **Tauri** and choose **Switch**. Switching back to an imported profile reopens its saved copy. Later changes to the old default library are never merged automatically.
 
 Language, favorites, repositories and indentation come from the old configuration. Without a compatible `workspace-v1.json` export, the preview uses defaults for appearance, startup page, views, editor font size, wrapping and file sorting. To keep these preferences, [export them before the first import](BUILDING.md#electron-workspace-export).

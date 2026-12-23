@@ -4,7 +4,8 @@
   "description": "Graphic UI for managing Affinity App Scripts",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "cargo tauri dev --no-watch --no-dev-server",
+    "start:electron": "electron .",
     "build": "electron-builder",
     "build:win": "electron-builder --win --x64 --arm64",
     "build:win:x64": "electron-builder --win --x64",

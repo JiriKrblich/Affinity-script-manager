@@ -305,7 +305,7 @@ Po rozšíření kontroly překladů na klíče v tabulkách a podmínkách pro�
 
 ### První okno Tauri
 
-- Na macOS arm64 funguje `cargo tauri dev --no-watch` po instalaci `rustup target add wasm32-unknown-unknown`, `cargo install trunk --locked` a `cargo install tauri-cli --version '^2' --locked`. Trunk sestavuje UI před spuštěním. Při změnách UI příkaz spustit znovu.
+- Na macOS arm64 funguje `cargo tauri dev --no-watch --no-dev-server` po instalaci `rustup target add wasm32-unknown-unknown`, `cargo install trunk --locked` a `cargo install tauri-cli --version '^2' --locked`. Trunk sestavuje UI před spuštěním. Při změnách UI příkaz spustit znovu.
 - První okno vykreslilo 118 názvů ze skutečného Affinity přes Tauri IPC. Živý Rust test přečetl zdroj, získal náhled aktivního dokumentu a znovu připojil klienta po zahození relace. Skutečný restart Affinity, výpadek během běhu a alternativní OS zatím neověřeny.
 - Zatím jde o vývojovou obrazovku. Editor má jen dočasný buffer. Nezapisuje do knihovny. Příkaz Run předá aktuální text do Affinity po potvrzení a může změnit otevřený dokument.
 
@@ -543,3 +543,8 @@ Měření na zdrojích `d0181d6`, stejná virtuální Ubuntu 24.04 ARM64 se 4 CP
 
 - Na macOS v izolovaném WKWebView se styly projektu se při přepnutí efektu ve světlém i tmavém motivu původně měnily čtyři prvky komunitního detailu. Po opravě prošlo 20 porovnání vypočteného pozadí, stínu a rozostření. Tlačítko mimo detail reagovalo na přepnutí, oba detaily, přepínač a barevná tlačítka zůstaly stejné. Šlo o kontrolu vzorku prvků bez otevření okna aplikace.
 - Test balíčku kontroluje shodu licence Lucide a čtyř lokálních obrázků se zdrojovými soubory. Všechny čtyři testy balíčku prošly s výstupem Trunk v režimu release. Samostatný pokus s chybějící licencí selhal na kontrole její přítomnosti.
+
+### Vývojové spuštění bez serveru
+
+- Tauri CLI 2.13.1 při původním vývojovém příkazu spustilo HTTP server na portu 1430. Pravidla navigace dovolují jen lokální dokument aplikace. Proces zůstal běžet bez inicializace profilu. Příkaz `cargo tauri dev --no-watch --no-dev-server` načetl zabalené UI bez rozšíření oprávnění.
+- Na macOS arm64 prošlo přechodné `npm start` i přímý příkaz Cargo ve zvláštním čistém sparse checkoutu revize `422ad8e` bez zdrojů Electronu a npm manifestů. Node a npm nebyly v PATH, Cargo používalo sdílenou mezipaměť. Skryté okno v novém profilu po načtení WebView vytvořilo knihovnu a předvolby s tmavým motivem a zapnutým sklem. Kontrola přes `.github/tests/macos-dev.py` prošla při druhém spuštění v dalším izolovaném profilu. Po testech nezůstal spuštěný vývojový proces.

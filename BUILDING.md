@@ -8,10 +8,12 @@ Use stable Rust with Cargo, the native development tools for your OS and a Bash 
 rustup target add wasm32-unknown-unknown
 cargo install tauri-cli --version '=2.13.1' --locked
 cargo install trunk --version '=0.22.3' --locked
-cargo tauri dev --no-watch
+cargo tauri dev --no-watch --no-dev-server
 ```
 
-Restart the command after changing UI sources. Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. A matching identifier alone does not migrate Electron preferences. Import the old profile in Settings. Custom script directories remain linked.
+Keep `--no-dev-server` so Tauri loads the embedded page. The navigation policy rejects the CLI’s default HTTP development server. Restart the command after changing UI sources. If your IDE still uses `npm start`, that temporary shortcut now launches the same Tauri command. Set the IDE run action to `cargo tauri dev --no-watch --no-dev-server` before the npm files are retired. During the transition, `npm run start:electron` opens the old reference app. Quit it before editing shared files in Tauri.
+
+Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. A matching identifier alone does not migrate Electron preferences. Import the old profile in Settings. Custom script directories remain linked.
 
 ## Electron workspace export
 
@@ -20,7 +22,9 @@ This optional step applies only to the transitional Electron source at commit `d
 ## Verification
 
 ```sh
+cargo fmt --all --check
 (cd ui && trunk build --release)
+cargo test --locked -p asm-ui
 cargo test --locked --workspace --exclude asm-ui
 cargo test --locked -p affinity-script-manager --test packaging -- --include-ignored
 cargo clippy --locked -p asm-ui --target wasm32-unknown-unknown -- -D warnings
