@@ -88,6 +88,8 @@ jobs:
           bash build.sh "${{ matrix.arch }}"
       - name: Verify the three macOS disk images
         if: runner.os == 'macOS'
+        env:
+          ASM_TEST_MAC_LAUNCH: native
         run: |
           for target in x86_64-apple-darwin aarch64-apple-darwin universal-apple-darwin; do
             bash .github/tests/macos-bundle.sh "$target"

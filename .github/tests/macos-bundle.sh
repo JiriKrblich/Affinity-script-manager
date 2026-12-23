@@ -30,6 +30,20 @@ cleanup() {
 trap cleanup EXIT
 app="$installed/$name.app"
 previous=${ASM_PREVIOUS_MAC_APP:-}
+launch=${ASM_TEST_MAC_LAUNCH:-none}
+case "$launch" in
+  none|native|all) ;;
+  *) echo "Expected ASM_TEST_MAC_LAUNCH=none, native or all" >&2; exit 2 ;;
+esac
+architectures=()
+for arch in "${expected[@]}"; do
+  if [[ $launch == all || ( $launch == native && $arch == "$(uname -m)" ) ]]; then
+    architectures+=("$arch")
+  fi
+done
+if [[ ${#architectures[@]} -gt 0 ]]; then
+  home=$(mktemp -d "$installed/launch.XXXXXX")
+fi
 if [[ -n $previous ]]; then
   # Mimic replacing a complete .app, never merging Electron's Frameworks
   # and Resources into the new bundle. Operate only on a temporary copy.
@@ -46,6 +60,9 @@ if [[ -n $previous ]]; then
   old_version=$(plutil -extract CFBundleShortVersionString raw -o - "$old_info")
   [[ $(plutil -extract CFBundleIdentifier raw -o - "$old_info") == com.example.affinityscriptmanager ]]
   [[ -f "$app/Contents/Resources/app.asar" && "$old_version" != "$version" ]]
+  if [[ ${#architectures[@]} -gt 0 ]]; then
+    python3 .github/tests/macos-launch.py "$app" "$home" before
+  fi
   mv "$app" "$installed/backup/"
 fi
 
@@ -92,6 +109,16 @@ unexpected=$(find "$app" \( -iname '*Electron*' -o -iname '*.asar' -o -name node
 [[ -z $unexpected ]] || { echo "Unexpected runtime files: $unexpected" >&2; exit 1; }
 echo "Verified $target DMG, copied app, icon, identity, version, architecture and local signature."
 
+if [[ ${#architectures[@]} -gt 0 ]]; then
+  for arch in "${architectures[@]}"; do
+    launch_home=$home
+    if [[ $arch != "${architectures[0]}" ]]; then
+      launch_home=$(mktemp -d "$installed/launch.XXXXXX")
+    fi
+    python3 .github/tests/macos-launch.py "$app" "$launch_home" "$arch"
+  done
+fi
+
 if [[ -n $previous ]]; then
   mv "$app" "$installed/preview.app"
   mv "$installed/backup/$name.app" "$app"
@@ -99,5 +126,8 @@ if [[ -n $previous ]]; then
   check_key CFBundleShortVersionString "$old_version"
   diff --no-dereference -qr "$previous" "$app"
   [[ ! -e "$app/Contents/MacOS/affinity-script-manager" ]]
+  if [[ ${#architectures[@]} -gt 0 ]]; then
+    python3 .github/tests/macos-launch.py "$app" "$home" after
+  fi
   echo "Replaced a temporary copy of Electron $old_version with Tauri $version and restored the original bundle."
 fi

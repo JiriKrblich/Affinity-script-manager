@@ -621,3 +621,17 @@ Na Ubuntu 24.04 ARM64 prošlo sestavení z výběru souborů revize `05583e8` po
 Na stejném balíčku prošel místní běh linuxového kroku workflow v izolované síti. Ověřen start přes rozbalení i FUSE, přetažení souborů, editor, opětovné spojení s testovacím MCP, změna motivu, obnova pěti úvodních stránek, obnova po poškození JSON a migrace profilu včetně přepnutí zpět. Po prvním selhání změny odstínu čeká test před odesláním šipky na potvrzení fokusu ve WebKitu. Druhý průchod s vynucenou větví bez FUSE ověřil i opakované spouštění v režimu rozbalení. Po ukončení nezůstal připojený obraz. Xvfb neposkytuje DRI3 a při spuštění se objevilo upozornění na GStreamer appsink. GPU a přehrávání médií tím nejsou ověřeny.
 
 Kontrola z `802f831` prošla na výstupech Trunk z Linuxu i macOS. Samostatně odmítla kopii s dodatečným řádkem JS a kopii bez stylů editoru. Kontrola porovnává výstup s HTML v témže sestavení. Neověřuje podpis původu. Původní zdroje Electronu jsou zatím v hlavním pracovním stromu kvůli zbývajícím ověřením přechodu.
+
+### Spuštění z instalované kopie na macOS
+
+Z archivu revize `7055eff` bez zdrojů Electronu, npm manifestů a Node v PATH vytvořil `bash build.sh all` tři obrazy DMG. Sdílená mezipaměť obsahovala staré nativní knihovny, proto byly po první chybě sestavení cíleně odstraněny výstupy asm-core a asm-affinity pro obě architektury. Potom se obě knihovny přeložily z aktuálního archivu. Prošly čtyři testy balíčku včetně kontroly integrity výstupu Trunk.
+
+Pro každý obraz zkopíroval test do dočasného adresáře Electron 1.4.2 pro Apple Silicon, spustil jej s odděleným user-data-dir, po ukončení přidal kontrolní skript a nahradil aplikaci kopií z DMG. Po odpojení obrazu spustil instalovanou kopii s odděleným HOME. WebView vyvolal vytvoření MyScripts a zápis předvoleb s výchozím tmavým vzhledem a zapnutým sklem. Prošel ARM64, Intel přes Rosettu i obě architektury univerzálního balíčku. Po obnovení zálohy původní aplikace se shodoval obsah balíčku a Electron znovu otevřel testovací profil. Skript se nezměnil. Po testech nezůstaly připojené obrazy ani spuštěné kopie.
+
+Kontrolní součty SHA-256 místních sestavení
+
+- arm64 `723fb4d4ab0ae3123d075aeed90de5d50f7c80ed59d0bddd01a9fe2273713c38`
+- x64 `0c5a4b9b6ba075465fe8c4f9513dcbf5cc7409e05901b4d691dbd86034cb4cf4`
+- universal `16bf0f9667a5550cc63ba70cfd5659764a5706112ab8f9308108110a034c99e6`
+
+Podpis je místní ad hoc. V klíčence nebyla dostupná platná identita Developer ID. Notarizace, Gatekeeper u staženého obrazu a fyzický Intel Mac nejsou tímto ověřené. Import profilu přes nastavení ověřují samostatné testy.

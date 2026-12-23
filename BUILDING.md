@@ -68,12 +68,12 @@ for target in x86_64-apple-darwin aarch64-apple-darwin universal-apple-darwin; d
 done
 ```
 
-The check mounts each image read-only, copies the app to a temporary directory, detaches the image and verifies the copy. It checks the bundle identifier, version, icon, CPU architectures, hardened runtime, signature and absence of Electron runtime files. It does not launch the app or replace an installation in Applications. Local verification does not establish notarization.
+The check mounts each image read-only, copies the app to a temporary directory, detaches the image and verifies the copy. It checks the bundle identifier, version, icon, CPU architectures, hardened runtime, signature and absence of Electron runtime files. By default the local check leaves the app closed. Set `ASM_TEST_MAC_LAUNCH=native` to launch copies that match the host architecture, as in the packaging workflow. Set `ASM_TEST_MAC_LAUNCH=all` on Apple Silicon with Rosetta to exercise each slice, including both launches of the universal app. The test starts the executable from the copied bundle with a temporary home, waits for WebView requests to initialize the script folder and settings, then stops the process. It leaves Applications untouched. This does not test Gatekeeper on a quarantined download or establish notarization.
 
-To test replacing an Electron bundle and restoring it at the same path, pass the previous application as a fixture. The script works on temporary copies, checks the restored directory tree without following framework symlinks, and verifies the previous signature when present. This covers bundle replacement only. Launch and profile compatibility still need runtime checks.
+To test replacing an Electron bundle and restoring it at the same path, pass the previous application as a fixture. The script works on temporary copies, checks the restored directory tree without following framework symlinks, and verifies the previous signature when present. With launch checks enabled, use a trusted previous bundle that runs on the host. The test opens that copy before and after the replacement with a temporary Electron user data directory. It verifies the Chromium profile lock, the original script bytes and the restored bundle. The separate profile import test covers copying existing data.
 
 ```sh
-ASM_PREVIOUS_MAC_APP="$PWD/dist/mac-arm64/Script Manager for Affinity.app" \
+ASM_TEST_MAC_LAUNCH=native ASM_PREVIOUS_MAC_APP="$PWD/dist/mac-arm64/Script Manager for Affinity.app" \
   bash .github/tests/macos-bundle.sh universal-apple-darwin
 ```
 
