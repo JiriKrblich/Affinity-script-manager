@@ -14,32 +14,35 @@ mod transfer;
 mod watch;
 mod window;
 use asm_affinity::Bridge;
+use asm_core::ipc::CommandError;
 
 use tauri::State;
 
 #[tauri::command]
-async fn affinity_health(bridge: State<'_, Bridge>) -> Result<asm_core::health::Health, String> {
-    bridge.health().await
+async fn affinity_health(
+    bridge: State<'_, Bridge>,
+) -> Result<asm_core::health::Health, CommandError> {
+    bridge.health().await.map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
-async fn library(bridge: State<'_, Bridge>) -> Result<Vec<String>, String> {
-    bridge.titles().await
+async fn library(bridge: State<'_, Bridge>) -> Result<Vec<String>, CommandError> {
+    bridge.titles().await.map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
-async fn read_script(bridge: State<'_, Bridge>, title: String) -> Result<String, String> {
-    bridge.read(&title).await
+async fn read_script(bridge: State<'_, Bridge>, title: String) -> Result<String, CommandError> {
+    bridge.read(&title).await.map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
-async fn run(bridge: State<'_, Bridge>, code: String) -> Result<String, String> {
-    bridge.execute(&code).await
+async fn run(bridge: State<'_, Bridge>, code: String) -> Result<String, CommandError> {
+    bridge.execute(&code).await.map_err(CommandError::Affinity)
 }
 
 #[tauri::command]
-async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, String> {
-    bridge.preview().await
+async fn preview(bridge: State<'_, Bridge>) -> Result<Option<String>, CommandError> {
+    bridge.preview().await.map_err(CommandError::Affinity)
 }
 
 #[tauri::command]

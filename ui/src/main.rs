@@ -38,9 +38,15 @@ async fn call<T: serde::de::DeserializeOwned>(
     let value = args
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| e.to_string())?;
-    let answer = invoke(name, value)
-        .await
-        .map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
+    let answer = invoke(name, value).await.map_err(|e| {
+        // Tauri itself can reject an invocation with a plain string.
+        if let Some(message) = e.as_string() {
+            return message;
+        }
+        serde_wasm_bindgen::from_value::<asm_core::ipc::CommandError>(e.clone())
+            .map(asm_core::ipc::CommandError::message)
+            .unwrap_or_else(|_| format!("{e:?}"))
+    })?;
     serde_wasm_bindgen::from_value(answer).map_err(|e| e.to_string())
 }
 

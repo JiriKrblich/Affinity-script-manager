@@ -59,7 +59,11 @@ pub async fn prepare_issue(
 ) -> Result<(), String> {
     let draft = draft_for(
         source,
-        async |file| crate::local::local_read(app, file).await,
+        async |file| {
+            crate::local::local_read(app, file)
+                .await
+                .map_err(asm_core::ipc::CommandError::message)
+        },
         async |title| bridge.read(title).await,
     )
     .await?;

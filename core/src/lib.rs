@@ -11,6 +11,7 @@ pub mod highlight;
 pub mod import;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod index;
+pub mod ipc;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod legacy;
 #[cfg(not(target_arch = "wasm32"))]
