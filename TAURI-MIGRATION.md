@@ -187,7 +187,7 @@ Vstupy patří původnímu rozhraní z `preload.js`. Výsledek a dopady popisuj�
 | 18 | `select-file` | — | `pick_scripts` | Vybrané soubory nebo zrušení | Nativní dialog, chyba při čtení |
 | 19 | `export-to-disk` | filename | `export_script` | Příznak dokončení | Dialog a zápis JS, zrušení nic nezapíše |
 | 20 | `push-to-mcp` | filename | `install_script` | Stav instalace | Čtení souboru, kontrola duplicit, zápis MCP může selhat |
-| 21 | `list-mcp-scripts` | — | `library` | Názvy v Affinity | Čtení MCP, odpojení nebo chyba serveru |
+| 21 | `list-mcp-scripts` | — | `library`, `verify_installation` | Seznam názvů nebo přímo ověřený název | Čtení MCP, neověřený stav, odpojení nebo chyba serveru |
 | 22 | `execute-script` | code | `run` | Textový výstup | Běh v Affinity může změnit dokument, chyba se vrací bez automatického opakování |
 | 23 | `run-community-script` | downloadUrl | `community_script, run` | Ověřený kód k revizi a po potvrzení výstup | Stažení může zvýšit počítadlo, žádná lokální instalace, chyba integrity zastaví běh |
 | 24 | `render-active-preview` | — | `preview` | Náhled nebo prázdný výsledek | Render MCP, chyba připojení nebo chybějící dokument |
@@ -635,3 +635,9 @@ Kontrolní součty SHA-256 místních sestavení
 - universal `16bf0f9667a5550cc63ba70cfd5659764a5706112ab8f9308108110a034c99e6`
 
 Podpis je místní ad hoc. V klíčence nebyla dostupná platná identita Developer ID. Notarizace, Gatekeeper u staženého obrazu a fyzický Intel Mac nejsou tímto ověřené. Import profilu přes nastavení ověřují samostatné testy.
+
+### Přímé ověření skriptu při neúplném výpisu (#40)
+
+V detailu místního skriptu označeného jako Neověřeno lze příkazem `verify_installation` načíst skript podle titulku. Pokud Affinity odpoví přesně `Script not found`, následuje dotaz s opačnou variantou přípony .js. Jiná chyba nebo prázdný obsah kontrolu zastaví. Kladný výsledek platí do nejbližší obnovy knihovny nebo odpojení. Stejná kontrola před ruční instalací brání zápisu při shodě pod druhou variantou názvu. Při dvou záporných odpovědích stále nelze vyloučit skrytou kategorii. Všech osm překladů proto upozorňuje na kontrolu kategorií před instalací.
+
+Před opravou test `hidden_title_with_another_extension_never_causes_an_install` zaznamenal pokus o zápis. Po opravě prošlo 234 nativních testů včetně dvou dotazů na chybějící titul ve skutečném Affinity a čtyři testy UI. Prošly Clippy a sestavení Trunk. WebKitGTK na Ubuntu ARM64 nad testovacím serverem ověřil tlačítko v detailu, dotaz na obě varianty, změnu počtu skriptů a nulový počet požadavků na instalaci. Skutečnou druhou kategorii je potřeba porovnat s panelem Skripty v Affinity.

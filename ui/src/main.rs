@@ -365,6 +365,47 @@ fn App() -> impl IntoView {
             }
         });
     };
+    // A direct read may find a title missing from the category listing.
+    // Keep that evidence only until the next refresh or disconnection.
+    let verify = Callback::new(move |title: String| {
+        if busy.get_untracked() || connecting.get_untracked() || !connected.get_untracked() {
+            return;
+        }
+        let request = generation.get_untracked();
+        busy.set(true);
+        spawn_local(async move {
+            let reply = call::<Option<String>>("verify_installation", json!({"title":title})).await;
+            busy.set(false);
+            if generation.get_untracked() != request {
+                return;
+            }
+            match reply {
+                Ok(Some(found)) => {
+                    scripts.update(|list| {
+                        if !list.contains(&found) {
+                            list.push(found);
+                        }
+                        status.set(BridgeStatus::Library(list.len()));
+                    });
+                }
+                Ok(None) => {
+                    message(
+                        format!(
+                            "{} — {}\n\n{}",
+                            title,
+                            untrack(|| w.t("ui.unverified")),
+                            untrack(|| w.t("update.otherNote"))
+                        ),
+                        false,
+                    )
+                    .await;
+                }
+                Err(error) => {
+                    message(error, false).await;
+                }
+            }
+        });
+    });
     let health_entries = RwSignal::new(Vec::new());
     let health_result = Callback::new(move |result: Result<(), String>| match result {
         Ok(()) => refresh(),
@@ -765,7 +806,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="affinity-status"><health::Status w query health_result entries=health_entries/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library inspectors navigate community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library inspectors verify navigate community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">

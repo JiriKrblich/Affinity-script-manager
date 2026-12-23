@@ -90,6 +90,11 @@ class AffinityStub(BaseHTTPRequestHandler):
                 self.hold("metadata")
                 title = request["params"]["arguments"]["title"]
                 self.server.reads.put(title)
+                if self.server.miss_once:
+                    self.server.miss_once = False
+                    responses.put({"jsonrpc": "2.0", "id": request["id"], "result": {
+                        "isError": True, "content": [{"type": "text", "text": "Script not found"}]}})
+                    return
                 text = f"// {title}"
             elif tool == "list_sdk_documentation":
                 self.hold("index")
@@ -115,6 +120,7 @@ def bridge(host, library):
     server_class = IPv6Server if host == "::1" else ThreadingHTTPServer
     with server_class((host, 6767), AffinityStub) as server:
         server.library = library
+        server.miss_once = False
         server.reads = queue.Queue()
         server.tools = queue.Queue()
         server.sessions = {}
@@ -169,6 +175,27 @@ def check_disk_comparisons(server, folder):
         other.unlink(missing_ok=True)
 
 
+def check_hidden_title(app, server):
+    library = wait_for(app, "My Scripts", pyatspi.ROLE_PUSH_BUTTON, contains=True)
+    if not library.queryAction().doAction(0):
+        raise RuntimeError("Cannot open the local library")
+    wait_for(app, "Check in Affinity", pyatspi.ROLE_PUSH_BUTTON)
+    server.miss_once = True
+    click(app, "Check in Affinity")
+    title = server.reads.get(timeout=5)
+    alternate = server.reads.get(timeout=5)
+    if alternate != (title[:-3] if title.lower().endswith(".js") else title + ".js"):
+        raise RuntimeError(f"Incorrect alternate title: {title} and {alternate}")
+    wait_for(app, "Affinity · Scripts (2)", pyatspi.ROLE_PUSH_BUTTON)
+    if pyatspi.findDescendant(pyatspi.Registry.getDesktop(0),
+                             lambda n: n.name == "Check in Affinity"):
+        raise RuntimeError("Verified title still offered for lookup")
+    while not server.tools.empty():
+        if server.tools.get_nowait() == "save_script_to_library":
+            raise RuntimeError("Lookup wrote to the library")
+    print("Verified a hidden title through a read-only extension fallback")
+
+
 def reconnect(app, draft):
     with bridge("127.0.0.1", "Grid") as server:
         button = wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
@@ -186,6 +213,7 @@ def reconnect(app, draft):
         wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
         if draft:
             check_disk_comparisons(server, draft[0].parent)
+            check_hidden_title(app, server)
         check_preview_cancel(app, server)
         check_panel_cancel(app, server)
 

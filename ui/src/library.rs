@@ -117,6 +117,7 @@ impl Inspectors {
 
 #[component]
 pub fn Library(
+    verify: Callback<String>,
     inspectors: Inspectors,
     navigate: Callback<&'static str>,
     differences: crate::reconcile::Differences,
@@ -156,7 +157,7 @@ pub fn Library(
         } else if installed {
             "ui.installed"
         } else {
-            "ui.notInstalled"
+            "ui.unverified"
         })
     };
     let remote = Memo::new(move |_| {
@@ -374,7 +375,8 @@ pub fn Library(
                         </Show></div>
                       <div class="script-meta">
                         {(!script.info.version.is_empty()).then(||view!{<span>"v"{script.info.version}</span>})}
-                        <span class:installed=move||connected.get()&&!connecting.get()&&installed()>{move||status(installed())}</span>
+                        <span title=move ||(connected.get()&&!connecting.get()&&!installed()).then(||w.t("update.otherNote"))
+                              class:installed=move||connected.get()&&!connecting.get()&&installed()>{move||status(installed())}</span>
                       </div>
                       <div class="library-actions" on:keydown=move |e|e.stop_propagation()>
                         <Show when=move ||!local.get()>
@@ -443,6 +445,9 @@ pub fn Library(
                 <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(s)=choice.get_untracked(){download.set(Some(s.file))}>{icon("download",15)}{move ||w.t("download.toLibrary")}</button>
              </Show>
              <Show when=move ||local.get()&&choice.with(|s|s.as_ref().is_some_and(|s|inventory.with(|inv|!inv.includes(s))))>
+                <button class="gh-btn compact" disabled=move ||busy.get()||connecting.get()||!connected.get()
+                    title=move||w.t("update.otherNote")
+                    on:click=move |_|if let Some(s)=choice.get_untracked(){verify.run(s.info.name)}>{move ||w.t("sync.verify")}</button>
                 <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(s)=choice.get_untracked(){install.run(s)}>{move ||w.t("community.install")}</button>
              </Show>
              <button class="accent-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(file)=choice.get_untracked(){run_script.run(file)}>{icon("play",15)}{move ||w.t("action.run")}</button>
@@ -502,7 +507,7 @@ pub fn Tools(
               }>
                 <option value="all" prop:selected=move ||status()==Status::All>{move ||w.t("community.all")}</option>
                 <option value="installed" prop:selected=move ||status()==Status::Installed>{move ||w.t("ui.installed")}</option>
-                <option value="local" prop:selected=move ||status()==Status::Local>{move ||w.t("ui.notInstalled")}</option>
+                <option value="local" prop:selected=move ||status()==Status::Local>{move ||w.t("ui.unverified")}</option>
               </select>
            </label>
            <label>{move ||w.t("ui.sort")}
