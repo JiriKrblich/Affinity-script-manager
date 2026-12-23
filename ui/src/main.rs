@@ -239,7 +239,7 @@ fn App() -> impl IntoView {
     });
     let saved = Memo::new(move |_| page.get() == "favorites");
     let favorite_count = Memo::new(move |_| starred.with(|keys| keys.len()));
-    use asm_core::editor::Saved;
+    use asm_core::editor::{Saved, script_filename};
     let saved_source = RwSignal::new(Some(Saved::default()));
     let filename = RwSignal::new(String::new());
     let dirty = Memo::new(move |_| {
@@ -263,6 +263,14 @@ fn App() -> impl IntoView {
                 .as_ref()
                 .filter(|s| s.disk)
                 .map(|s| s.filename.clone())
+        })
+    });
+    let editor_selection = Memo::new(move |_| {
+        saved_source.with(|saved| {
+            saved
+                .as_ref()
+                .filter(|s| s.disk == local.get())
+                .map(|_| selected.get())
         })
     });
     let file_changed = Callback::new(move |(old, new): (String, Option<String>)| {
@@ -408,7 +416,7 @@ fn App() -> impl IntoView {
                     filename.set(if from_disk {
                         title.clone()
                     } else {
-                        format!("{title}.js")
+                        script_filename(&title).unwrap_or_default()
                     });
                     page.set("develop");
                     saved_source.set(Some(Saved::new(
@@ -467,14 +475,10 @@ fn App() -> impl IntoView {
         if busy.get_untracked() {
             return;
         }
-        let mut file = filename.get_untracked().trim().to_owned();
-        if file.is_empty() {
+        let Some(file) = filename.with_untracked(|name| script_filename(name)) else {
             output.set(EditorOutput::MissingName);
             return;
-        }
-        if !file.ends_with(".js") {
-            file.push_str(".js");
-        }
+        };
         let source = code.get_untracked();
         let (source, base) = saved_source.with_untracked(|saved| match saved {
             Some(s) => (s.encode(source), s.original(&file)),
@@ -771,10 +775,30 @@ fn App() -> impl IntoView {
                       </Show>
                     </div>
                     <div id="dev-local">
+                     <Show when=move ||filtered.with(Vec::is_empty)>
+                       <div class="editor-list-status" role="status">{move ||{
+                           if local.get() {
+                               if scanning.get() { return w.t("common.loading"); }
+                               if let Some(error) = local_error.get() { return error; }
+                               if local_files.with(Vec::is_empty) { return w.t("local.empty"); }
+                           } else {
+                               if connecting.get() { return w.t("affinityStatus.checking"); }
+                               if !connected.get() { return w.t("affinityStatus.offlineMyScripts"); }
+                           }
+                           w.t("local.noMatches")
+                       }}</div>
+                     </Show>
                      <For each=move ||filtered.get() key=|s|s.clone() children=move |script| {
-                        let title=script.file;
-                        let name=StoredValue::new(title);
-                        view!{<button class="file-choice" title=move||name.get_value() class:selected=move ||selected.get()==name.get_value() on:click=move |_|load.run(name.get_value())><span class="script-art">{icon("code",16)}</span>{script.info.name}</button>}
+                        let item=StoredValue::new(script);
+                        let name=move||item.with_value(|s|s.file.clone());
+                        let active=move||editor_selection.with(|current|item.with_value(|s|current.as_ref()==Some(&s.file)));
+                        view!{<button class="file-choice" title=name class:selected=active aria-current=move||active().then_some("true") on:click=move |_|load.run(name())>
+                          {move||{
+                              let image=item.with_value(|s|updates.artwork.with(|index|index.get(s).map(|card|card.image.clone()).unwrap_or_default()));
+                              view!{<library::Preview image size=16/>}
+                          }}
+                          {item.with_value(|s|s.info.name.clone())}
+                        </button>}
                      }/>
                     </div>
                   </div>

@@ -2,10 +2,10 @@ use crate::{icons::icon, settings::Workspace};
 use asm_core::metadata::{Script, stem};
 use leptos::prelude::*;
 
-use asm_core::community::artwork::{Artwork, Card};
+use asm_core::community::artwork::Card;
 
 #[component]
-fn Preview(image: String, size: u16) -> impl IntoView {
+pub fn Preview(image: String, size: u16) -> impl IntoView {
     let failed = RwSignal::new(image.is_empty());
     view! {
         <div class="script-art">
@@ -233,7 +233,7 @@ pub fn Library(
     Effect::new(move |_| {
         headers.refresh(!local.get() && !watched.active.get() && !connecting.get());
     });
-    let artwork = Memo::new(move |_| updates.browser.catalog.with(Artwork::new));
+    let artwork = updates.artwork;
     let selected_card = Memo::new(move |_| {
         choice.with(|script| {
             script

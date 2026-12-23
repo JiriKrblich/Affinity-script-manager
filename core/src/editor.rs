@@ -1,6 +1,20 @@
 //! Source ranges use UTF-8 bytes. Textarea selections count UTF-16 code units.
 use std::ops::Range;
 
+/// Preserve the spelling of script titles, including spaces and Unicode.
+/// The native library validates the final name and requires a lowercase suffix.
+pub fn script_filename(input: &str) -> Option<String> {
+    let name = input.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let base = match name.rsplit_once('.') {
+        Some((base, suffix)) if suffix.eq_ignore_ascii_case("js") => base,
+        _ => name,
+    };
+    Some(format!("{base}.js"))
+}
+
 /// Keep the exact disk bytes for optimistic writes. The textarea reports LF
 /// even for files loaded with CRLF or legacy Mac line endings.
 #[derive(Clone, Default)]
@@ -277,6 +291,17 @@ mod tests {
         assert_eq!(a, 7 * 60_000);
         assert_eq!(selected(&source, a, b), Some("Příliš 🐈"));
     }
+    #[test]
+    fn script_titles_keep_one_extension_when_opened_and_saved() {
+        for name in [" Příliš č. 2 ", "Příliš č. 2.JS", "Příliš č. 2.js"] {
+            let file = script_filename(name).unwrap();
+            assert_eq!(file, "Příliš č. 2.js");
+            assert_eq!(script_filename(&file).as_ref(), Some(&file));
+        }
+        assert_eq!(script_filename("  "), None);
+        assert_eq!(script_filename("a.jsx").unwrap(), "a.jsx.js");
+    }
+
     #[test]
     fn saved_state_tracks_undo_rename_and_disk_identity() {
         let saved = Saved::new("x.js".into(), "🐈\r\nconsole.log(1);\r\n".into(), true);

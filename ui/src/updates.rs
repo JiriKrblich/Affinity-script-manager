@@ -7,6 +7,7 @@ use crate::{
 use asm_core::{
     community::{
         Action, Receipt,
+        artwork::Artwork,
         updates::{Outcome, Plan, Update, apply_batch},
     },
     listing::Inventory,
@@ -20,6 +21,7 @@ use wasm_bindgen_futures::spawn_local;
 pub struct Updates {
     pub page: Memo<bool>,
     pub plan: Memo<Plan>,
+    pub artwork: Memo<Artwork>,
     pub selection: RwSignal<Vec<Update>>,
     pub browser: Browser,
 }
@@ -40,6 +42,7 @@ impl Updates {
         });
         Self {
             page: active,
+            artwork: Memo::new(move |_| browser.catalog.with(Artwork::new)),
             plan,
             selection: RwSignal::new(vec![]),
             browser,

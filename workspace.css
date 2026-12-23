@@ -883,6 +883,12 @@ body[data-view="compact"] .c-card .c-card-preview {
   overflow: auto;
   min-height: 0;
 }
+.editor-list-status {
+  padding: 12px 8px;
+  color: var(--text-dim);
+  font: 13px/1.5 var(--f-sans);
+  overflow-wrap: anywhere;
+}
 .file-choice {
   display: flex;
   align-items: center;

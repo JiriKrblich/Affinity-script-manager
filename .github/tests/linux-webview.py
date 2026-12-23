@@ -156,14 +156,14 @@ def reconnect(app, draft):
     click(app, "Affinity Status")
     wait_for(app, "Affinity · Disconnected", pyatspi.ROLE_PUSH_BUTTON)
     wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
-    with bridge("::1", "Restored One, Restored Two") as restored:
+    with bridge("::1", "Restored One, Restored Two.js") as restored:
         click(app, "Check again")
         wait_for(app, "Affinity · Scripts (2)", pyatspi.ROLE_PUSH_BUTTON)
         library = wait_for(app, "My Scripts", pyatspi.ROLE_PUSH_BUTTON, contains=True)
         if not library.queryAction().doAction(0):
             raise RuntimeError("Cannot reopen the library after reconnecting")
         click(app, "Just in Affinity 2")
-        pending = {"Restored One", "Restored Two"}
+        pending = {"Restored One", "Restored Two.js"}
         deadline = time.monotonic() + 10
         while pending:
             try:
@@ -179,6 +179,11 @@ def reconnect(app, draft):
             expect_buffer(app, first.name, text)
             if first.read_text() != original:
                 raise RuntimeError("Reconnecting saved an uncommitted draft")
+        else:
+            for title in ("Restored One", "Restored Two.js"):
+                click(app, title)
+                expect_buffer(app, title.removesuffix(".js") + ".js", f"// {title}")
+            print("Remote scripts with and without extensions opened with one .js suffix")
         print("Recovered the changed library over IPv6 after losing the IPv4 session")
 
 
