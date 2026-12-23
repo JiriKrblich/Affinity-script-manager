@@ -131,7 +131,11 @@ pub fn Editor(
     };
     let update = move || {
         if let Some(area) = input.get_untracked() {
-            code.set(area.value());
+            let text = area.value();
+            // Some platforms emit a final input after compositionend.
+            if code.with_untracked(|current| *current != text) {
+                code.set(text);
+            }
         }
     };
     let key = move |ev: leptos::ev::KeyboardEvent| {
@@ -259,7 +263,10 @@ pub fn Editor(
                 readonly=move ||busy.get()
                 on:compositionstart=move |_|composing.set(true)
                 on:compositionend=move |_|{update();composing.set(false);}
-                on:input=move |_|update() on:keydown=key on:scroll=move |_|sync()></textarea>
+                on:input=move |_|{
+                    // Only committed text belongs in the buffer used for saving and running.
+                    if !composing.get_untracked() { update(); }
+                } on:keydown=key on:scroll=move |_|sync()></textarea>
         </div>
         </div>
     }
