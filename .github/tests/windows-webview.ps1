@@ -56,18 +56,65 @@ function Wait-Control($Process, $Label, $Type) {
     throw "Missing enabled control $Label"
 }
 
+function Stop-TestApp($Process) {
+    if (!$Process.HasExited) {
+        $null = $Process.CloseMainWindow()
+        if (!$Process.WaitForExit(5000)) {
+            $Process.Kill()
+            $Process.WaitForExit()
+            throw 'Script Manager failed to close normally'
+        }
+    }
+}
+
+function Assert-EditorValue($Process, $Label, $ExpectedText) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        $field = Wait-Control $Process $Label ([Windows.Automation.ControlType]::Edit)
+        $value = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+        $state = $value.Current
+        if (!$state.IsReadOnly -and $state.Value -ceq $ExpectedText) { return }
+        Start-Sleep -Milliseconds 200
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Missing editable field with expected value for $Label"
+}
+
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
+$profileRoot = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'com.example.affinityscriptmanager'
+if (Test-Path -LiteralPath $profileRoot) { throw 'Expected a clean release profile' }
+$preferences = Join-Path $profileRoot 'preferences.json'
+$library = Join-Path $profileRoot 'MyScripts'
+$utf8 = [Text.UTF8Encoding]::new($false)
 $app = Start-Process -FilePath $binary -PassThru
 try {
     $button = Wait-Control $app 'Code Editor' ([Windows.Automation.ControlType]::Button)
     $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $field = Wait-Control $app 'JavaScript' ([Windows.Automation.ControlType]::Edit)
-    $value = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-    if ($value.Current.IsReadOnly) { throw 'Editor is read-only' }
-    Write-Output "Verified installed $Target WebView2 editor"
-} finally {
-    if (!$app.HasExited) {
-        $null = $app.CloseMainWindow()
-        if (!$app.WaitForExit(5000)) { $app.Kill() }
+    Assert-EditorValue $app 'JavaScript' ''
+    $settings = [IO.File]::ReadAllText($preferences) | ConvertFrom-Json
+    if ($settings.appearance -cne 'dark' -or $settings.glass -isnot [bool] -or $settings.glass) {
+        throw 'Unexpected first-run Windows appearance'
     }
+} finally {
+    Stop-TestApp $app
 }
+
+# Use a single line to avoid UI Automation's platform-specific newline handling.
+# Windows PowerShell reads this script as ANSI, so construct Unicode at runtime.
+$fileName = "Local $([char]0x010D).js"
+$text = "// $([char]0x017D)lut$([char]0x00FD) script"
+$path = Join-Path $library $fileName
+[IO.File]::WriteAllText($path, $text, $utf8)
+$hash = (Get-FileHash -LiteralPath $path).Hash
+$settings.start = 'develop'
+[IO.File]::WriteAllText($preferences, ($settings | ConvertTo-Json), $utf8)
+$app = Start-Process -FilePath $binary -PassThru
+try {
+    # No navigation on the second launch. Restoring the start page must load
+    # the local file through the native library and the packaged WASM editor.
+    Assert-EditorValue $app 'File name' $fileName
+    Assert-EditorValue $app 'JavaScript' $text
+} finally {
+    Stop-TestApp $app
+}
+if ((Get-FileHash -LiteralPath $path).Hash -cne $hash) { throw 'Startup changed the script' }
+Write-Output "Verified installed $Target WebView2 editor, Windows defaults and restart"
