@@ -37,7 +37,7 @@ pub mod native {
 
     type Fingerprint = [u8; 32];
     type Files = BTreeMap<String, Fingerprint>;
-    fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
+    pub(crate) fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
         if !fs::symlink_metadata(path)?.is_file() {
             return Err(io::Error::other("Not a regular file"));
         }

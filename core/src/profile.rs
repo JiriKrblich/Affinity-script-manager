@@ -81,6 +81,40 @@ pub struct Report {
     pub missing_folders: usize,
 }
 
+// Compare staged bytes with the current source, not just timestamps. The
+// original Electron process may still be saving scripts or SDK snapshots.
+fn directory_snapshot(
+    dir: &Path,
+) -> io::Result<std::collections::BTreeMap<std::ffi::OsString, [u8; 32]>> {
+    let mut files = std::collections::BTreeMap::new();
+    match fs::symlink_metadata(dir) {
+        Ok(meta) if meta.is_dir() => (),
+        Ok(_) => return Err(invalid("Expected a profile directory")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(files),
+        Err(e) => return Err(e),
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        files.insert(
+            entry.file_name(),
+            crate::relocation::native::fingerprint(&entry.path())?,
+        );
+    }
+    Ok(files)
+}
+
+fn optional_file<T>(
+    path: &Path,
+    read: impl FnOnce(&Path) -> io::Result<T>,
+) -> io::Result<Option<T>> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => read(path).map(Some),
+        Ok(_) => Err(invalid("Expected a regular file")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 fn copy_directory(src: &Path, dest: &Path, ext: &str) -> io::Result<usize> {
     fs::create_dir(dest)?;
     if !src.try_exists()? {
@@ -251,8 +285,8 @@ fn migrate_with(
     let mut conf = serde_json::from_slice(&original)?;
     let (custom_folder, missing_folders) = normalize_config(&mut conf)?;
     let export_path = source.join(EXPORT);
-    let storage = if export_path.try_exists()? {
-        let export = read_json(&export_path)?;
+    let workspace = optional_file(&export_path, read_json)?;
+    let storage = if let Some(export) = &workspace {
         if export["version"] != 1 || !export["storage"].is_object() {
             return Err(invalid("Invalid workspace export"));
         }
@@ -294,10 +328,22 @@ fn migrate_with(
         &json!({"source":source,"report":report}),
     )?;
     before_publish()?;
+    for folder in ["MyScripts", "docs_versions"] {
+        if directory_snapshot(&source.join(folder))? != directory_snapshot(&root.join(folder))? {
+            return Err(invalid(
+                "Electron files changed during import. Retry after closing Electron.",
+            ));
+        }
+    }
+    use crate::relocation::native::fingerprint;
     regular(&config)?;
-    if fs::read(&config)? != original {
+    if fs::read(&config)? != original
+        || optional_file(&export_path, read_json)? != workspace
+        || optional_file(&sdk, fingerprint)?
+            != optional_file(&root.join("sdk_docs_snapshot.json"), fingerprint)?
+    {
         return Err(invalid(
-            "Electron settings changed during import. Retry after closing Electron.",
+            "Electron settings or SDK changed during import. Retry after closing Electron.",
         ));
     }
     match publish(root, dest) {
@@ -530,6 +576,45 @@ mod tests {
         symlink(saved, dest.join(MARKER)).unwrap();
         assert!(imported_profile(&dest).is_err());
     }
+    #[test]
+    fn changing_source_never_publishes_stale_data() {
+        for file in [
+            "MyScripts/Example.js",
+            "MyScripts/added.js",
+            "docs_versions/3.0.json",
+            "sdk_docs_snapshot.json",
+            EXPORT,
+            "config.json",
+        ] {
+            let d = tempdir().unwrap();
+            let (src, dest) = setup(d.path());
+            fs::create_dir(src.join("docs_versions")).unwrap();
+            fs::write(src.join("docs_versions/3.0.json"), "{}").unwrap();
+            fs::write(src.join("sdk_docs_snapshot.json"), "{}").unwrap();
+            let changed = match file {
+                EXPORT => r#"{"version":1,"storage":{"workspace.appearance":"light"}}"#,
+                "config.json" => "{}",
+                name if name.ends_with(".js") => "two",
+                _ => "[]",
+            };
+            let result = migrate_with(&src, &dest, "en", || fs::write(src.join(file), changed));
+            assert!(result.is_err(), "{file}");
+            assert!(!dest.exists(), "{file}");
+            assert_eq!(fs::read_dir(d.path()).unwrap().count(), 1);
+            migrate(&src, &dest, "en").unwrap();
+            if file == EXPORT {
+                assert_eq!(preferences(&dest, "en").unwrap().appearance, "light");
+            } else {
+                let copied = if file == "config.json" {
+                    "config.electron.json"
+                } else {
+                    file
+                };
+                assert_eq!(fs::read_to_string(dest.join(copied)).unwrap(), changed);
+            }
+        }
+    }
+
     #[test]
     fn concurrent_import_keeps_the_first_published_profile() {
         let d = tempdir().unwrap();
