@@ -897,6 +897,19 @@ fn App() -> impl IntoView {
     }
 }
 
+// Dialog actions can all be disabled while a script is read or updated.
+// Keep Escape routed to the dialog even when the focused action disappears.
+fn dialog_focus(busy: RwSignal<bool>) -> NodeRef<leptos::html::Div> {
+    let dialog = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        busy.track();
+        if let Some(node) = dialog.get() {
+            let _ = node.focus();
+        }
+    });
+    dialog
+}
+
 // WebKit can deliver the first or last IME key outside composition events.
 // Leave that key to the input method, including Enter and Escape.
 fn ime_key(event: &leptos::ev::KeyboardEvent) -> bool {

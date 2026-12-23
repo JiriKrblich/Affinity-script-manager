@@ -279,6 +279,15 @@ def check_inspector(app):
         raise RuntimeError("Inspector did not show the second remote script")
 
     wait_for(app, "Restored One", pyatspi.ROLE_HEADING)
+    click(app, "Run")
+    wait_for(app, "Run without install", pyatspi.ROLE_DIALOG, contains=True)
+    wait_for(app, "Cancel", pyatspi.ROLE_PUSH_BUTTON)
+    desktop = pyatspi.Registry.getDesktop(0)
+    if pyatspi.findDescendant(desktop, lambda n: n.name == "Useful links"):
+        raise RuntimeError("Sidebar is still accessible behind the run dialog")
+    press_key(0xff1b)
+    wait_for(app, "Restored One", pyatspi.ROLE_HEADING)
+    print("Dismissed run preview with Escape without executing the script")
     buttons = pyatspi.findAllDescendants(pyatspi.Registry.getDesktop(0),
         lambda n: n.getRole() == pyatspi.ROLE_PUSH_BUTTON and n.name == "Download to Library")
     rows = [n.parent for n in buttons if n.parent.getRole() == pyatspi.ROLE_SECTION]
