@@ -39,12 +39,15 @@ class AffinityStub(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        self.wfile.write(b"event: endpoint\ndata: /rpc\n\n")
-        while (item := self.server.responses.get()) is not None:
+        responses = queue.Queue()
+        endpoint = f"/rpc/{id(responses)}"
+        self.server.sessions[endpoint] = responses
+        self.wfile.write(f"event: endpoint\ndata: {endpoint}\n\n".encode())
+        while (item := responses.get()) is not None:
             self.wfile.write(b"event: message\ndata: " + json.dumps(item).encode() + b"\n\n")
 
     def do_POST(self):
-        assert self.path == "/rpc"
+        responses = self.server.sessions[self.path]
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(202)
         self.end_headers()
@@ -55,20 +58,33 @@ class AffinityStub(BaseHTTPRequestHandler):
         else:
             tool = request["params"]["name"]
             if tool == "execute_script":
-                text = json.dumps({
-                    "permissions": {"fileSystem": True, "network": False, "genAI": True},
-                    "desktopPath": "/fixture/Desktop",
-                    "roots": ["/fixture"],
-                })
+                if "Document.current" in request["params"]["arguments"]["script"]:
+                    # Hold the first preview until a second request has reached
+                    # Affinity. A stale read must not occupy the bridge lock.
+                    if not self.server.preview_started.is_set():
+                        self.server.preview_started.set()
+                        self.server.release.wait()
+                    else:
+                        self.server.retry.set()
+                    text = ""
+                else:
+                    text = json.dumps({
+                        "permissions": {"fileSystem": True, "network": False, "genAI": True},
+                        "desktopPath": "/fixture/Desktop",
+                        "roots": ["/fixture"],
+                    })
             else:
                 text = {"read_sdk_documentation_topic": "", "list_library_scripts": "Grid"}[tool]
             result = {"content": [{"type": "text", "text": text}]}
-        self.server.responses.put({"jsonrpc": "2.0", "id": request["id"], "result": result})
+        responses.put({"jsonrpc": "2.0", "id": request["id"], "result": result})
 
 
 def reconnect(app):
     with ThreadingHTTPServer(("127.0.0.1", 6767), AffinityStub) as server:
-        server.responses = queue.Queue()
+        server.sessions = {}
+        server.preview_started = threading.Event()
+        server.retry = threading.Event()
+        server.release = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             button = wait_for(app, "Check again", pyatspi.ROLE_PUSH_BUTTON)
@@ -84,9 +100,33 @@ def reconnect(app):
                 if value not in text:
                     raise RuntimeError(f"Missing status value {value!r} in {text!r}")
             wait_for(app, "/fixture", pyatspi.ROLE_LIST_ITEM)
+            check_preview_cancel(app, server)
         finally:
-            server.responses.put(None)
+            server.release.set()
             server.shutdown()
+            for responses in list(server.sessions.values()):
+                responses.put(None)
+
+
+def check_preview_cancel(app, server):
+    def click(label):
+        if not wait_for(app, label, pyatspi.ROLE_PUSH_BUTTON).queryAction().doAction(0):
+            raise RuntimeError(f"Cannot activate {label!r}")
+
+    click("Code Editor")
+    click("Preview")
+    if not server.preview_started.wait(5):
+        raise TimeoutError("Preview never reached Affinity")
+    start = time.monotonic()
+    click("Affinity Status")
+    wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
+    click("Code Editor")
+    click("Preview")
+    if not server.retry.wait(5):
+        raise TimeoutError("New preview stalled behind the previous document request")
+    server.release.set()
+    wait_for(app, "Preview", pyatspi.ROLE_PUSH_BUTTON)
+    print(f"Preview retried across two page switches in {time.monotonic() - start:.2f}s including AT-SPI polling")
 
 
 def stop(app):

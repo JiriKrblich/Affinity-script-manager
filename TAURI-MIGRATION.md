@@ -483,3 +483,8 @@ Test live_complete_sdk při čtení skutečného SDK vzorkoval stav během nač�
 
 - Ubuntu ARM64, WebKitGTK. V samostatném profilu tlačítko sbalilo lištu a uložilo stav. Test mezi spuštěními měnil pouze hodnotu `start` v uložených předvolbách. Po pěti restartech seděl nadpis i rozměr sbalené navigace pro My Scripts, Favorites, Updates, Community a Code Editor. Ověřeno v aktuálním debug sestavení a v dříve sestaveném AppImage přes FUSE. Převod předvoleb z Electronu samostatně pokrývají testy Rustu.
 - Na snímcích aktuálního sestavení se po najetí na Community a po Tab na My Scripts zobrazily popisky mimo sbalenou lištu bez vodorovného posuvníku. Kontrola vzhledu na macOS a Windows zbývá.
+
+### Přepínání při čekání na náhled
+
+- Na Ubuntu ARM64 v izolované síti test WebKitGTK zadrží odpověď MCP na dotaz na aktivní dokument. Otevře stav Affinity, vrátí se do editoru a vyžádá další náhled. První odpověď uvolní až po přijetí druhého dotazu. Každé spojení SSE má vlastní frontu.
+- Se starším WASM bez rušení nový dotaz čekal na uvolnění první odpovědi po 20 s. Po čistém sestavení UI prošly oba běhy za 0,22 a 0,25 s od začátku přepnutí po opětovné povolení tlačítka včetně režie AT-SPI. Druhý běh zahrnoval i předchozí import přetažením. Jde o regresní test s místním serverem, srovnání latence s Electronem zůstává otevřené.
