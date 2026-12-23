@@ -13,6 +13,7 @@ mod icons;
 mod library;
 mod mutation;
 mod nav;
+mod reads;
 mod reconcile;
 mod resources;
 mod run;
@@ -101,9 +102,12 @@ fn App() -> impl IntoView {
         Ok("#develop") => "develop",
         _ => "local",
     });
+    let busy = RwSignal::new(false);
+    let reads = reads::Reads::new(busy);
     let w = settings::Workspace::init(page);
     Effect::new(move |_| {
         if w.open.get() {
+            reads.cancel();
             page.set("app-settings");
             w.open.set(false);
         }
@@ -159,7 +163,6 @@ fn App() -> impl IntoView {
     let name_input = NodeRef::<leptos::html::Input>::new();
     let selected = RwSignal::new(String::new());
 
-    let busy = RwSignal::new(false);
     let share = share::Share::new(None);
     let target = RwSignal::new(None::<run::Target>);
     let confirm = Memo::new(move |_| {
@@ -176,10 +179,14 @@ fn App() -> impl IntoView {
     let output = RwSignal::new(EditorOutput::Empty);
     let preview = RwSignal::new(None::<String>);
     let render = move |_| {
-        busy.set(true);
+        let Some(read) = reads.start() else { return };
         spawn_local(async move {
+            let result = read.remote::<Option<String>>("preview", json!({})).await;
+            if !read.finish() {
+                return;
+            }
             preview.set(None);
-            match call::<Option<String>>("preview", json!({})).await {
+            match result {
                 Ok(Some(image)) => {
                     if output.with_untracked(|o| matches!(o, EditorOutput::NoDocument)) {
                         output.set(EditorOutput::Empty);
@@ -189,7 +196,6 @@ fn App() -> impl IntoView {
                 Ok(None) => output.set(EditorOutput::NoDocument),
                 Err(e) => output.set(EditorOutput::Text(e)),
             }
-            busy.set(false);
         });
     };
     let local = RwSignal::new(true);
@@ -358,14 +364,10 @@ fn App() -> impl IntoView {
     });
     refresh();
     let new_file = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
+        let Some(read) = reads.start() else { return };
         spawn_local(async move {
             let proceed = discard(w, dirty).await;
-            busy.set(false);
-            if !proceed {
+            if !read.finish() || !proceed {
                 return;
             }
             page.set("develop");
@@ -380,20 +382,24 @@ fn App() -> impl IntoView {
         });
     };
     let open_source = move |title: String, from_disk: bool| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
+        let Some(read) = reads.start() else { return };
         spawn_local(async move {
             if !discard(w, dirty).await {
-                busy.set(false);
+                read.finish();
+                return;
+            }
+            if !read.current() {
                 return;
             }
             let result = if from_disk {
                 call::<String>("local_read", json!({"file":title})).await
             } else {
-                call::<String>("read_script", json!({"title":title})).await
+                read.remote::<String>("read_script", json!({"title":title}))
+                    .await
             };
+            if !read.finish() {
+                return;
+            }
             match result {
                 Ok(source) => {
                     filename.set(if from_disk {
@@ -416,7 +422,6 @@ fn App() -> impl IntoView {
                 }
                 Err(e) => output.set(EditorOutput::Text(e)),
             }
-            busy.set(false);
         });
     };
     let editor_message = move || {
@@ -610,6 +615,7 @@ fn App() -> impl IntoView {
 
         _ => {
             query.set(String::new());
+            reads.cancel();
             docs.reset();
             if matches!(id, "favorites" | "updates") {
                 local.set(true);
@@ -651,6 +657,7 @@ fn App() -> impl IntoView {
     };
     let load = Callback::new(move |title| open_source(title, local.get_untracked()));
     let edit = Callback::new(move |(name, source): (String, String)| {
+        reads.cancel();
         filename.set(name.clone());
         selected.set(name);
         code.set(source);

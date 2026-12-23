@@ -134,12 +134,16 @@ pub fn Panel(w: Workspace, docs: Docs, query: RwSignal<String>) -> impl IntoView
     let error = RwSignal::new(String::new());
     let progress = RwSignal::new((0usize, 0usize));
     let main = NodeRef::<leptos::html::Main>::new();
+    // A version refresh can overtake the initial topic list.
+    let latest = RwSignal::new(0u64);
     let reload = Callback::new(move |()| {
+        let request = latest.get_untracked().wrapping_add(1);
+        latest.set(request);
         loading.set(true);
         error.set(String::new());
         spawn_local(async move {
             let answer = call::<(Vec<String>, Option<String>)>("docs_list", json!({})).await;
-            if loading.is_disposed() {
+            if latest.try_get_untracked() != Some(request) {
                 return;
             }
             match answer {
