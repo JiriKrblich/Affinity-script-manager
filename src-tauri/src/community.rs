@@ -210,9 +210,7 @@ enum Availability {
 }
 
 async fn probe(http: &Client, url: &str) -> Availability {
-    if !registry::https(url)
-        .is_some_and(|u| u.host_str() == Some("raw.githubusercontent.com") && u.port().is_none())
-    {
+    if registry::script_url(url).is_none() {
         return Availability::Invalid;
     }
     let Ok(mut response) = http.head(url).timeout(TIMEOUT).send().await else {

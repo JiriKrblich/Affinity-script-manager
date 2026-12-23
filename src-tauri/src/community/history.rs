@@ -44,17 +44,7 @@ pub async fn author_link(
 
 fn author_destination(entry: &Entry, email: bool) -> Result<String, String> {
     let destination = if email {
-        let address = entry.email.trim();
-        let (local, domain) = address.split_once('@').ok_or("Invalid email")?;
-        if local.is_empty()
-            || domain.is_empty()
-            || domain.contains('@')
-            || !address
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._+-@".contains(&b))
-        {
-            return Err("Invalid email".into());
-        }
+        let address = registry::author_email(&entry.email).ok_or("Invalid email")?;
         format!("mailto:{address}")
     } else {
         registry::https(&entry.homepage)

@@ -11,6 +11,30 @@ pub fn https(value: &str) -> Option<Url> {
         && url.host_str().is_some())
     .then_some(url)
 }
+fn raw_github(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str() == Some("raw.githubusercontent.com")
+        && url.port().is_none()
+}
+
+pub fn script_url(value: &str) -> Option<Url> {
+    https(value).filter(|url| raw_github(url) && url.path().to_ascii_lowercase().ends_with(".js"))
+}
+
+pub fn author_email(value: &str) -> Option<&str> {
+    let address = value.trim();
+    let (local, domain) = address.split_once('@')?;
+    (!local.is_empty()
+        && !domain.is_empty()
+        && !domain.contains('@')
+        && address
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._+-@".contains(&b)))
+    .then_some(address)
+}
+
 pub fn normalize(input: &str) -> Result<String, String> {
     let invalid = "Expected a GitHub repository or raw registry URL";
     let url = https(input.trim()).ok_or(invalid)?;
@@ -81,9 +105,7 @@ pub fn parse(source: &str, registry: &[u8], featured: &[u8]) -> Result<Vec<Entry
                 Some(Problem::Invalid)
             } else if counts.get(id.as_str()).copied().unwrap_or_default() > 1 {
                 Some(Problem::Duplicate)
-            } else if !https(&download_url)
-                .is_some_and(|u| u.path().to_ascii_lowercase().ends_with(".js"))
-            {
+            } else if script_url(&download_url).is_none() {
                 Some(Problem::Invalid)
             } else {
                 None
@@ -93,7 +115,7 @@ pub fn parse(source: &str, registry: &[u8], featured: &[u8]) -> Result<Vec<Entry
                 .filter_map(|k| row[k].as_str())
                 .find(|s| !s.is_empty())
                 .and_then(|v| url.join(v).ok())
-                .filter(|v| v.scheme() == "https")
+                .filter(raw_github)
                 .map(String::from)
                 .unwrap_or_default();
             let name = get("name");
@@ -105,8 +127,8 @@ pub fn parse(source: &str, registry: &[u8], featured: &[u8]) -> Result<Vec<Entry
                 description: get("description"),
                 author: get("author"),
                 contributors: get("contributors"),
-                email: get("email"),
-                homepage: get("url"),
+                email: author_email(&get("email")).unwrap_or_default().into(),
+                homepage: https(&get("url")).map(String::from).unwrap_or_default(),
                 version: get("version"),
                 category: get("category"),
                 download_url,
@@ -124,7 +146,7 @@ mod tests {
     #[test]
     fn validate_before_fetch_and_ignore_spoofed_source() {
         let src = "https://raw.githubusercontent.com/a/b/main/registry.json";
-        let data=br#"{"scripts":[{"id":"a","_source":"official","download_url":"https://example.org/a.js","screenshot":"art/test.png"},{"id":"b"},{"id":"b"},{"id":null},{"id":"bad","download_url":"http://example.org/a.js"}]}"#;
+        let data=br#"{"scripts":[{"id":"a","_source":"official","download_url":"https://raw.githubusercontent.com/a/b/main/a.js","screenshot":"art/test.png"},{"id":"b"},{"id":"b"},{"id":null},{"id":"bad","download_url":"http://example.org/a.js"}]}"#;
         let entries = parse(src, data, br#"{"featured":[{"id":" a "}]}"#).unwrap();
         assert_eq!(entries[0].source, src);
         assert_eq!(
@@ -151,6 +173,28 @@ mod tests {
         assert!(parse(src, data, br#"["a"]"#).unwrap()[0].featured);
         assert!(parse(src, b"{}", b"").is_err());
     }
+    #[test]
+    fn unsupported_links_do_not_reach_catalog_controls() {
+        let data = br#"{"scripts":[
+            {"id":"a","download_url":"https://other.example/a.js","url":"https://user@example.com","email":"a@b?cc=x@y","image":"//other.example/a.png"},
+            {"id":"b","download_url":"https://raw.githubusercontent.com:8443/a/b/main/b.js","image":"https://u@raw.githubusercontent.com/x.png"},
+            {"id":"c","download_url":"https://raw.githubusercontent.com/a/b/main/c.JS","url":"HTTPS://example.org/about","email":" abc+scripts@example.org "}
+        ]}"#;
+        let entries = parse(
+            "https://raw.githubusercontent.com/a/b/main/registry.json",
+            data,
+            b"",
+        )
+        .unwrap();
+        for row in &entries[..2] {
+            assert_eq!(row.problem, Some(Problem::Invalid));
+            assert!(row.image.is_empty() && row.homepage.is_empty() && row.email.is_empty());
+        }
+        assert_eq!(entries[2].problem, None);
+        assert_eq!(entries[2].homepage, "https://example.org/about");
+        assert_eq!(entries[2].email, "abc+scripts@example.org");
+    }
+
     #[test]
     fn github_sources() {
         assert_eq!(

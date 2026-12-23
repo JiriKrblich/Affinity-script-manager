@@ -24,7 +24,7 @@ pub struct Saved {
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native {
     use super::*;
-    use crate::community::registry::https;
+    use crate::community::registry::script_url;
     use percent_encoding::percent_decode_str;
     use serde_json::Value;
     use url::Url;
@@ -43,13 +43,7 @@ pub mod native {
     impl Location {
         pub fn parse(raw: &str) -> Result<Self, String> {
             let invalid = "Invalid GitHub script URL";
-            let url = https(raw)
-                .filter(|u| {
-                    u.host_str() == Some("raw.githubusercontent.com")
-                        && u.port().is_none()
-                        && u.path().ends_with(".js")
-                })
-                .ok_or(invalid)?;
+            let url = script_url(raw).ok_or(invalid)?;
             let parts = url
                 .path_segments()
                 .ok_or(invalid)?

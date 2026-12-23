@@ -59,7 +59,7 @@ async fn read<F: Future<Output = Result<Vec<u8>, String>>>(
     pin: Option<&Asset>,
     mut fetch: impl FnMut(String) -> F,
 ) -> Result<String, String> {
-    if entry.problem.is_some() || !allowed(&entry.download_url, &["raw.githubusercontent.com"]) {
+    if entry.problem.is_some() || registry::script_url(&entry.download_url).is_none() {
         return Err("Unsupported script source".into());
     }
     let data = if entry.source == DEFAULT_REPO {
