@@ -9,8 +9,12 @@ Add-Type -AssemblyName UIAutomationTypes
 $packages = @(Get-ChildItem "target/$Target/release/bundle/nsis/*.exe")
 if ($packages.Count -ne 1) { throw 'Expected one NSIS package' }
 $destination = Join-Path $env:RUNNER_TEMP "ASM install $([guid]::NewGuid())"
-$installer = Start-Process -FilePath $packages[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
-if ($installer.ExitCode -ne 0) { throw "NSIS exited with $($installer.ExitCode)" }
+function Install-PackageUnderTest([string]$Options) {
+    $installer = Start-Process -FilePath $packages[0].FullName -ArgumentList $Options -Wait -PassThru
+    if ($installer.ExitCode -ne 0) { throw "NSIS exited with $($installer.ExitCode)" }
+}
+
+Install-PackageUnderTest "/S /D=$destination"
 $binary = Join-Path $destination 'affinity-script-manager.exe'
 if (!(Test-Path -LiteralPath $binary)) { throw 'Custom install path was ignored' }
 function Assert-Architecture($Path, $Expected) {
@@ -107,6 +111,25 @@ $path = Join-Path $library $fileName
 $hash = (Get-FileHash -LiteralPath $path).Hash
 $settings.start = 'develop'
 [IO.File]::WriteAllText($preferences, ($settings | ConvertTo-Json), $utf8)
+$settingsHash = (Get-FileHash -LiteralPath $preferences).Hash
+
+# Exercise NSIS repair without passing /D again. Keep the original program
+# aside so an installer which writes elsewhere cannot pass by launching it.
+$originalBinary = Join-Path $env:RUNNER_TEMP "ASM original $([guid]::NewGuid()).exe"
+Move-Item -LiteralPath $binary -Destination $originalBinary
+Install-PackageUnderTest '/S /UPDATE'
+if (!(Test-Path -LiteralPath $binary -PathType Leaf)) {
+    throw 'NSIS did not restore the executable in the original custom directory'
+}
+Assert-Architecture $binary $expected
+if ((Get-FileHash -LiteralPath $binary).Hash -cne (Get-FileHash -LiteralPath $originalBinary).Hash) {
+    throw 'Reinstallation did not restore the same executable'
+}
+if ((Get-FileHash -LiteralPath $preferences).Hash -cne $settingsHash -or
+    (Get-FileHash -LiteralPath $path).Hash -cne $hash) {
+    throw 'NSIS modified the user profile during reinstallation'
+}
+Write-Output 'Verified NSIS repair in the custom directory and preserved profile'
 $app = Start-Process -FilePath $binary -PassThru
 try {
     # No navigation on the second launch. Restoring the start page must load
