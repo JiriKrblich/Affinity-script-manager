@@ -450,6 +450,15 @@ body:is([data-page="local"], [data-page="favorites"], [data-page="updates"])
 #local-subhead {
   display: none;
 }
+button#local-status {
+  background: transparent;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+button#local-status:hover {
+  text-decoration: underline;
+}
 #local-status:not(:empty),
 #local-errors:not(:empty) {
   padding: 10px 0;
@@ -505,6 +514,9 @@ body[data-page="updates"] .screen {
 }
 .library-row .row-ext {
   display: none;
+}
+.script-meta > span {
+  overflow-wrap: anywhere;
 }
 .script-meta {
   display: flex;

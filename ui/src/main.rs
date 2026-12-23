@@ -752,7 +752,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="affinity-status"><health::Status w query health_result entries=health_entries/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library navigate community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">

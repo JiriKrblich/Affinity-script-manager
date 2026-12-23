@@ -482,6 +482,9 @@ with TemporaryDirectory() as home:
                 raise RuntimeError("Expected an active FUSE mount for the AppImage")
         if os.environ.get("ASM_TEST_DROP") == "1":
             check_file_drop(app, home, env)
+            click(app, "Affinity isn't connected — open Affinity Status to check the connection.")
+            wait_for(app, "MCP connection", pyatspi.ROLE_HEADING)
+            print("Opened Affinity Status from the offline library warning")
         editor = wait_for(app, "Code Editor", pyatspi.ROLE_PUSH_BUTTON)
         if not editor.queryAction().doAction(0):
             raise RuntimeError("Could not activate Code Editor")

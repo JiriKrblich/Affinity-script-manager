@@ -60,6 +60,7 @@ pub async fn install_file(
 
 #[component]
 pub fn Library(
+    navigate: Callback<&'static str>,
     differences: crate::reconcile::Differences,
     share: crate::share::Share,
     updates: crate::updates::Updates,
@@ -89,6 +90,17 @@ pub fn Library(
     refresh: Callback<bool>,
     busy: RwSignal<bool>,
 ) -> impl IntoView {
+    let status = move |installed: bool| {
+        w.t(if connecting.get() {
+            "common.loading"
+        } else if !connected.get() {
+            "affinityStatus.disconnected"
+        } else if installed {
+            "ui.installed"
+        } else {
+            "ui.notInstalled"
+        })
+    };
     let remote = Memo::new(move |_| {
         if !saved.get() || favorite_count.get() == 0 {
             return Vec::new();
@@ -249,6 +261,9 @@ pub fn Library(
         {move ||download.get().map(|title|view!{<crate::transfer::Download w title busy close=close_download saved=downloaded/>})}
         <main class="main" id="main">
           <div class="screen">
+            <Show when=move||local.get()&&!saved.get()&&!updates.page.get()&&!watched.active.get()&&!connecting.get()&&!connected.get()>
+              <button id="local-status" class="settings-error" on:click=move|_|navigate.run("affinity-status")>{move||w.t("affinityStatus.offlineMyScripts")}</button>
+            </Show>
             <Show when=move || !saved.get()&&!updates.page.get()><div class="cat-tabs" id="local-tabs">
               <button class="cat-tab" class:active=move ||local.get()&&!watched.active.get() on:click=move |_|tab(true)>{move ||w.t("local.tabLocal")}<span class="count">{move ||local_files.with(Vec::len)}</span></button>
               <button class="cat-tab" class:active=move ||watched.active.get() on:click=move |_|{watched.active.set(true);watched.refresh();}>{move ||w.t("local.tabWatched")}<span class="count">{move ||watched.count()}</span></button>
@@ -300,7 +315,10 @@ pub fn Library(
                         <div class="row-name">{label}</div></div><Show when=move||local.get() fallback=move||view!{<crate::transfer::RemoteDescription headers title=file.get_value()/>}>
                             <div class="row-desc">{script.info.description.clone()}</div>
                         </Show></div>
-                      <div class="script-meta">{move ||if !connected.get(){w.t("local.tabLocal")}else if installed(){w.t("ui.installed")}else{w.t("ui.notInstalled")}}</div>
+                      <div class="script-meta">
+                        {(!script.info.version.is_empty()).then(||view!{<span>"v"{script.info.version}</span>})}
+                        <span class:installed=move||connected.get()&&!connecting.get()&&installed()>{move||status(installed())}</span>
+                      </div>
                       <div class="library-actions" on:keydown=move |e|e.stop_propagation()>
                         <Show when=move ||!local.get()>
                           <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("download.toLibrary")
@@ -381,8 +399,8 @@ pub fn Library(
                 </button>
               })}
               {move||choice.get().map(|script|{
-                let key=if !connected.get(){"local.tabLocal"}else if inventory.with(|inv|inv.includes(&script)){"ui.installed"}else{"ui.notInstalled"};
-                view!{<FileDetails w script category=selected_card.with(|c|c.category.clone()) status=w.t(key)/>}
+                let label=status(inventory.with(|inv|inv.includes(&script)));
+                view!{<FileDetails w script category=selected_card.with(|c|c.category.clone()) status=label/>}
               })}
               <div class="detail-more">
                 <button class="icon-btn" title=move ||w.t("action.rename") disabled=move ||busy.get()||pending.get()
