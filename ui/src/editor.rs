@@ -92,6 +92,31 @@ pub fn Editor(
     };
     // Search navigation changes the marked range, not the lexical tokens.
     let tokens = Memo::new(move |_| source.with(|text| asm_core::highlight::spans(text)));
+    // Multiple edits within a frame only need one scroll adjustment. This
+    // flag belongs to the mounted editor, so a queued frame also becomes
+    // inert as soon as the user switches pages.
+    let queued = StoredValue::new(false);
+    let schedule_scroll = move || {
+        if queued.get_value() {
+            return;
+        }
+        queued.set_value(true);
+        request_animation_frame(move || {
+            if queued.try_get_value() != Some(true) {
+                return;
+            }
+            queued.set_value(false);
+            if current.with_untracked(Option::is_some)
+                && let (Some(area), Some(pre)) = (input.get_untracked(), backdrop.get_untracked())
+                && let Ok(Some(mark)) = pre.query_selector(".code-hit")
+                && let Some(node) = wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlElement>(&mark)
+            {
+                area.set_scroll_top(node.offset_top() - area.client_height() / 2);
+                area.set_scroll_left(node.offset_left() - area.client_width() / 2);
+            }
+            sync();
+        });
+    };
     let paint = move || {
         // Let the native textarea display the IME's provisional text and underline.
         if composing.get() {
@@ -117,15 +142,7 @@ pub fn Editor(
             });
             push(last,text.len(),"");
             pieces.push("\n".into_any());
-            request_animation_frame(move ||{
-                if let (Some(area),Some(pre))=(input.get_untracked(),backdrop.get_untracked())
-                    && let Ok(Some(mark))=pre.query_selector(".code-hit")
-                    && let Some(node)=wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlElement>(&mark) {
-                    area.set_scroll_top(node.offset_top()-area.client_height()/2);
-                    area.set_scroll_left(node.offset_left()-area.client_width()/2);
-                }
-                sync()
-            });
+            schedule_scroll();
             pieces
         })
     };
@@ -161,7 +178,9 @@ pub fn Editor(
             visible.set(true);
             position.set(0);
             request_animation_frame(move || {
-                if let Some(field) = search.get_untracked() {
+                if visible.try_get_untracked() == Some(true)
+                    && let Some(field) = search.get_untracked()
+                {
                     let _ = field.focus();
                     field.select();
                 }

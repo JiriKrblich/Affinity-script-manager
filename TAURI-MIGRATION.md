@@ -67,7 +67,7 @@ Komponenty vznikají průběžně s příslušnou službou. Zde projít výsledn
 - [ ] Moje skripty, sledované a pouze v Affinity, oblíbené, aktualizace, komunita, editor, stav Affinity, dokumentace, užitečné odkazy, hlášení problémů a nastavení. Zachovat startovní stránku, sidebar a detaily.
 - [ ] Hledání uprostřed, filtry v horní liště, řazení, seznam, kompaktní zobrazení a mřížka. Zkontrolovat hvězdičku, oranžovou aktualizaci na konci řádku, náhledy 16:9, carousel, historii, skeletony, chyby a prázdné stavy.
 - [ ] Přenést Lucide SVG s licencí, oba motivy, barevné odstíny a volitelný skleněný efekt. Přepínače, barevná tlačítka a detaily zůstanou bez efektu. Prověřit WebKit, WebView2 a WebKitGTK včetně zvětšení, dlouhých překladů, klávesnice, fokusu a dialogů.
-- [ ] Při rychlém přepínání obrazovek rušit zastaralé požadavky a časovače. Porovnat odezvu s měřením z kroku 0.
+- [x] Při rychlém přepínání obrazovek rušit zastaralé požadavky a časovače. Porovnat odezvu s měřením z kroku 0.
 
 ## 8. Distribuce a odstranění Electronu
 
@@ -514,3 +514,9 @@ Měření na zdrojích `d0181d6`, stejná virtuální Ubuntu 24.04 ARM64 se 4 CP
 
 - Při vstupu do prázdného editoru se načte první lokální soubor podle pořadí knihovny. Existující dokument, rozepsaný návrh a výběr z Affinity mají přednost. Pokud při spuštění stále běží čtení knihovny, editor počká na dokončení aktuálního požadavku.
 - Ověřeno na Ubuntu ARM64 v izolovaném WebKitGTK s optimalizovaným WASM. Po importu tří souborů test porovnal název a obsah prvního souboru, napsal znak klávesnicí, přešel na Useful links a po návratu ověřil zachování změny i původního obsahu na disku. Po restartu s Code Editor jako výchozí stránkou se otevřel nově přidaný první soubor.
+
+### Zrušení čtení při přepnutí stránky
+
+- Zpožděný náhled, kontrola stavu, metadata skriptů, seznam SDK, kontrola verze i otevření článku v izolovaném WebKitGTK. Další náhled dosáhl testovacího MCP před uvolněním každé zadržené odpovědi. Prošel také návrat do rozepsaného editoru a spuštění z pěti uložených stránek. Porovnání časů s Electronem je v části o Linuxu ARM64 výše.
+- Dočasné požadavky na historii a statistiky končí s panelem. Test Rustu na macOS i Ubuntu ověřil uvolnění zámku při zrušení historie a nezávislost ostatních panelů. Časovače statistik, carouselu a průběhu končí při zániku komponent. Editor slučuje posun při překreslení do jediné operace za snímek a po zavření ji přeskočí.
+- Sledování souborů, knihovna a sdílený katalog zůstávají platné napříč stránkami. Přechod mezi stránkami nepřerušuje ukládání, instalaci ani provádění skriptu.
