@@ -68,6 +68,11 @@ jobs:
           fi
           cargo install tauri-cli --version '=2.13.1' --locked
           cargo install trunk --version '=0.22.3' --locked
+      - name: Prepare compact DMG layout
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv "${CARGO_TARGET_DIR:-target}/dmg-env"
+          "${CARGO_TARGET_DIR:-target}/dmg-env/bin/python" -m pip install dmgbuild==2.0.0
       - name: Build installer
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then

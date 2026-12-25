@@ -68,6 +68,24 @@ fi
 
 hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$image" >/dev/null
 attached=true
+source scripts/dmg-python.sh
+if python=$(dmg_python); then
+  cmp assets/DMG_Background.jpg "$mount/.background.jpg"
+  "$python" - "$mount/.DS_Store" <<'PYTHON'
+import sys
+from ds_store import DSStore
+
+with DSStore.open(sys.argv[1], "r") as store:
+    view = store["."]["icvp"]
+    if view["backgroundType"] != 2 or not view.get("backgroundImageAlias"):
+        raise SystemExit("Missing Finder background image")
+    size = view["iconSize"]
+    if size != 90:
+        raise SystemExit(f"Unexpected Finder icon size: {size}")
+PYTHON
+else
+  cmp assets/DMG_Background.jpg "$mount/.background/DMG_Background.jpg"
+fi
 [[ $(readlink "$mount/Applications") == /Applications ]] || { echo "Missing Applications shortcut" >&2; exit 1; }
 ditto "$mount/$name.app" "$app"
 hdiutil detach "$mount" >/dev/null

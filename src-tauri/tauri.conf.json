@@ -30,7 +30,7 @@
       "hardenedRuntime": true,
       "dmg": {
         "background": "../assets/DMG_Background.jpg",
-        "windowSize": { "width": 546, "height": 368 },
+        "windowSize": { "width": 546, "height": 400 },
         "appPosition": { "x": 151, "y": 220 },
         "applicationFolderPosition": { "x": 395, "y": 220 }
       }

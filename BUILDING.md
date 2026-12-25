@@ -11,6 +11,13 @@ cargo install trunk --version '=0.22.3' --locked
 bash build.sh dev
 ```
 
+For smaller installer icons on macOS, optionally install `dmgbuild` with Python 3.11+ before building. The build checks the isolated environment below and then the active `python3`. If neither provides `dmgbuild`, Tauri creates the DMG with the same background and its default icon size.
+
+```sh
+python3 -m venv "${CARGO_TARGET_DIR:-target}/dmg-env"
+"${CARGO_TARGET_DIR:-target}/dmg-env/bin/python" -m pip install dmgbuild==2.0.0
+```
+
 The dev command runs `cargo tauri dev --no-watch --no-dev-server`. Tauri loads the embedded page because the navigation policy rejects the default HTTP development server. Restart the command after changing UI sources.
 
 Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. The first launch automatically imports an Electron library or configured folders into an unused Tauri workspace. Custom script directories remain linked.

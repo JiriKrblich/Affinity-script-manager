@@ -27,9 +27,19 @@ extra=()
 if [[ ${1:-} == --debug ]]; then extra+=(--debug); shift; fi
 [[ $# == 0 ]] || usage
 
+dmg_tool=""
 host=$(rustc -vV | sed -n 's/^host: //p')
 case "$host" in
-  *-apple-darwin) platform=apple-darwin; bundles=app,dmg ;;
+  *-apple-darwin)
+    platform=apple-darwin
+    source scripts/dmg-python.sh
+    if dmg_tool=$(dmg_python); then
+      bundles=app
+    else
+      echo "Python 3.11+ with dmgbuild unavailable. Using Tauri DMG packaging." >&2
+      bundles=app,dmg
+    fi
+    ;;
   *-pc-windows-msvc) platform=pc-windows-msvc; bundles=nsis ;;
   *-unknown-linux-gnu) platform=unknown-linux-gnu; bundles=appimage ;;
   *) echo "Unsupported build host: $host" >&2; exit 2 ;;
@@ -58,6 +68,15 @@ build() {
       export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
     fi
     "${cmd[@]}"
+  fi
+  if [[ -n $dmg_tool ]]; then
+    local profile=release
+    if [[ ${#extra[@]} -gt 0 ]]; then profile=debug; fi
+    local root=${CARGO_TARGET_DIR:-target}
+    echo "Package DMG for $target ($profile)"
+    if ! $plan; then
+      "$dmg_tool" scripts/macos-dmg.py "$root/$target/$profile/bundle" "${target%%-*}"
+    fi
   fi
 }
 
