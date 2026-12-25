@@ -1191,10 +1191,15 @@ body[data-page="community"] #btn-open-upload span:last-child,
   span:last-child {
   display: none;
 }
-#btn-open-upload:has(span:last-child) {
+#btn-open-upload {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
   gap: 5px;
+  white-space: nowrap;
 }
 #btn-open-upload #ico-upload {
+  display: flex;
   margin: 0;
 }
 @media (max-width: 1150px) {
@@ -1396,13 +1401,6 @@ body :is(.icon-btn, .row-fav):not(:disabled, .danger, .active):hover {
   background: #c6dbff20;
   color: var(--text-strong);
   box-shadow: var(--glass-edge);
-}
-body[data-page="community"] #btn-open-upload {
-  width: 32px;
-  padding: 0;
-}
-#btn-open-upload #ico-upload {
-  display: flex;
 }
 .modal-backdrop .modal {
   border-radius: 20px;
