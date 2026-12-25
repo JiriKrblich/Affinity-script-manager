@@ -377,7 +377,8 @@ pub fn Library(
                         </Show></div>
                       <div class="script-meta">
                         {(!script.info.version.is_empty()).then(||view!{<span>"v"{script.info.version}</span>})}
-                        <span title=move ||(connected.get()&&!connecting.get()&&!installed()).then(||w.t("update.otherNote"))
+                        <span hidden=move ||!connected.get()&&!connecting.get()
+                              title=move ||(connected.get()&&!connecting.get()&&!installed()).then(||w.t("update.otherNote"))
                               class:installed=move||connected.get()&&!connecting.get()&&installed()>{move||status(installed())}</span>
                       </div>
                       <div class="library-actions" on:keydown=move |e|e.stop_propagation()>
@@ -398,7 +399,7 @@ pub fn Library(
                         </Show>
                         <button class="icon-btn" disabled=move ||busy.get()||!connected.get() title=move ||w.t("community.runWithoutInstall")
                           on:click=move |ev|{ev.stop_propagation();run_script.run(item.get_value());}>{icon("play",15)}</button>
-                        <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("nav.codeEditor")
+                        <button class="icon-btn" disabled=move ||busy.get() title=move ||w.t("action.edit")
                           on:click=move |ev|{ev.stop_propagation();load.run(file.get_value());}>{icon("edit",15)}</button>
                         <Show when=move||local.get()&&item.with_value(|s|differences.with(|set|set.contains(s)))>
                           <button class="accent-btn compact update row-update" title=move||w.t("sync.changed") disabled=move||busy.get()||!connected.get() on:click=move|ev|{ev.stop_propagation();install.run(item.get_value());}>{icon("update",14)}<span>"Affinity"</span></button>
@@ -442,7 +443,7 @@ pub fn Library(
                 }
             })}
             {move ||choice.get().filter(|_|!local.get()).map(|s|view!{<crate::transfer::RemoteDetails w headers title=s.file/>})}
-            <div class="detail-controls" style="flex-wrap:wrap">
+            <div class="detail-controls">
              <Show when=move ||!local.get()>
                 <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(s)=choice.get_untracked(){download.set(Some(s.file))}>{icon("download",15)}{move ||w.t("download.toLibrary")}</button>
              </Show>
@@ -453,7 +454,7 @@ pub fn Library(
                 <button class="gh-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(s)=choice.get_untracked(){install.run(s)}>{move ||w.t("community.install")}</button>
              </Show>
              <button class="accent-btn compact" disabled=move ||busy.get()||!connected.get() on:click=move |_|if let Some(file)=choice.get_untracked(){run_script.run(file)}>{icon("play",15)}{move ||w.t("action.run")}</button>
-             <button class="gh-btn compact" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get_untracked(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("action.edit")}</button>
+             <button class="gh-btn compact edit-script" disabled=move ||busy.get() on:click=move |_|if let Some(file)=choice.get_untracked(){load.run(file.file)}>{icon("edit",15)}{move ||w.t("action.edit")}</button>
             </div>
             <Show when=move ||local.get()>
               {move||selected_update.get().map(|version|view!{

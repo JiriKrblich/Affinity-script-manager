@@ -205,7 +205,6 @@ body.platform-darwin .sidebar.collapsed {
 .statusbar,
 .top-actions,
 .panel-title,
-.detail-controls,
 .detail-more,
 .view-buttons,
 #library-tools,
@@ -398,6 +397,19 @@ body.platform-darwin .sidebar.collapsed {
   min-height: 48px;
   border-bottom: 1px solid var(--hair);
   justify-content: space-between;
+}
+.editor-choice {
+  flex-wrap: wrap;
+  padding-block: 10px;
+}
+.editor-choice > div {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.editor-choice small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-dim);
 }
 .option-row:last-child {
   border: 0;
@@ -596,7 +608,19 @@ body[data-page="updates"] .screen {
   line-height: 1.6;
 }
 .detail-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin: 16px 0;
+  overflow-wrap: normal;
+}
+.detail-controls > button.compact {
+  padding-inline: 8px;
+}
+.detail-controls > .accent-btn,
+.detail-controls > .edit-script,
+.detail-controls > button:first-child:nth-last-child(3) {
+  grid-column: 1 / -1;
 }
 .detail-controls:has(+ .script-update) {
   margin-bottom: 8px;
@@ -625,9 +649,6 @@ body[data-page="updates"] .screen {
 .library-actions .row-update:hover,
 #inspector .script-update:hover {
   background-color: #ffbe52;
-}
-.detail-controls .accent-btn {
-  flex: 1;
 }
 .watched-table .detail-link > span {
   overflow: hidden;
@@ -776,7 +797,7 @@ body:not([data-view="grid"]) .c-card .foot {
   .screen {
     padding-inline: 16px;
   }
-  .library-row .script-meta > span:first-child:not(:only-child) {
+  .library-row .script-meta > span:first-child:has(+ span:not([hidden])) {
     display: none;
   }
   .library-row {

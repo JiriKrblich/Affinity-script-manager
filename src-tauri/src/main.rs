@@ -4,6 +4,7 @@ mod api;
 mod close;
 mod community;
 mod docs;
+mod editor;
 mod files;
 mod folders;
 mod jobs;
@@ -242,6 +243,8 @@ fn main() {
             local::install_revision,
             local::install_script,
             local::installed_differs,
+            editor::code_editor,
+            editor::edit_local,
             local::local_read,
             local::rename_local,
             local::trash_local,

@@ -1735,8 +1735,15 @@ body.platform-darwin .community-sticky {
   display: block;
 }
 .c-card .c-card-preview-ph {
-  color: var(--text-faint);
-  font: 500 11px/1 var(--f-sans);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font: 500 12px/1.4 var(--f-sans);
+  text-align: center;
+}
+body:not([data-view="grid"]) .c-card-preview-ph span {
+  display: none;
 }
 .c-card:hover {
   border-color: var(--border-hi);

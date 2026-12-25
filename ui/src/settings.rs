@@ -32,6 +32,8 @@ struct Report {
 
 #[derive(Clone, Copy)]
 pub struct Workspace {
+    pub editor: RwSignal<Option<String>>,
+    choosing: RwSignal<bool>,
     pub prefs: RwSignal<Preferences>,
     pub open: RwSignal<bool>,
     pub repositories_requested: RwSignal<bool>,
@@ -46,6 +48,8 @@ impl Workspace {
         let prefs = RwSignal::new(Preferences::default());
         let language = Memo::new(move |_| prefs.with(|p| p.language.clone()));
         let this = Self {
+            editor: RwSignal::new(None),
+            choosing: RwSignal::new(false),
             prefs,
             open: RwSignal::new(false),
             repositories_requested: RwSignal::new(false),
@@ -78,6 +82,9 @@ impl Workspace {
                     }
                     this.prefs.set(settings.preferences.clone());
                     this.settings.set(settings);
+                    if !recovery {
+                        this.change_editor("get");
+                    }
                     if recovery || window().location().hash().as_deref() == Ok("#settings") {
                         this.open.set(true);
                     }
@@ -90,6 +97,25 @@ impl Workspace {
         });
         this
     }
+    fn change_editor(self, action: &'static str) {
+        if self.choosing.get_untracked() {
+            return;
+        }
+        self.choosing.set(true);
+        spawn_local(async move {
+            match call::<Option<String>>("code_editor", json!({"action":action})).await {
+                Ok(editor) => {
+                    self.editor.set(editor);
+                    if action != "get" {
+                        self.error.set(String::new());
+                    }
+                }
+                Err(e) => self.error.set(e),
+            }
+            self.choosing.set(false);
+        });
+    }
+
     pub fn profile_ready(self) -> bool {
         self.settings.with(|s| !s.active.is_empty())
     }
@@ -237,9 +263,21 @@ pub fn Panel(
            </select>
          </label>
          </section>
-         <section class="settings-card" data-settings-panel="editor" hidden=move ||hidden("editor",&["settings.editor","settings.indentWith","settings.tabWidth","ui.size","ui.wrap"])>
+         <section class="settings-card" data-settings-panel="editor" hidden=move ||hidden("editor",&["settings.editor","settings.localEditor","settings.chooseEditor","settings.builtin","settings.indentWith","settings.tabWidth","ui.size","ui.wrap"])>
          <h2>{move ||w.t("settings.editor")}</h2>
 
+         <div class="option-row editor-choice">
+           <div>{move ||w.t("settings.localEditor")}
+             <small title=move ||w.editor.get().unwrap_or_default()>{move ||w.editor.get().map(|path|{
+                let name=path.rsplit(['/', '\\']).next().unwrap_or(&path);
+                name.trim_end_matches(".app").trim_end_matches(".exe").to_owned()
+             }).unwrap_or_else(||w.t("settings.builtin"))}</small>
+           </div>
+           <Show when=move ||w.editor.with(Option::is_some)>
+             <button class="gh-btn compact" disabled=move ||w.choosing.get() on:click=move |_|w.change_editor("builtin")>{move ||w.t("settings.useBuiltin")}</button>
+           </Show>
+           <button class="gh-btn compact" disabled=move ||w.choosing.get() on:click=move |_|w.change_editor("choose")>{move ||w.t("settings.chooseEditor")}</button>
+         </div>
          <label class="option-row">{move ||w.t("ui.size")}
            <select class="view-select" on:change=move |ev|w.persist(|v|v.size=event_target_value(&ev).parse().unwrap_or(13))>
            {SIZES.into_iter().map(|n|view!{<option value=n prop:selected=move ||p.with(|v|v.size==n)>{n}" px"</option>}).collect_view()}

@@ -143,6 +143,11 @@ impl Library {
         Ok(input)
     }
 
+    pub fn script_path(&self, file: &str) -> io::Result<PathBuf> {
+        self.open_script(file)?;
+        Ok(self.0.join(file))
+    }
+
     pub fn read(&self, file: &str) -> io::Result<String> {
         io::read_to_string(self.open_script(file)?)
     }

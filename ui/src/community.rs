@@ -338,10 +338,16 @@ fn Card(
     let preview = image.starts_with("https://raw.githubusercontent.com/");
     view! {
     <div class="c-card" tabindex="0" on:click=move|_|b.detail.set(Some(item.get_value())) on:keydown=move|ev|if ev.key()=="Enter"&&!crate::ime_key(&ev){b.detail.set(Some(item.get_value()))}>
-    {preview.then(||view!{<div class="c-card-preview">
-    <img src=image alt="" loading="lazy" referrerpolicy="no-referrer" hidden=broken on:error=move|_|broken.set(true)/>
-    <Show when=move||broken.get()><div class="c-card-preview-ph">{move||w.t("community.previewUnavailable")}</div></Show>
-    </div>})}
+    <div class="c-card-preview">
+      <Show when=move||preview&&!broken.get() fallback=move||{
+        let label=move||w.t(if preview{"community.previewUnavailable"}else{"community.noPreview"});
+        view!{<div class="c-card-preview-ph" title=label aria-label=label role="img">
+          {icon("code",18)}<span>{label}</span>
+        </div>}
+      }>
+        <img src=image.clone() alt="" loading="lazy" referrerpolicy="no-referrer" on:error=move|_|broken.set(true)/>
+      </Show>
+    </div>
     <div class="card-summary">
     <div class="top-row"><h3>{e.name}</h3><div class="card-actions" on:click=move|ev|ev.stop_propagation() on:keydown=move|ev|ev.stop_propagation()>
     <Show when=move||e.featured && w.prefs.with(|p|p.featured)><span class="c-featured-badge">{move||w.t("community.featured")}</span></Show>

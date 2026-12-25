@@ -732,6 +732,23 @@ fn App() -> impl IntoView {
         request_run,
     };
     let load = Callback::new(move |title| open_source(title, local.get_untracked()));
+    let edit_library = Callback::new(move |file: String| {
+        if !local.get_untracked() || w.editor.with_untracked(Option::is_none) {
+            load.run(file);
+        } else if dirty.get_untracked() && edited_file.get_untracked().as_ref() == Some(&file) {
+            page.set("develop");
+        } else {
+            spawn_local(async move {
+                if let Err(error) = call::<()>("edit_local", json!({"file":file})).await {
+                    message(
+                        format!("{}\n{error}", untrack(|| w.t("editor.openFailed"))),
+                        false,
+                    )
+                    .await;
+                }
+            });
+        }
+    });
     let edit = Callback::new(move |(name, source): (String, String)| {
         reads.cancel();
         filename.set(name.clone());
@@ -808,7 +825,7 @@ fn App() -> impl IntoView {
                <Show when=move ||page.get()=="affinity-status"><health::Status w query health_result entries=health_entries/></Show>
                <Show when=move||page.get()=="docs"><docs::Panel w docs query/></Show>
                <Show when=move ||page.get()=="resources"><resources::Resources w query open/></Show>
-               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library inspectors verify navigate community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load open refresh=refresh_tab busy/></Show>
+               <Show when=move ||matches!(page.get(),"local"|"favorites"|"updates")><library::Library inspectors verify navigate community_favorites differences share updates request_run edited_file dirty file_changed watched query w saved starred pending update_favorites local files=filtered local_files inventory connected scanning connecting local_error favorite_count load=edit_library open refresh=refresh_tab busy/></Show>
                <Show when=move ||page.get()=="develop">
                 <main class="main" id="main">
                  <div class="editor-workspace">
