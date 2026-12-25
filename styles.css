@@ -6,6 +6,7 @@
 
 :root {
   --preview-ratio: 16 / 9;
+  --notice-gap: 16px;
   /* backgrounds */
   --bg-app: #1e1f23;
   --bg-chrome: #18191d;
@@ -1417,11 +1418,18 @@ body.platform-darwin .community-sticky {
 }
 
 /* ---------- Community load errors ---------- */
+/* A stack owns its outer spacing so individual banners don't double it. */
+.screen > :is(.community-error, .community-errors),
+#local-content > .settings-error:not(:empty),
+.community-history-list > [role="status"]:not(:empty),
+.community-detail-content > [role="status"]:not(:empty) {
+  margin-bottom: var(--notice-gap);
+  overflow-wrap: anywhere;
+}
 .community-errors {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 20px;
+  gap: var(--notice-gap);
 }
 .community-errors[hidden] {
   display: none;
@@ -1433,6 +1441,13 @@ body.platform-darwin .community-sticky {
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
   border-radius: var(--r-lg);
+}
+.community-error:has(> .icon-btn) {
+  align-items: center;
+  padding: 10px 12px 10px 16px;
+}
+.community-error > .icon-btn {
+  flex: none;
 }
 .community-error-ico {
   flex-shrink: 0;
@@ -1446,6 +1461,9 @@ body.platform-darwin .community-sticky {
 }
 .community-error-text {
   min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .community-error-title {
   font: 600 13px/1.3 var(--f-sans);

@@ -471,7 +471,10 @@ button#local-status:hover {
 }
 #local-status:not(:empty),
 #local-errors:not(:empty) {
-  padding: 10px 0;
+  display: block;
+  padding: 10px 0 0;
+  margin-bottom: var(--notice-gap);
+  overflow-wrap: anywhere;
   font-size: 12px;
 }
 #library-tools {
