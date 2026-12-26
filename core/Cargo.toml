@@ -1,0 +1,30 @@
+[package]
+name = "asm-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+crc32fast = "1"
+oxc_allocator = "0.95"
+oxc_ast = "0.95"
+oxc_ast_visit = "0.95"
+oxc_parser = "0.95"
+oxc_span = "0.95"
+url = "2"
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+sha2 = "0.10"
+zstd = "0.13"
+tempfile = "3"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
