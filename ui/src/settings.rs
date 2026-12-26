@@ -190,6 +190,21 @@ pub fn Panel(
             .filter(|&&key| key != "ui.tone" || p.with(|prefs| prefs.appearance == "dark"))
             .any(|key| w.t(key).to_lowercase().contains(&text))
     };
+    let launcher = RwSignal::new(None::<String>);
+    let installing_cli = RwSignal::new(false);
+    let install_cli = move |_| {
+        installing_cli.set(true);
+        launcher.set(None);
+        spawn_local(async move {
+            match call::<String>("install_cli", json!({})).await {
+                Ok(path) => launcher.set(Some(path)),
+                Err(error) => {
+                    crate::message(error, false).await;
+                }
+            }
+            installing_cli.set(false);
+        });
+    };
     let report = w.settings.with_untracked(|s| s.report.clone());
     if recovery {
         return view! {
@@ -253,6 +268,13 @@ pub fn Panel(
                </select>
              </label>
          }).collect_view()}
+         </section>
+         <section class="settings-card" data-settings-panel="general" hidden=move ||hidden("general",&["settings.installCli"])>
+           <div class="option-row">
+             <code>"asm --help"</code>
+             <button class="gh-btn compact" disabled=move ||installing_cli.get() on:click=install_cli>{move ||w.t("settings.installCli")}</button>
+           </div>
+           {move ||launcher.get().map(|path|view!{<p role="status" style="overflow-wrap:anywhere">{w.t("settings.cliInstalled").replace("{path}",&path)}</p>})}
          </section>
          <section class="settings-card" data-settings-panel="general" hidden=move ||hidden("general",&["settings.language","settings.languageDescription"])>
          <h2>{move ||w.t("settings.language")}</h2>

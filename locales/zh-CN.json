@@ -168,6 +168,8 @@
   "settings.languageLoadError": "无法加载语言设置。",
   "settings.languageSaveError": "无法保存语言设置。",
   "settings.folders": "脚本文件夹",
+  "settings.installCli": "安装 CLI 命令",
+  "settings.cliInstalled": "已安装到 {path}。如有需要，请将所在文件夹添加到 PATH。",
   "settings.editor": "代码编辑器",
   "settings.repositories": "社区仓库",
   "settings.editorDescription": "选择 Tab 键的缩进方式。更改将在下次打开脚本时生效，不会重新格式化现有代码。",

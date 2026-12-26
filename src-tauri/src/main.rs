@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
+mod cli;
 mod close;
 mod community;
 mod docs;
@@ -149,6 +150,9 @@ fn main() {
     // Build the configured window ourselves so policy callbacks run before
     // the first navigation, including with a platform-specific window config.
     let mut context = tauri::generate_context!();
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--cli")) {
+        std::process::exit(cli::main(&context.config().identifier));
+    }
     let [main] = context.config_mut().app.windows.as_mut_slice() else {
         panic!("Expected exactly one Script Manager window");
     };
@@ -243,6 +247,7 @@ fn main() {
             local::install_revision,
             local::install_script,
             local::installed_differs,
+            cli::install_cli,
             editor::code_editor,
             editor::edit_local,
             local::local_read,

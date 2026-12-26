@@ -168,6 +168,8 @@
   "settings.languageLoadError": "No se pudo cargar la configuración de idioma.",
   "settings.languageSaveError": "No se pudo guardar la configuración de idioma.",
   "settings.folders": "Carpetas de scripts",
+  "settings.installCli": "Instalar comando CLI",
+  "settings.cliInstalled": "Instalado en {path}. Si es necesario, añade la carpeta a PATH.",
   "settings.editor": "Editor de código",
   "settings.repositories": "Repositorios de la comunidad",
   "settings.editorDescription": "Elige cómo se indenta el código con Tab. Los cambios se aplican la próxima vez que abras un script y no modifican el código existente.",

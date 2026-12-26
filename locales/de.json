@@ -168,6 +168,8 @@
   "settings.languageLoadError": "Spracheinstellung konnte nicht geladen werden.",
   "settings.languageSaveError": "Spracheinstellung konnte nicht gespeichert werden.",
   "settings.folders": "Skriptordner",
+  "settings.installCli": "CLI-Befehl installieren",
+  "settings.cliInstalled": "Installiert unter {path}. Bei Bedarf den Ordner zu PATH hinzufügen.",
   "settings.editor": "Code-Editor",
   "settings.repositories": "Community-Repositories",
   "settings.editorDescription": "Wählen Sie die Einrückung mit Tab. Die Änderung gilt beim nächsten Öffnen eines Skripts und formatiert vorhandenen Code nicht neu.",

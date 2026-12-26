@@ -195,21 +195,22 @@ pub async fn rename_local(
 }
 #[tauri::command]
 pub async fn trash_local(app: AppHandle, item: Script) -> Result<(), CommandError> {
-    with_library(app, move |library| {
-        library.remove(&item, |path| {
-            #[cfg(target_os = "macos")]
-            let context = {
-                use trash::macos::{DeleteMethod, TrashContextExtMacos};
-                let mut ctx = trash::TrashContext::new();
-                ctx.set_delete_method(DeleteMethod::NsFileManager);
-                ctx
-            };
-            #[cfg(not(target_os = "macos"))]
-            let context = trash::TrashContext::new();
-            context.delete(path).map_err(std::io::Error::other)
-        })
+    with_library(app, move |library| trash_script(library, &item)).await
+}
+
+pub fn trash_script(library: &Library, item: &Script) -> std::io::Result<()> {
+    library.remove(item, |path| {
+        #[cfg(target_os = "macos")]
+        let context = {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            let mut ctx = trash::TrashContext::new();
+            ctx.set_delete_method(DeleteMethod::NsFileManager);
+            ctx
+        };
+        #[cfg(not(target_os = "macos"))]
+        let context = trash::TrashContext::new();
+        context.delete(path).map_err(std::io::Error::other)
     })
-    .await
 }
 
 #[tauri::command]

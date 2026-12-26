@@ -168,6 +168,8 @@
   "settings.languageLoadError": "言語設定を読み込めませんでした。",
   "settings.languageSaveError": "言語設定を保存できませんでした。",
   "settings.folders": "スクリプトフォルダー",
+  "settings.installCli": "CLI コマンドをインストール",
+  "settings.cliInstalled": "{path} にインストールしました。必要に応じてフォルダーを PATH に追加してください。",
   "settings.editor": "コードエディター",
   "settings.repositories": "コミュニティリポジトリ",
   "settings.editorDescription": "Tab キーでのインデント方法を選びます。変更は次にスクリプトを開いたときから適用され、既存のコードは整形されません。",

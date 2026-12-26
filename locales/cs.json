@@ -168,6 +168,8 @@
   "settings.languageLoadError": "Nepodařilo se načíst nastavení jazyka.",
   "settings.languageSaveError": "Nepodařilo se uložit nastavení jazyka.",
   "settings.folders": "Složky skriptů",
+  "settings.installCli": "Nainstalovat příkaz CLI",
+  "settings.cliInstalled": "Nainstalováno do {path}. V případě potřeby přidejte složku do PATH.",
   "settings.editor": "Editor kódu",
   "settings.repositories": "Komunitní repozitáře",
   "settings.editorDescription": "Zvolte, jak klávesa Tab odsazuje kód. Změna se použije při příštím otevření skriptu a nepřeformátuje existující kód.",

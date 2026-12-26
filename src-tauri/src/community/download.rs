@@ -127,6 +127,37 @@ pub(super) fn header(entry: &Entry, code: &str) -> String {
     out
 }
 
+// Keep terminal downloads pinned to the same catalog and release index.
+pub(crate) struct TerminalCatalog {
+    pub catalog: Catalog,
+    cache: Cache,
+}
+
+impl TerminalCatalog {
+    pub async fn load(root: &Path) -> Result<Self, String> {
+        let mut cache = Cache::default();
+        let catalog = cache.load(sources(root)?, false).await?;
+        if !catalog.errors.is_empty() {
+            return Err(format!(
+                "Incomplete Community catalog: {:?}",
+                catalog.errors
+            ));
+        }
+        Ok(Self { catalog, cache })
+    }
+
+    pub async fn content(&mut self, entry: &Entry) -> Result<String, String> {
+        let http = self.cache.http()?;
+        let pin = self
+            .cache
+            .index
+            .as_ref()
+            .and_then(|(_, index)| index.lookup(entry));
+        let code = read(entry, pin, |url| get(http.clone(), url)).await?;
+        Ok(header(entry, &code))
+    }
+}
+
 #[tauri::command]
 pub async fn community_script(
     app: AppHandle,

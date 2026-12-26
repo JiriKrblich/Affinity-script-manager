@@ -44,7 +44,7 @@ pub(crate) fn lock_directory(dir: &Path) -> io::Result<ExclusiveLock> {
     )
 }
 
-pub(crate) fn validate(file: &str) -> io::Result<()> {
+pub fn validate(file: &str) -> io::Result<()> {
     let stem = file.strip_suffix(".js").unwrap_or("");
     let device = stem
         .split('.')

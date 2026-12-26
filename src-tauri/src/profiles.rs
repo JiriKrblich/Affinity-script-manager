@@ -134,6 +134,14 @@ fn resolve(base: &Path, name: &str) -> Result<(PathBuf, Option<Report>), String>
     }
     Ok((path, Some(marker.report)))
 }
+// Terminal commands use the same active profile, without creating files on a dry run.
+pub fn terminal(base: &Path) -> Result<(PathBuf, PathBuf), String> {
+    let name = current(base)?;
+    let root = resolve(base, &name)?.0;
+    let library = library_location(&root, name == DEFAULT, false).map_err(|e| e.to_string())?;
+    Ok((root, library))
+}
+
 pub fn active(app: &AppHandle) -> Result<PathBuf, String> {
     let base = root(app)?;
     app.state::<Session>().directory(&base)
@@ -148,6 +156,10 @@ pub fn library_path(app: &AppHandle) -> Result<PathBuf, String> {
 // Only the app-owned directory may be created. Callers must reopen with
 // Library::existing because a drive may disappear during an async operation.
 fn resolve_library(dir: &Path, native: bool) -> io::Result<PathBuf> {
+    library_location(dir, native, true)
+}
+
+fn library_location(dir: &Path, native: bool, create: bool) -> io::Result<PathBuf> {
     let config = match profile::read_json(&dir.join("config.json")) {
         Ok(value) if value.is_object() => value,
         Ok(_) => return Err(io::Error::other("Invalid profile configuration")),
@@ -156,6 +168,9 @@ fn resolve_library(dir: &Path, native: bool) -> io::Result<PathBuf> {
     };
     let folder = asm_core::relocation::native::primary(dir, &config);
     if config["scriptsDirectory"].is_null() {
+        if !create && !folder.try_exists()? {
+            return Ok(folder);
+        }
         std::fs::create_dir_all(&folder)?;
     } else if !config["scriptsDirectory"].is_string() || !folder.is_absolute() {
         return Err(io::Error::other("Invalid primary scripts directory"));

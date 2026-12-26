@@ -7,6 +7,9 @@ edition = "2024"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+dirs = "7"
 open = "5"
 notify = "9"
 semver = "1"

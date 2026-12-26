@@ -168,6 +168,8 @@
   "settings.languageLoadError": "Could not load the language setting.",
   "settings.languageSaveError": "Could not save the language setting.",
   "settings.folders": "Script folders",
+  "settings.installCli": "Install CLI command",
+  "settings.cliInstalled": "Installed {path}. If needed, add its folder to PATH.",
   "settings.editor": "Code editor",
   "settings.repositories": "Community repositories",
   "settings.editorDescription": "Choose how Tab indents code. Changes apply the next time you open a script and do not reformat existing code.",

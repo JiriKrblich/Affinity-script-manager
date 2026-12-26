@@ -168,6 +168,8 @@
   "settings.languageLoadError": "Impossible de charger le paramètre de langue.",
   "settings.languageSaveError": "Impossible d’enregistrer le paramètre de langue.",
   "settings.folders": "Dossiers de scripts",
+  "settings.installCli": "Installer la commande CLI",
+  "settings.cliInstalled": "Commande installée dans {path}. Ajoutez son dossier au PATH si nécessaire.",
   "settings.editor": "Éditeur de code",
   "settings.repositories": "Dépôts communautaires",
   "settings.editorDescription": "Choisissez l’indentation de la touche Tab. Les changements s’appliquent à la prochaine ouverture d’un script et ne modifient pas le code existant.",
