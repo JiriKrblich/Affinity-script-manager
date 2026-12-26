@@ -1,654 +1,166 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Script Manager for Affinity — The GUI for Affinity Scripts</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800;9..144,900&family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg:        #0c0c0b;
-      --bg-card:   #141413;
-      --bg-raised: #1a1a18;
-      --border:    #242422;
-      --border-hi: #333330;
-      --text:      #c8c8c0;
-      --text-dim:  #666660;
-      --text-strong: #e8e8e0;
-      --accent:    #8EF260;
-      --accent-dim: rgba(142,242,96,0.08);
-      --accent-mid: rgba(142,242,96,0.15);
-      --f-display: 'Fraunces', Georgia, serif;
-      --f-body:    'Inter', system-ui, -apple-system, sans-serif;
-      --f-mono:    'JetBrains Mono', monospace;
-    }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--f-body);
-      font-size: 15px;
-      line-height: 1.65;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(142,242,96,0.025) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(142,242,96,0.025) 1px, transparent 1px);
-      background-size: 48px 48px;
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .container { max-width: 1080px; margin: 0 auto; padding: 0 32px; position: relative; z-index: 1; }
-    .accent, em, .highlight-em, h1 em, h2 em, .section-title em {
-      color: var(--accent);
-      font-style: italic;
-    }
-    a { color: inherit; text-decoration: none; }
-
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(18px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    .fade-1 { animation: fadeUp .55s ease both; }
-    .fade-2 { animation: fadeUp .55s .1s ease both; }
-    .fade-3 { animation: fadeUp .55s .2s ease both; }
-    .fade-4 { animation: fadeUp .55s .32s ease both; }
-    .fade-5 { animation: fadeUp .55s .44s ease both; }
-
-    /* NAV */
-    nav {
-      position: relative;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 24px 32px;
-      max-width: 1080px;
-      margin: 0 auto;
-    }
-    .nav-logo {
-      font-family: var(--f-body);
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text-strong);
-      letter-spacing: -0.01em;
-    }
-    .nav-links { display: flex; align-items: center; gap: 28px; }
-    .nav-links a {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-dim);
-      transition: color .18s;
-    }
-    .nav-links a:hover { color: var(--text-strong); }
-    .nav-gh {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 14px;
-      border: 1px solid var(--border-hi);
-      border-radius: 6px;
-      font-size: 13px !important;
-      color: var(--text) !important;
-      background: var(--bg-raised);
-      transition: border-color .18s, background .18s !important;
-    }
-    .nav-gh:hover { border-color: var(--accent) !important; background: var(--accent-dim) !important; color: var(--accent) !important; }
-
-    /* HERO */
-    header {
-      position: relative;
-      z-index: 1;
-      padding: 96px 32px 80px;
-      max-width: 1080px;
-      margin: 0 auto;
-      text-align: center;
-    }
-    h1 {
-      font-family: var(--f-display);
-      font-size: clamp(40px, 6vw, 68px);
-      font-weight: 800;
-      line-height: 1.05;
-      letter-spacing: -0.02em;
-      color: var(--text-strong);
-      margin-bottom: 24px;
-    }
-    h1 em {
-      font-style: italic;
-      color: var(--accent);
-    }
-    .hero-sub {
-      font-size: 17px;
-      color: var(--text-dim);
-      max-width: 520px;
-      margin: 0 auto 48px;
-      line-height: 1.7;
-    }
-    .btn-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 64px;
-    }
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 13px 24px;
-      background: var(--accent);
-      color: #0c0c0b;
-      font-family: var(--f-body);
-      font-size: 14px;
-      font-weight: 500;
-      border-radius: 8px;
-      transition: opacity .18s, box-shadow .18s;
-    }
-    .btn-primary:hover { opacity: .88; box-shadow: 0 0 24px rgba(142,242,96,0.3); }
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 13px 24px;
-      background: var(--bg-raised);
-      border: 1px solid var(--border-hi);
-      color: var(--text);
-      font-family: var(--f-body);
-      font-size: 14px;
-      font-weight: 500;
-      border-radius: 8px;
-      transition: border-color .18s, color .18s, background .18s;
-    }
-    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
-
-    /* ČISTÝ OBRÁZEK – bez jakéhokoliv rámečku, borderu, stínu, zaoblení */
-    .clean-image {
-      display: block;
-      width: 100%;
-      max-width: 100%;
-      margin-top: 32px;
-      /* žádné další styly – bez border-radius, bez box-shadow, bez border */
-    }
-
-    /* Features & ostatní sekce beze změny */
-    .section-label {
-      font-family: var(--f-body);
-      font-size: 11px;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      color: var(--text-dim);
-      margin-bottom: 12px;
-    }
-    .section-title {
-      font-family: var(--f-display);
-      font-size: clamp(26px, 3.5vw, 38px);
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: var(--text-strong);
-      line-height: 1.1;
-      margin-bottom: 14px;
-    }
-    .section-title em { color: var(--accent); font-style: italic; }
-    .section-sub {
-      font-size: 16px;
-      color: var(--text-dim);
-      max-width: 500px;
-      line-height: 1.65;
-    }
-    .divider { border: none; height: 1px; background: var(--border); margin: 0; }
-    .features-section { padding: 96px 0; }
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      margin-top: 56px;
-    }
-    .feature-cell {
-      background: var(--bg-card);
-      padding: 32px 28px;
-      transition: background .2s;
-    }
-    .feature-cell:hover { background: var(--bg-raised); }
-    .feature-icon {
-      width: 36px; height: 36px;
-      background: var(--accent-dim);
-      border: 1px solid rgba(142,242,96,0.2);
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 18px;
-    }
-    .feature-icon svg { width: 16px; height: 16px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    .feature-name {
-      font-family: var(--f-body);
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text-strong);
-      letter-spacing: -0.01em;
-      margin-bottom: 8px;
-    }
-    .feature-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; font-family: var(--f-body); }
-    .community-section { padding: 96px 0; border-top: 1px solid var(--border); }
-    .community-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
-    .community-cards { display: flex; flex-direction: column; gap: 12px; }
-    .community-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px 24px;
-      display: flex;
-      align-items: flex-start;
-      gap: 16px;
-      transition: border-color .2s;
-    }
-    .community-card:hover { border-color: var(--border-hi); }
-    .cc-icon {
-      width: 32px; height: 32px; flex-shrink: 0;
-      background: var(--accent-dim);
-      border-radius: 7px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .cc-icon svg { width: 14px; height: 14px; stroke: var(--accent); fill: none; stroke-width: 1.6; }
-    .cc-title { font-size: 13px; font-weight: 500; color: var(--text-strong); margin-bottom: 3px; font-family: var(--f-body); }
-    .cc-desc  { font-size: 12px; color: var(--text-dim); line-height: 1.55; font-family: var(--f-body); }
-    .community-links { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
-    .repo-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 18px;
-      background: var(--bg-raised);
-      border: 1px solid var(--border-hi);
-      border-radius: 8px;
-      font-size: 13px;
-      color: var(--text);
-      transition: border-color .18s, color .18s, background .18s;
-    }
-    .repo-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
-    .repo-link svg  { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; flex-shrink: 0; }
-    .repo-link-label { flex: 1; font-family: var(--f-body); }
-    .repo-link-sub { font-family: var(--f-mono); font-size: 10px; opacity: .5; }
-    .editor-section { padding: 96px 0; border-top: 1px solid var(--border); }
-    .editor-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
-    .editor-preview {
-      background: var(--bg-card);
-      border: 1px solid var(--border-hi);
-      border-radius: 10px;
-      overflow: hidden;
-      font-family: var(--f-mono);
-      font-size: 12px;
-    }
-    .editor-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 16px;
-      background: #111110;
-      border-bottom: 1px solid var(--border);
-    }
-    .editor-bar-dots { display: flex; gap: 5px; }
-    .editor-bar-dot { width: 8px; height: 8px; border-radius: 50%; }
-    .editor-bar-title {
-      flex: 1;
-      text-align: center;
-      font-size: 10px;
-      color: var(--text-dim);
-      letter-spacing: .03em;
-      font-family: var(--f-mono);
-    }
-    .editor-save {
-      font-size: 10px;
-      padding: 3px 10px;
-      background: var(--accent);
-      color: #0c0c0b;
-      border-radius: 4px;
-      font-weight: 500;
-    }
-    .code-body { padding: 20px 22px; font-family: var(--f-mono); }
-    .code-comment { color: #6b8c42; }
-    .code-keyword { color: #7ec8e3; }
-    .code-string  { color: #8EF260; }
-    .code-fn      { color: #d4a0ff; }
-    .code-text    { color: #8a8a82; }
-    .code-line    { display: block; line-height: 1.8; }
-    .code-indent  { display: inline-block; width: 20px; }
-    .watch-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--accent-dim);
-      border: 1px solid rgba(142,242,96,0.25);
-      border-radius: 20px;
-      padding: 4px 11px;
-      font-family: var(--f-body);
-      font-size: 11px;
-      color: var(--accent);
-      margin-top: 20px;
-    }
-    .watch-badge::before {
-      content: '';
-      width: 5px; height: 5px;
-      border-radius: 50%;
-      background: var(--accent);
-      animation: blink 1.6s ease-in-out infinite;
-    }
-    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
-    .editor-list { list-style: none; display: flex; flex-direction: column; gap: 14px; margin-top: 32px; }
-    .editor-list li {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      font-size: 14px;
-      color: var(--text);
-      font-family: var(--f-body);
-    }
-    .editor-list li::before {
-      content: '';
-      width: 5px; height: 5px;
-      border-radius: 50%;
-      background: var(--accent);
-      flex-shrink: 0;
-      margin-top: 8px;
-    }
-    .inline-code-bg {
-      font-family: var(--f-body);
-      font-size: 11px;
-      color: var(--accent);
-      background: var(--accent-dim);
-      padding: 1px 5px;
-      border-radius: 3px;
-      display: inline-block;
-    }
-
-    .troubleshooting-section { padding: 96px 0; border-top: 1px solid var(--border); }
-    .troubleshooting-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      margin-top: 48px;
-      text-align: left;
-    }
-    .troubleshooting-card {
-      background: var(--bg-card);
-      padding: 28px 24px;
-    }
-    .troubleshooting-card.wide { grid-column: 1 / -1; }
-    .trouble-label {
-      font-family: var(--f-mono);
-      font-size: 11px;
-      color: var(--accent);
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      margin-bottom: 10px;
-    }
-    .trouble-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text-strong);
-      margin-bottom: 8px;
-      font-family: var(--f-body);
-    }
-    .trouble-desc {
-      font-size: 13px;
-      color: var(--text-dim);
-      line-height: 1.65;
-      font-family: var(--f-body);
-    }
-    .trouble-list {
-      list-style: none;
-      display: grid;
-      gap: 12px;
-      margin-top: 18px;
-    }
-    .trouble-list li {
-      position: relative;
-      padding-left: 18px;
-      font-size: 13px;
-      color: var(--text);
-      line-height: 1.6;
-    }
-    .trouble-list li::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 9px;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--accent);
-    }
-    .install-section { padding: 96px 0; border-top: 1px solid var(--border); }
-    .install-inner { text-align: center; }
-    .install-steps {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      margin: 56px 0 48px;
-      text-align: left;
-    }
-    .install-step {
-      background: var(--bg-card);
-      padding: 28px 24px;
-    }
-    .step-num {
-      font-family: var(--f-mono);
-      font-size: 11px;
-      color: var(--accent);
-      letter-spacing: .08em;
-      margin-bottom: 10px;
-    }
-    .step-title { font-size: 13px; font-weight: 500; color: var(--text-strong); margin-bottom: 6px; font-family: var(--f-body); }
-    .step-desc  { font-size: 12px; color: var(--text-dim); line-height: 1.55; font-family: var(--f-body); }
-    .step-tag {
-      display: inline-block;
-      margin-top: 8px;
-      font-family: var(--f-body);
-      font-size: 10px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid var(--border-hi);
-      border-radius: 4px;
-      padding: 2px 7px;
-      color: var(--text-dim);
-    }
-    footer {
-      position: relative;
-      z-index: 1;
-      border-top: 1px solid var(--border);
-      padding: 40px 32px;
-    }
-    .footer-inner {
-      max-width: 1080px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 16px;
-    }
-    .footer-logo {
-      font-family: var(--f-body);
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-dim);
-    }
-    .footer-links { display: flex; gap: 24px; }
-    .footer-links a {
-      font-size: 13px;
-      color: var(--text-dim);
-      transition: color .18s;
-      font-family: var(--f-body);
-    }
-    .footer-links a:hover { color: var(--accent); }
-    .footer-copy { font-size: 12px; color: var(--text-dim); opacity: .5; font-family: var(--f-body); }
-    @media (max-width: 768px) {
-      nav { padding: 20px; }
-      header { padding: 64px 20px 56px; }
-      .container { padding: 0 20px; }
-      .features-grid { grid-template-columns: 1fr; }
-      .community-inner { grid-template-columns: 1fr; gap: 40px; }
-      .editor-inner { grid-template-columns: 1fr; gap: 40px; }
-      .install-steps { grid-template-columns: 1fr 1fr; }
-      .troubleshooting-grid { grid-template-columns: 1fr; }
-      .troubleshooting-card.wide { grid-column: auto; }
-      .footer-inner { flex-direction: column; align-items: flex-start; }
-    }
-    @media (max-width: 520px) {
-      .install-steps { grid-template-columns: 1fr; }
-      .btn-row { flex-direction: column; align-items: stretch; }
-      .btn-primary, .btn-secondary { justify-content: center; }
-      .nav-links a:not(.nav-gh) { display: none; }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15171b">
+  <meta name="description" content="Organize, edit and run Affinity scripts. Discover community tools and keep your library up to date on macOS, Windows and Linux.">
+  <title>Script Manager for Affinity</title>
+  <link rel="icon" href="icon.webp">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="page.js"></script>
 </head>
-<body>
-
-<nav>
-  <div class="nav-logo">Script Manager for Affinity</div>
-  <div class="nav-links">
-    <a href="#troubleshooting">Troubleshooting</a>
-    <a href="https://github.com/JiriKrblich/Affinity-Community-Scripts">Community Scripts</a>
-    <a href="https://github.com/JiriKrblich/Affinity-Script-Manager/releases/latest">Releases</a>
-    <a href="https://github.com/JiriKrblich/Affinity-Script-Manager" target="_blank" class="nav-gh">
-      <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.866-.013-1.7-2.782.604-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.087.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.114 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z"/></svg>
-      GitHub
-    </a>
-  </div>
-</nav>
-
-<header>
-  <h1 class="fade-1">The script manager<br><em>Affinity</em> should have shipped with.</h1>
-  <p class="hero-sub fade-2">Organize your local library, push scripts to Affinity in one click, write and edit with a built-in code editor, and browse hundreds of community tools.</p>
-  <div class="btn-row fade-3">
-    <a href="https://github.com/JiriKrblich/Affinity-script-manager/releases/latest" class="btn-primary">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2C7 2 3 6 3 11v2c0 5 4 9 9 9s9-4 9-9v-2c0-5-4-9-9-9z"/><path d="M12 2v7m0 0L9 8m3 1l3-1"/><circle cx="12" cy="15" r="1.5"/></svg>
-      Download for macOS
-    </a>
-    <a href="https://github.com/JiriKrblich/Affinity-script-manager/releases/latest" class="btn-secondary">
-      <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.951-1.801"/></svg>
-      Download for Windows
-    </a>
-  </div>
-
-  <!-- ČISTÝ OBRÁZEK – žádný rámeček, žádný border, žádný stín, žádné zaoblení -->
-  <img src="app.webp" alt="Script Manager for Affinity screenshot" class="clean-image fade-4">
-</header>
-
-<!-- FEATURES -->
-<section class="features-section">
-  <div class="container">
-    <div class="section-label">What's inside</div>
-    <h2 class="section-title">Everything in one <em>place</em>.</h2>
-    <p class="section-sub">A complete interface for your Affinity scripting workflow — no terminal required.</p>
-    <div class="features-grid">
-      <div class="feature-cell"><div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M16 3v4M8 3v4M3 11h18"/></svg></div><div class="feature-name">My Scripts</div><div class="feature-desc">Your local library stored safely on disk. See file size, modification time, and version at a glance. Edit, export, or delete from the UI.</div></div>
-      <div class="feature-cell"><div class="feature-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg></div><div class="feature-name">Install to Affinity</div><div class="feature-desc">Click the dot next to any script — or the whole row — to push it to Affinity via the MCP bridge. Green means live.</div></div>
-      <div class="feature-cell"><div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div><div class="feature-name">Watch Mode</div><div class="feature-desc">Always on. When you save a script that's already installed in Affinity, the app automatically re-pushes it — no manual step.</div></div>
-      <div class="feature-cell"><div class="feature-icon"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div><div class="feature-name">Code Editor</div><div class="feature-desc">Full Ace editor with JavaScript syntax highlighting, dark theme, and Cmd/Ctrl+S to save. Write new scripts from a pre-filled template.</div></div>
-      <div class="feature-cell"><div class="feature-icon"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></div><div class="feature-name">Community Scripts</div><div class="feature-desc">Browse scripts from any GitHub-hosted registry. Filter, search, and install in one click — or save-only to review before activating.</div></div>
-      <div class="feature-cell"><div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></div><div class="feature-name">SDK Documentation</div><div class="feature-desc">Fetch Affinity SDK docs straight from the MCP server and read them in a clean Markdown reader. Search SDK hints without leaving the app.</div></div>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="icon.webp" alt="" width="34" height="34">Script Manager</a>
+      <nav aria-label="Main" id="navigation">
+        <a href="#features">Features</a>
+        <a href="#community">Community</a>
+        <a href="#download">Installation</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </nav>
+      <a class="pill github" href="https://github.com/JiriKrblich/Affinity-script-manager"><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub</a>
+      <button class="menu pill" aria-label="Menu" aria-expanded="false" aria-controls="navigation" hidden><svg aria-hidden="true"><use href="#i-list"/></svg></button>
     </div>
-  </div>
-</section>
-<hr class="divider">
-
-<!-- COMMUNITY -->
-<section class="community-section">
-  <div class="container">
-    <div class="community-inner">
-      <div><div class="section-label">Community</div><h2 class="section-title">Built for <em>sharing</em>, not just using.</h2><p class="section-sub">Add any creator's GitHub repository to your app with a single paste. The default registry is maintained and open for contributions.</p><div class="community-links"><a href="https://github.com/JiriKrblich/Affinity-Community-Scripts" target="_blank" class="repo-link"><svg viewBox="0 0 24 24"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg><div><div class="repo-link-label">Affinity Community Scripts</div><div class="repo-link-sub">github.com/JiriKrblich/Affinity-Community-Scripts</div></div><svg viewBox="0 0 24 24" style="opacity:.4"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a></div></div>
-      <div class="community-cards">
-        <div class="community-card"><div class="cc-icon"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><div><div class="cc-title">1-click install</div><div class="cc-desc">Hit Install on any community card — the app downloads the script and pushes it to Affinity simultaneously.</div></div></div>
-        <div class="community-card"><div class="cc-icon"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div><div><div class="cc-title">Fork &amp; Edit</div><div class="cc-desc">Open any community script in the built-in editor. Make it yours and keep it in your local library.</div></div></div>
-        <div class="community-card"><div class="cc-icon"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div><div><div class="cc-title">Host your own registry</div><div class="cc-desc">Create a <span class="inline-code-bg">registry.json</span> in any public GitHub repo and paste the URL into the app. Others can add your repo too.</div></div></div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="title">
+      <a class="version" href="https://github.com/JiriKrblich/Affinity-script-manager/releases"><span></span>Version 2.0 <svg aria-hidden="true"><use href="#i-chevronR"/></svg></a>
+      <h1 id="title">Script Manager <em>for Affinity</em></h1>
+      <p>Discover community scripts, organize your library and run scripts<br class="wide"> directly in Affinity. Available for macOS, Windows and Linux.</p>
+      <div class="actions">
+        <a class="pill primary" href="#download"><svg aria-hidden="true"><use href="#i-download"/></svg> Download</a>
+        <a class="pill" href="https://github.com/JiriKrblich/Affinity-Community-Scripts"><svg aria-hidden="true"><use href="#i-compass"/></svg> Browse scripts</a>
       </div>
+      <img class="hero-art" src="hero.png" width="1920" height="1231" alt="The Community view in Script Manager for Affinity with a featured script, preview images and install controls" fetchpriority="high">
+    </section>
+
+    <div class="wrap">
+      <section id="features" class="feature">
+        <div>
+          <div class="label"><svg aria-hidden="true"><use href="#i-folder"/></svg> My Scripts</div>
+          <h2>Your scripts in <em>one place.</em></h2>
+          <p>Import JavaScript files, individual <code>.afscript</code> files or whole <code>.afscripts</code> collections. Keep your favorite tools close and check for updates from your library.</p>
+          <p>Add folders to watch for changes on disk. You choose when to install an edit in Affinity.</p>
+        </div>
+        <a class="preview" href="app.webp" aria-label="Enlarge the My Scripts screenshot">
+          <img src="app.webp" alt="My Scripts grid with version updates and details for Curvature Comb" width="1320" height="860" loading="lazy">
+        </a>
+      </section>
+      <section class="feature reverse">
+        <div>
+          <div class="label"><svg aria-hidden="true"><use href="#i-code"/></svg> Code Editor</div>
+          <h2>Write, save <em>and run.</em></h2>
+          <p>Start with a script template or open a local file in the built-in editor. Use syntax highlighting to read the code, save with <kbd>⌘ S</kbd> or <kbd>Ctrl S</kbd> and run your code in Affinity.</p>
+          <p>Search the Affinity SDK documentation without leaving the app.</p>
+        </div>
+        <a class="preview" href="editor.webp" aria-label="Enlarge the Code Editor screenshot">
+          <img src="editor.webp" alt="Built-in code editor with a script list and syntax highlighting" width="1320" height="860" loading="lazy">
+        </a>
+      </section>
+      <section id="community" class="section">
+        <div class="label"><svg aria-hidden="true"><use href="#i-compass"/></svg> Community</div>
+        <h2>Find a script. <em>Share your own.</em></h2>
+        <div class="columns">
+          <article><svg aria-hidden="true"><use href="#i-search"/></svg><h3>Explore the catalog</h3><p>Search by name or author, filter by category and sort by downloads. Star the scripts you want to revisit.</p></article>
+          <article><svg aria-hidden="true"><use href="#i-download"/></svg><h3>Review before installing</h3><p>Save a script to your library to inspect its code, or install it directly into Affinity. Only run code you trust.</p></article>
+          <article><svg aria-hidden="true"><use href="#i-github"/></svg><h3>Add a repository</h3><p>Paste a creator’s GitHub URL into App Settings, or publish your own collection with a <code>registry.json</code> file.</p></article>
+        </div>
+        <a class="text-link" href="https://github.com/JiriKrblich/Affinity-Community-Scripts">Open the community repository <svg aria-hidden="true"><use href="#i-external"/></svg></a>
+      </section>
+      <section id="download" class="section">
+        <div class="label"><svg aria-hidden="true"><use href="#i-download"/></svg> Installation</div>
+        <h2>Download <em>Script Manager.</em></h2>
+        <fieldset>
+          <legend class="sr-only">Choose your operating system</legend>
+          <div class="systems">
+            <label><input type="radio" name="os" value="mac" checked>macOS</label>
+            <label><input type="radio" name="os" value="windows">Windows</label>
+            <label><input type="radio" name="os" value="linux">Linux</label>
+          </div>
+          <div class="platform mac">
+            <h3>macOS</h3>
+            <p>Check <strong>Apple menu → About This Mac</strong> for your chip. Open the DMG and drag Script Manager into Applications.</p>
+            <div class="actions">
+              <a class="primary pill" href="https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v2.0.0-alpha.1/Script-Manager-2.0.0-alpha.1-macOS-arm64.dmg"><svg aria-hidden="true"><use href="#i-download"/></svg> Apple silicon</a>
+              <a class="pill" href="https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v2.0.0-alpha.1/Script-Manager-2.0.0-alpha.1-macOS-x64.dmg"><svg aria-hidden="true"><use href="#i-download"/></svg> Intel</a>
+            </div>
+            <small>This build is not notarized. If you trust the download and macOS blocks it, check <strong>System Settings → Privacy &amp; Security → Open Anyway</strong> after your first launch attempt.</small>
+          </div>
+          <div class="platform windows">
+            <h3>Windows</h3>
+            <p>Check <strong>Settings → System → About → System type</strong>. Run the installer for your processor, then open Script Manager from Start.</p>
+            <div class="actions">
+              <a class="primary pill" href="https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v2.0.0-alpha.1/Script-Manager-2.0.0-alpha.1-Windows-x64.exe"><svg aria-hidden="true"><use href="#i-download"/></svg> Windows x64</a>
+              <a class="pill" href="https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v2.0.0-alpha.1/Script-Manager-2.0.0-alpha.1-Windows-arm64.exe"><svg aria-hidden="true"><use href="#i-download"/></svg> Windows ARM64</a>
+            </div>
+          </div>
+          <div class="platform linux">
+            <h3>Linux</h3>
+            <p>Download the AppImage for your processor. In the file’s properties, allow it to run as a program and open it to launch Script Manager.</p>
+            <div class="actions">
+              <a class="primary pill" href="https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v2.0.0-alpha.1/Script-Manager-2.0.0-alpha.1-Linux-x64.AppImage"><svg aria-hidden="true"><use href="#i-download"/></svg> Linux x64</a>
+              <a class="pill" href="https://github.com/JiriKrblich/Affinity-script-manager/releases/download/v2.0.0-alpha.1/Script-Manager-2.0.0-alpha.1-Linux-arm64.AppImage"><svg aria-hidden="true"><use href="#i-download"/></svg> Linux ARM64</a>
+            </div>
+          </div>
+        </fieldset>
+        <a class="text-link" href="https://github.com/JiriKrblich/Affinity-script-manager/releases">All releases <svg aria-hidden="true"><use href="#i-external"/></svg></a>
+      </section>
+      <section id="troubleshooting" class="section help">
+        <div>
+          <div class="label"><svg aria-hidden="true"><use href="#i-plug"/></svg> Troubleshooting</div>
+          <h2>Connecting to <em>Affinity.</em></h2>
+          <p>You can manage local files offline. Installing or running scripts requires a connection to Affinity.</p>
+        </div>
+        <div>
+          <details open>
+            <summary>Why does the app say Disconnected? <svg aria-hidden="true"><use href="#i-chevronD"/></svg></summary>
+            <p>Start Affinity and enable its local MCP server. In Script Manager, open <strong>Affinity Status</strong> to check the connection and permissions.</p>
+          </details>
+          <details>
+            <summary>Why can’t I install a script? <svg aria-hidden="true"><use href="#i-chevronD"/></svg></summary>
+            <p>In Affinity’s MCP permissions, allow saving scripts to the Scripts panel. Open <strong>Window → General → Scripts</strong> and choose <strong>Create New Category</strong> if the panel is empty. Return to Script Manager and click <strong>Install</strong>.</p>
+          </details>
+          <details>
+            <summary>Why is an installed script missing? <svg aria-hidden="true"><use href="#i-chevronD"/></svg></summary>
+            <p>Affinity’s MCP connection may only show the first Scripts category. Check your other categories in Affinity before installing a second copy.</p>
+          </details>
+          <details>
+            <summary>How do I update a script I edited? <svg aria-hidden="true"><use href="#i-chevronD"/></svg></summary>
+            <p>Save your changes locally and check the script in My Scripts. If Affinity already has a copy, back it up before removing it and installing your revised file.</p>
+          </details>
+        </div>
+      </section>
     </div>
-  </div>
-</section>
-
-<!-- EDITOR -->
-<section class="editor-section">
-  <div class="container">
-    <div class="editor-inner">
-      <div class="editor-preview"><div class="editor-bar"><div class="editor-bar-dots"><div class="editor-bar-dot" style="background:#ff5f57"></div><div class="editor-bar-dot" style="background:#febc2e"></div><div class="editor-bar-dot" style="background:#28c840"></div></div><div class="editor-bar-title">auto-exporter.js — Code Editor</div><div class="editor-save">Save</div></div><div class="code-body"><span class="code-line"><span class="code-comment">/**</span></span><span class="code-line"><span class="code-comment"> * name: Auto Exporter</span></span><span class="code-line"><span class="code-comment"> * description: Exports selected layers as PNG.</span></span><span class="code-line"><span class="code-comment"> * version: 1.2.0</span></span><span class="code-line"><span class="code-comment"> * author: you</span></span><span class="code-line"><span class="code-comment"> */</span></span><span class="code-line">&nbsp;</span><span class="code-line"><span class="code-keyword">async function</span> <span class="code-fn">exportLayers</span>() {</span><span class="code-line"><span class="code-indent"></span><span class="code-keyword">const</span> doc = <span class="code-keyword">await</span> <span class="code-fn">affinity</span>.getDocument();</span><span class="code-line"><span class="code-indent"></span><span class="code-keyword">const</span> layers = doc.selectedLayers;</span><span class="code-line"><span class="code-indent"></span><span class="code-keyword">for</span> (<span class="code-keyword">const</span> layer <span class="code-keyword">of</span> layers) {</span><span class="code-line"><span class="code-indent"></span><span class="code-indent"></span><span class="code-keyword">await</span> layer.<span class="code-fn">exportAs</span>({ format: <span class="code-string">'png'</span>, scale: <span class="code-string">2</span> });</span><span class="code-line"><span class="code-indent"></span>}</span><span class="code-line">}</span></div></div>
-      <div><div class="section-label">Built-in Code Editor</div><h2 class="section-title">Write scripts without leaving the <em>app</em>.</h2><p class="section-sub">Full Ace editor with JavaScript syntax highlighting. Start from a pre-filled metadata template or fork a community script and adapt it.</p><div class="watch-badge">watch mode: on — auto-syncing edits</div><ul class="editor-list"><li>Cmd/Ctrl+S to save — Watch Mode instantly re-pushes to Affinity if the script is already installed</li><li>New scripts start from a metadata header template, so they're immediately compatible with the registry format</li><li>Unsaved changes are protected — the app warns before you navigate away</li><li>Drag and drop <span class="inline-code-bg">.js</span> files onto the sidebar to import them instantly</li></ul></div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <div><a class="brand" href="#top"><img src="icon.webp" alt="" width="28" height="28">Script Manager for Affinity</a><small>Not affiliated with Affinity or Canva.</small></div>
+      <a href="https://github.com/JiriKrblich/Affinity-script-manager">GitHub</a>
+      <a href="https://github.com/JiriKrblich/Affinity-Community-Scripts">Community scripts</a>
+      <a href="https://github.com/JiriKrblich/Affinity-script-manager/issues">Report a bug</a>
     </div>
-  </div>
-</section>
-
-
-<!-- TROUBLESHOOTING -->
-<section class="troubleshooting-section" id="troubleshooting">
-  <div class="container">
-    <div class="section-label">Troubleshooting</div>
-    <h2 class="section-title">Scripts not installing into <em>Affinity</em>?</h2>
-    <p class="section-sub">Most install issues are caused by MCP permissions or a missing Scripts panel category inside Affinity.</p>
-
-    <div class="troubleshooting-grid">
-      <div class="troubleshooting-card">
-        <div class="trouble-label">Check 01</div>
-        <div class="trouble-title">Enable MCP in Affinity</div>
-        <div class="trouble-desc">Affinity Script Manager communicates with Affinity through the local MCP bridge. If MCP is disabled or does not have the required permissions, the app cannot push scripts into Affinity.</div>
-      </div>
-      <div class="troubleshooting-card">
-        <div class="trouble-label">Check 02</div>
-        <div class="trouble-title">Allow saving to the Scripts panel</div>
-        <div class="trouble-desc">Open Affinity settings and check the MCP/AI assistant permissions. Make sure the bridge is allowed to save scripts or workflows to Affinity.</div>
-      </div>
-      <div class="troubleshooting-card wide">
-        <div class="trouble-label">Check 03</div>
-        <div class="trouble-title">Create a Scripts panel category</div>
-        <div class="trouble-desc">Affinity needs at least one category in the Scripts panel before scripts can be installed there.</div>
-        <ul class="trouble-list">
-          <li>In Affinity, open <span class="inline-code-bg">Window → General → Scripts</span>.</li>
-          <li>Click <span class="inline-code-bg">Create New Category</span> and create a category, for example <span class="inline-code-bg">My Scripts</span>.</li>
-          <li>Return to Affinity Script Manager and click the install dot next to your script again.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- INSTALL -->
-<section class="install-section">
-  <div class="container"><div class="install-inner"><div class="section-label">Installation · macOS</div><h2 class="section-title">Up and running in <em>minutes</em>.</h2><p class="section-sub" style="margin:0 auto;">The app is unsigned, so macOS needs a one-time permission. Here's how.</p><div class="install-steps"><div class="install-step"><div class="step-num">01</div><div class="step-title">Download the DMG</div><div class="step-desc">Get the latest release from GitHub Releases and open the <span class="step-tag">.dmg</span> file.</div></div><div class="install-step"><div class="step-num">02</div><div class="step-title">Drag to Applications</div><div class="step-desc">Drag Script Manager into your Applications folder, then try to open it.</div></div><div class="install-step"><div class="step-num">03</div><div class="step-title">Allow in Privacy settings</div><div class="step-desc">Go to <span class="step-tag">System Settings → Privacy &amp; Security</span> and click <em>Open Anyway</em>.</div></div><div class="install-step"><div class="step-num">04</div><div class="step-title">Confirm and launch</div><div class="step-desc">Click <em>Open</em> in the confirmation dialog. The app opens normally from this point on.</div></div></div><div class="btn-row" style="margin-bottom:0"><a href="https://github.com/JiriKrblich/Affinity-script-manager/releases/latest" class="btn-primary">Download latest release</a><a href="https://github.com/JiriKrblich/Affinity-Script-Manager" class="btn-secondary">View on GitHub</a></div></div></div>
-</section>
-
-<footer>
-  <div class="footer-inner">
-    <div class="footer-logo">Script Manager for Affinity</div>
-    <div class="footer-links"><a href="https://github.com/JiriKrblich/Affinity-Script-Manager">App Repo</a><a href="https://github.com/JiriKrblich/Affinity-Community-Scripts">Community Scripts</a><a href="https://github.com/JiriKrblich/Affinity-Script-Manager/issues">Report a Bug</a></div>
-    <div class="footer-copy">Not affiliated with Affinity or Canva.</div>
-  </div>
-</footer>
-
+  </footer>
+  <dialog aria-label="Screenshot preview">
+    <form method="dialog"><button class="pill" aria-label="Close preview"><svg aria-hidden="true"><use href="#i-close"/></svg></button></form>
+    <img alt="">
+  </dialog>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Lucide, see Lucide-LICENSE.txt -->
+    <symbol id="i-chevronD" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+    <symbol id="i-chevronR" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4" /><path d="m6 8-4 4 4 4" /><path d="m14.5 4-5 16" /></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /><circle cx="12" cy="12" r="10" /></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01" /><path d="M3 18h.01" /><path d="M3 6h.01" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M8 6h13" /></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5" /><path d="M9 8V2" /><path d="M15 8V2" /><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></symbol>
+  </svg>
 </body>
 </html>

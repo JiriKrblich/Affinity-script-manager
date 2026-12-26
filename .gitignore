@@ -1,3 +1,9 @@
 .DS_Store
 dist
 node_modules
+
+# Local build and tooling output shared with the desktop branch
+/target/
+/src-tauri/target/
+/src-tauri/gen/
+/.codex/
