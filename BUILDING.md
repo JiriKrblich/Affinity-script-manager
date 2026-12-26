@@ -1,4 +1,8 @@
-# Building the Tauri 2 preview
+# Building Script Manager for Affinity
+
+[README](README.md) · [Build installers](#installers) · [Verification](#verification)
+
+## Run from source
 
 Run commands from the repository root. The Rust workspace uses Trunk to compile the Leptos UI to WebAssembly. Trunk and wasm-bindgen generate the loader and WebView bindings. User scripts remain JavaScript files interpreted by Affinity.
 
@@ -22,7 +26,11 @@ The dev command runs `cargo tauri dev --no-watch --no-dev-server`. Tauri loads t
 
 Development uses the separate identifier `com.jirikrblich.affinityscriptmanager.dev`. Installer builds via `build.sh` retain the original desktop identifier `com.example.affinityscriptmanager`. Test with a separate user account before replacing an existing installation. The first launch automatically imports an Electron library or configured folders into an unused Tauri workspace. Custom script directories remain linked.
 
-The application uses a single workspace. If a previous version exported `workspace-v1.json`, leave it beside the old configuration before first launch. See [migration details](README.md#moving-from-electron).
+The application uses a single workspace. If a previous version exported `workspace-v1.json`, leave it beside the old configuration before first launch. See [migration details](docs/setup.md#moving-from-electron).
+
+## Translations
+
+The [language catalogs](locales/) use `t("key")` and optional `{placeholder}` values. Keep placeholders consistent across languages. Missing translations fall back to English.
 
 ## Testing a local profile import
 
@@ -52,7 +60,13 @@ Set `workspace.package.version` in the root Cargo.toml and refresh Cargo.lock. B
 
 ## Installers
 
-Run `bash build.sh --plan all` for the host-specific command list. Install missing Rust targets with `rustup target add` first.
+Install missing Rust targets with `rustup target add` first.
+
+```sh
+bash build.sh native       # Build for this computer
+bash build.sh --plan all   # Show targets for this OS
+bash build.sh all          # Build those targets
+```
 
 | Host | Command | Output |
 | --- | --- | --- |
